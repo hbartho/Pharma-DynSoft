@@ -23,16 +23,9 @@ const NAV = [
   { id: 'about', label: 'À propos', icon: Info },
 ];
 
-// Pastille de statut « Fermé – Ouvre à 08:00 ⌄ » ; un clic déplie « Nos horaires d'ouverture » (7 jours, aujourd'hui en gras)
+// Pastille de statut « Fermé – Ouvre à 08:00 ⌄ » ; un clic affiche « Nos horaires d'ouverture » juste en dessous (7 jours, aujourd'hui en gras)
 const StatusBadge = ({ ph }) => {
   const [open, setOpen] = useState(false);
-  const ref = React.useRef(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDoc = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
-  }, [open]);
 
   if (ph.is_open_now == null) {
     return <span className="text-sm text-slate-500 italic" data-testid="result-no-hours">Horaires non renseignés</span>;
@@ -43,11 +36,12 @@ const StatusBadge = ({ ph }) => {
   const hasWeek = ph.hours_week?.length > 0;
 
   return (
-    <div className="relative inline-block" ref={ref} data-testid="result-status">
+    <div className="w-full" data-testid="result-status">
       <button
         type="button"
         onClick={() => hasWeek && setOpen((o) => !o)}
         aria-expanded={open}
+        title={hasWeek ? "Voir nos horaires d'ouverture" : undefined}
         className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-lg border text-sm transition-colors ${
           isOpen ? 'bg-green-50 border-green-200 text-green-800 hover:bg-green-100' : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
         } ${hasWeek ? 'cursor-pointer' : 'cursor-default'}`}
@@ -59,11 +53,11 @@ const StatusBadge = ({ ph }) => {
       </button>
 
       {open && hasWeek && (
-        <div className="absolute z-30 bottom-full mb-2 left-0 w-72 bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden" data-testid="result-hours-popover">
-          <p className="px-4 py-3 text-sm font-semibold text-slate-800 bg-slate-50 border-b border-slate-200">Nos horaires d'ouverture</p>
+        <div className="mt-2 w-full max-w-xs bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden" data-testid="result-hours-popover">
+          <p className="px-4 py-2.5 text-sm font-semibold text-slate-800 bg-slate-50 border-b border-slate-200">Nos horaires d'ouverture</p>
           <ul className="divide-y divide-slate-100">
             {ph.hours_week.map((d) => (
-              <li key={d.day} className={`flex items-center justify-between px-4 py-2.5 text-sm ${d.today ? 'font-bold text-slate-900' : 'text-slate-700'}`} data-testid={`result-hours-${d.day}`}>
+              <li key={d.day} className={`flex items-center justify-between px-4 py-2 text-sm ${d.today ? 'font-bold text-slate-900' : 'text-slate-700'}`} data-testid={`result-hours-${d.day}`}>
                 <span>{d.day}</span>
                 <span className={d.hours === 'Fermé' ? 'text-rose-600' : ''}>{d.hours}</span>
               </li>
@@ -274,10 +268,10 @@ export default function PublicSearchResults() {
                               {ph.total_matches > 1 && <p className="text-sm text-slate-600">+{ph.total_matches - 1} autre{ph.total_matches > 2 ? 's' : ''} produit{ph.total_matches > 2 ? 's' : ''} correspondant{ph.total_matches > 2 ? 's' : ''}</p>}
                             </div>
                           ) : (
-                            <div className="md:px-5 flex items-center"><StatusBadge ph={ph} /></div>
+                            <div className="md:px-5 flex items-start"><StatusBadge ph={ph} /></div>
                           )}
                           {type === 'product' ? (
-                            <div className="md:px-5 flex items-center"><StatusBadge ph={ph} /></div>
+                            <div className="md:px-5 flex items-start"><StatusBadge ph={ph} /></div>
                           ) : (
                             <div className="md:px-5 flex items-center justify-end">
                               <button type="button" onClick={() => setDetails(ph)} className="inline-flex items-center gap-2 h-10 px-5 rounded-full border-2 border-teal-700 text-teal-800 text-sm font-semibold hover:bg-teal-50" data-testid="results-details-btn">
