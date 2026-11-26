@@ -927,3 +927,11 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Backend : `services/sms_orange.py` (OAuth2 client_credentials api.orange.com, cache token, retry 401, normalisation +224), `services/two_factor.py` (défis en mémoire : code 6 chiffres HMAC, TTL 5 min, 5 essais, renvoi après 45 s). `routes/auth.py` : login → `TwoFactorChallenge` pour rôles admin/super_admin avec téléphone (sinon jeton direct + warning) ; `POST /auth/2fa/verify`, `/auth/2fa/resend`, `GET /auth/2fa/status`. `phone` ajouté aux modèles User/UserCreate/UserUpdate/UserResponse.
 - Frontend : `TwoFactorStep` (6 cases, collage, auto-validation, renvoi avec compte à rebours, retour) dans Login ; AuthContext `verifyTwoFactor` / `resendTwoFactor` ; intercepteur 401 ignoré pour `/auth/2fa/` ; champ Téléphone dans Gestion des utilisateurs.
 - Vérifié : curl (challenge, mauvais code 401, resend 429, bon code 200, rejeu 410) + navigateur (étape 2FA, erreur, connexion). Preview laissée en TWO_FACTOR_ENABLED=false ; tests décrits dans /app/auth_testing.md.
+
+
+## 2026-06 — 2FA : « Se souvenir de cet appareil 30 jours »
+- `two_factor.issue_device_token(user_id, phone)` : JWT signé (SECRET_KEY) purpose=trusted_device, lié à l'utilisateur + empreinte du numéro, exp 30 j ; `device_trusted(token, user_id, phone)` le valide (changer le numéro invalide le jeton).
+- `POST /auth/2fa/verify` accepte `remember_device` → `Token.device_token` ; `POST /auth/login` accepte `device_token` → si valide, pas de défi SMS (le mot de passe reste obligatoire).
+- Frontend : case à cocher dans `TwoFactorStep` (`two-factor-remember-device`) ; AuthContext stocke le jeton en localStorage `dynsoft_trusted_device` et l'envoie à chaque login. La déconnexion ne l'efface pas (appareil de confiance).
+- Vérifié : curl (jeton renvoyé, login direct avec jeton, jeton altéré → défi, sans remember → pas de jeton) + navigateur (coche → code → dashboard → nouvelle connexion sans étape 2FA). Preview remise en TWO_FACTOR_ENABLED=false.
+- Backlog : bouton « Oublier cet appareil » / révocation côté serveur.
