@@ -8,7 +8,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import { formatGNF, STATEMENT_STATUS, CLAIM_STATUS, StatusBadge } from './common';
+import { apiError, formatGNF, STATEMENT_STATUS, CLAIM_STATUS, StatusBadge } from './common';
 import { InsurerFilter } from './ClaimsTab';
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString('fr-FR') : '—');
@@ -22,7 +22,7 @@ const CreateStatementDialog = ({ insurers, onClose }) => {
   const create = useMutation({
     mutationFn: () => api.post('/insurance/statements', { ...form, notes: form.notes || null }),
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['insurance'] }); toast.success(`Bordereau ${r.data.statement_number} créé (${r.data.claims_count} créance(s))`); onClose(); },
-    onError: (e) => toast.error(e.response?.data?.detail || 'Erreur'),
+    onError: (e) => toast.error(apiError(e, 'Erreur')),
   });
   return (
     <Dialog open onOpenChange={onClose}>
@@ -59,7 +59,7 @@ const StatementDetail = ({ id, onClose }) => {
   const addPayment = useMutation({
     mutationFn: () => api.post(`/insurance/statements/${id}/payments`, { ...pay, amount: parseFloat(pay.amount), reference: pay.reference || null }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['insurance'] }); toast.success('Règlement enregistré'); setPay({ ...pay, amount: '', reference: '' }); },
-    onError: (e) => toast.error(e.response?.data?.detail || 'Erreur'),
+    onError: (e) => toast.error(apiError(e, 'Erreur')),
   });
   if (!s) return null;
   return (
@@ -125,7 +125,7 @@ export const StatementsTab = ({ insurers }) => {
   const remove = useMutation({
     mutationFn: (id) => api.delete(`/insurance/statements/${id}`),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['insurance'] }); toast.success('Bordereau annulé, créances remises en attente'); },
-    onError: (e) => toast.error(e.response?.data?.detail || 'Erreur'),
+    onError: (e) => toast.error(apiError(e, 'Erreur')),
   });
   return (
     <div className="space-y-4" data-testid="statements-tab">

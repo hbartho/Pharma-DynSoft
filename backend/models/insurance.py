@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
 from datetime import date
+from datetime import date as DateType
 
 
 class InsurerIn(BaseModel):
@@ -78,7 +79,7 @@ class StatementPaymentIn(BaseModel):
     amount: float
     method: str = "transfer"
     reference: Optional[str] = None
-    date: Optional[date] = None
+    date: Optional[DateType] = None
     notes: Optional[str] = None
 
 

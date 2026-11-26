@@ -8,7 +8,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import { formatGNF, RELATIONSHIPS } from './common';
+import { apiError, formatGNF, RELATIONSHIPS } from './common';
 
 const EMPTY = { customer_id: '', insurer_id: '', employer_id: '', card_number: '', coverage_rate: '80', ceiling_amount: '', ceiling_period: 'none', valid_from: '', valid_until: '', notes: '' };
 const EMPTY_DEP = { name: '', relationship_type: 'enfant', birth_date: '' };
@@ -92,22 +92,22 @@ export const MembersTab = ({ canEdit, canDelete }) => {
   const save = useMutation({
     mutationFn: (payload) => (editing ? api.put(`/insurance/members/${editing.id}`, payload) : api.post('/insurance/members', payload)),
     onSuccess: () => { invalidate(); setOpen(false); toast.success(editing ? 'Carte mise à jour' : 'Carte d’assuré créée'); },
-    onError: (e) => toast.error(e.response?.data?.detail || 'Erreur lors de l’enregistrement'),
+    onError: (e) => toast.error(apiError(e, 'Erreur lors de l’enregistrement')),
   });
   const remove = useMutation({
     mutationFn: (id) => api.delete(`/insurance/members/${id}`),
     onSuccess: (r) => { invalidate(); toast.success(r.data?.message || 'Supprimé'); },
-    onError: (e) => toast.error(e.response?.data?.detail || 'Suppression impossible'),
+    onError: (e) => toast.error(apiError(e, 'Suppression impossible')),
   });
   const addDep = useMutation({
     mutationFn: (d) => api.post(`/insurance/members/${editing.id}/dependents`, d),
     onSuccess: (r) => { invalidate(); setEditing((m) => ({ ...m, dependents: [...m.dependents, r.data] })); toast.success('Ayant droit ajouté'); },
-    onError: (e) => toast.error(e.response?.data?.detail || 'Erreur'),
+    onError: (e) => toast.error(apiError(e, 'Erreur')),
   });
   const delDep = useMutation({
     mutationFn: (id) => api.delete(`/insurance/dependents/${id}`),
     onSuccess: (_r, id) => { invalidate(); setEditing((m) => ({ ...m, dependents: m.dependents.filter((d) => d.id !== id) })); },
-    onError: (e) => toast.error(e.response?.data?.detail || 'Erreur'),
+    onError: (e) => toast.error(apiError(e, 'Erreur')),
   });
 
   const openNew = () => { setEditing(null); setCustomer(null); setForm(EMPTY); setNewDeps([]); setOpen(true); };

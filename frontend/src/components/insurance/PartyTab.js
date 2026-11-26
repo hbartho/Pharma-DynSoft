@@ -9,7 +9,7 @@ import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import { formatGNF } from './common';
+import { apiError, formatGNF } from './common';
 
 const EMPTY = { name: '', code: '', phone: '', email: '', address: '', contact_name: '', notes: '', insurer_id: '' };
 
@@ -29,12 +29,12 @@ export const PartyTab = ({ kind, canEdit, canDelete }) => {
   const save = useMutation({
     mutationFn: (payload) => (editing ? api.put(`/insurance/${kind}/${editing.id}`, payload) : api.post(`/insurance/${kind}`, payload)),
     onSuccess: () => { invalidate(); setOpen(false); toast.success(editing ? 'Modifications enregistrées' : `Nouvel ${label} ajouté`); },
-    onError: (e) => toast.error(e.response?.data?.detail || 'Erreur lors de l’enregistrement'),
+    onError: (e) => toast.error(apiError(e, 'Erreur lors de l’enregistrement')),
   });
   const remove = useMutation({
     mutationFn: (id) => api.delete(`/insurance/${kind}/${id}`),
     onSuccess: (r) => { invalidate(); toast.success(r.data?.message || 'Supprimé'); },
-    onError: (e) => toast.error(e.response?.data?.detail || 'Suppression impossible'),
+    onError: (e) => toast.error(apiError(e, 'Suppression impossible')),
   });
 
   const openNew = () => { setEditing(null); setForm(EMPTY); setOpen(true); };

@@ -33,7 +33,7 @@ export const ROLE_DEFAULTS = {
     '/products', '/stock-movements', '/stock-losses', '/reports', '/insurance',
   ],
   caissier: [
-    '/dashboard', '/sales', '/supplies', '/customers', '/stock-losses',
+    '/dashboard', '/sales', '/supplies', '/customers', '/stock-losses', '/insurance',
   ],
 };
 

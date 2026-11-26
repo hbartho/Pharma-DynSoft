@@ -8,7 +8,7 @@ import { Printer, X } from 'lucide-react';
 export const ReceiptPromptDialog = ({ sale, onPrint, onClose, formatAmount }) => {
   const [received, setReceived] = useState('');
   const total = sale?.total ?? sale?.total_amount ?? 0;
-  const paid = sale?.has_debt ? total - (sale?.debt_amount || 0) : total;
+  const paid = sale?.amount_paid ?? (sale?.has_debt ? total - (sale?.debt_amount || 0) : total);
   const isCash = sale && !sale.is_split_payment && sale.payment_method === 'cash' && paid > 0;
   const receivedNum = parseFloat(received);
   const change = isCash && !Number.isNaN(receivedNum) ? Math.max(0, receivedNum - paid) : null;

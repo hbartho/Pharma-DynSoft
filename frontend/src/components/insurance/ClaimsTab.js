@@ -9,7 +9,7 @@ import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import { formatGNF, CLAIM_STATUS, StatusBadge } from './common';
+import { apiError, formatGNF, CLAIM_STATUS, StatusBadge } from './common';
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString('fr-FR') : '—');
 
@@ -29,7 +29,7 @@ const RejectDialog = ({ claim, onClose }) => {
   const reject = useMutation({
     mutationFn: () => api.post(`/insurance/claims/${claim.id}/reject`, { amount: amount === '' ? null : parseFloat(amount), reason, create_customer_debt: createDebt }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['insurance'] }); toast.success('Rejet enregistré'); onClose(); },
-    onError: (e) => toast.error(e.response?.data?.detail || 'Erreur'),
+    onError: (e) => toast.error(apiError(e, 'Erreur')),
   });
   return (
     <Dialog open onOpenChange={onClose}>

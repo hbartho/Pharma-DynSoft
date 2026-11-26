@@ -27,3 +27,11 @@ export const StatusBadge = ({ map, status }) => {
   const s = map[status] || { label: status, cls: 'bg-slate-100 text-slate-700' };
   return <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${s.cls}`}>{s.label}</span>;
 };
+
+export const apiError = (e, fallback = 'Une erreur est survenue') => {
+  const d = e?.response?.data?.detail;
+  if (!d) return fallback;
+  if (typeof d === 'string') return d;
+  if (Array.isArray(d)) return d.map((x) => x?.msg || JSON.stringify(x)).join(' ; ');
+  return JSON.stringify(d);
+};
