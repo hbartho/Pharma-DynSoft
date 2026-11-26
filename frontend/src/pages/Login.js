@@ -37,7 +37,7 @@ const Brand = ({ size = 'lg' }) => (
       <h1 className={`${size === 'lg' ? 'text-4xl sm:text-5xl lg:text-6xl text-white' : 'text-4xl sm:text-5xl text-slate-900'} font-extrabold leading-none tracking-tight`} style={{ fontFamily: 'Manrope, sans-serif' }}>
         DynSoft Pharma
       </h1>
-      {size === 'lg' && <p className="text-base md:text-lg text-green-50 mt-2">Gestion moderne de pharmacie avec fonctionnement offline</p>}
+      {size === 'lg' && <p className="text-base md:text-lg text-teal-50 mt-2">Gestion moderne de pharmacie avec fonctionnement offline</p>}
     </div>
   </div>
 );
@@ -154,10 +154,10 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-screen flex bg-green-800" style={{ fontFamily: 'Inter, sans-serif' }}>
+    <div className="min-h-screen flex bg-teal-900" style={{ fontFamily: 'Inter, sans-serif' }}>
       {/* Panneau gauche : image pharmacie + recherche publique */}
       <div className="hidden lg:flex lg:w-[61%] relative bg-cover bg-center" style={{ backgroundImage: `url(${loginBg})` }}>
-        <div className="absolute inset-0 bg-gradient-to-b from-green-800/70 via-green-700/75 to-green-800/90" />
+        <div className="absolute inset-0 bg-gradient-to-br from-teal-900/90 to-emerald-900/90" />
         <div className="relative z-10 flex flex-col justify-between w-full px-10 xl:px-14 py-10 text-white">
           <Brand size="lg" />
 
@@ -168,11 +168,11 @@ const Login = () => {
           <div className="grid grid-cols-4 divide-x divide-white/25" data-testid="login-features">
             {FEATURES.map(({ icon: Icon, title, text }) => (
               <div key={title} className="flex flex-col items-center text-center px-4">
-                <div className="w-14 h-14 rounded-full bg-green-600 shadow-lg flex items-center justify-center mb-3">
+                <div className="w-14 h-14 rounded-full bg-teal-600 shadow-lg flex items-center justify-center mb-3">
                   <Icon className="w-7 h-7 text-white" strokeWidth={2} />
                 </div>
                 <p className="font-bold text-base md:text-lg" style={{ fontFamily: 'Manrope, sans-serif' }}>{title}</p>
-                <p className="text-sm text-green-50/90 mt-1.5 leading-snug">{text}</p>
+                <p className="text-sm text-teal-50/90 mt-1.5 leading-snug">{text}</p>
               </div>
             ))}
           </div>
@@ -197,7 +197,7 @@ const Login = () => {
             <form onSubmit={handleSubmit} className="space-y-6" data-testid="login-form">
               <div>
                 <Label htmlFor="email" className="flex items-center gap-2 text-base font-semibold text-slate-800">
-                  <Mail className="w-5 h-5 text-green-700" /> Email
+                  <Mail className="w-5 h-5 text-teal-700" /> Email
                 </Label>
                 <Input
                   id="email"
@@ -215,12 +215,12 @@ const Login = () => {
               <div>
                 <div className="flex items-center justify-between">
                   <Label htmlFor="password" className="flex items-center gap-2 text-base font-semibold text-slate-800">
-                    <Lock className="w-5 h-5 text-green-700" /> Mot de passe
+                    <Lock className="w-5 h-5 text-teal-700" /> Mot de passe
                   </Label>
                   <button
                     type="button"
                     onClick={() => setShowPasswordDialog(true)}
-                    className="text-sm text-green-700 hover:text-green-800 font-semibold flex items-center gap-1.5"
+                    className="text-sm text-teal-700 hover:text-teal-800 font-semibold flex items-center gap-1.5"
                     data-testid="change-password-link"
                   >
                     <KeyRound className="w-4 h-4" />
@@ -261,7 +261,7 @@ const Login = () => {
                 type="submit"
                 disabled={loading}
                 data-testid="login-submit-button"
-                className="w-full h-14 bg-green-700 hover:bg-green-800 text-white rounded-2xl text-lg font-semibold transition-all active:scale-[0.98] flex items-center justify-center gap-3"
+                className="w-full h-14 bg-teal-700 hover:bg-teal-800 text-white rounded-2xl text-lg font-semibold transition-all active:scale-[0.98] flex items-center justify-center gap-3"
               >
                 <LogIn className="w-5 h-5" />
                 {loading ? 'Connexion...' : 'Se connecter'}

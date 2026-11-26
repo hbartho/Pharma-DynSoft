@@ -33,9 +33,9 @@ const PharmacyResultCard = ({ ph, showProducts }) => {
   const hasStatus = ph.is_open_now != null;
   const extra = ph.total_matches > (ph.products?.length || 0) ? ph.total_matches - ph.products.length : 0;
   return (
-    <div className="relative rounded-2xl border border-emerald-400/40 bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-900 text-white p-4 sm:p-5 shadow-lg" data-testid="pharmacy-finder-result">
+    <div className="relative rounded-2xl border border-teal-400/40 bg-gradient-to-br from-teal-900 via-teal-800 to-emerald-900 text-white p-4 sm:p-5 shadow-lg" data-testid="pharmacy-finder-result">
       {showProducts && (
-        <span className="absolute top-3 right-3 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-emerald-600/80 border border-emerald-300/40 text-emerald-50" data-testid="pharmacy-result-available">
+        <span className="absolute top-3 right-3 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-teal-600/80 border border-teal-300/40 text-teal-50" data-testid="pharmacy-result-available">
           <PackageCheck className="w-3.5 h-3.5" /> Disponible
         </span>
       )}
@@ -53,21 +53,21 @@ const PharmacyResultCard = ({ ph, showProducts }) => {
             <p className="text-xl font-extrabold leading-tight truncate" style={{ fontFamily: 'Manrope, sans-serif' }}>{ph.name}</p>
           </div>
           <div className="mt-3 space-y-1.5 text-sm">
-            {ph.address && <p className="flex items-center gap-2"><MapPin className="w-4 h-4 text-emerald-200 shrink-0" />{ph.address}</p>}
+            {ph.address && <p className="flex items-center gap-2"><MapPin className="w-4 h-4 text-teal-200 shrink-0" />{ph.address}</p>}
             {ph.phone && (
-              <a href={`tel:${ph.phone.replace(/\s+/g, '')}`} className="flex items-center gap-2 text-emerald-200 hover:text-white hover:underline">
+              <a href={`tel:${ph.phone.replace(/\s+/g, '')}`} className="flex items-center gap-2 text-teal-200 hover:text-white hover:underline">
                 <Phone className="w-4 h-4 shrink-0" />{ph.phone}
               </a>
             )}
             {showProducts && ph.products?.length > 0 && (
               <p className="flex items-start gap-2" data-testid="pharmacy-result-products">
-                <Pill className="w-4 h-4 text-emerald-200 shrink-0 mt-0.5" />
+                <Pill className="w-4 h-4 text-teal-200 shrink-0 mt-0.5" />
                 <span className="uppercase">{ph.products.join(' · ')}{extra > 0 ? ` · +${extra}` : ''}</span>
               </p>
             )}
           </div>
         </div>
-        <div className="hidden md:block w-px bg-emerald-400/40 self-stretch" />
+        <div className="hidden md:block w-px bg-teal-400/40 self-stretch" />
         <div className="min-w-0">
           {hasStatus ? (
             <div className={`inline-flex items-center gap-3 rounded-xl px-4 py-2 font-bold ${ph.is_open_now ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`} data-testid="pharmacy-result-status">
@@ -77,17 +77,17 @@ const PharmacyResultCard = ({ ph, showProducts }) => {
               {ph.status_label && <span className="font-medium text-base">{ph.status_label}</span>}
             </div>
           ) : (
-            <p className="text-sm text-emerald-100/80 italic" data-testid="pharmacy-result-no-hours">Horaires non renseignés</p>
+            <p className="text-sm text-teal-100/80 italic" data-testid="pharmacy-result-no-hours">Horaires non renseignés</p>
           )}
           {ph.hours_groups?.length > 0 && (
             <div className="mt-3">
               <p className="flex items-center gap-2 text-sm font-semibold"><Clock className="w-4 h-4" /> Horaires d'ouverture :</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-2" data-testid="pharmacy-result-hours">
-                <CalendarDays className="w-4 h-4 text-emerald-200" />
+                <CalendarDays className="w-4 h-4 text-teal-200" />
                 {ph.hours_groups.map((g, i) => (
                   <span
                     key={i}
-                    className={`text-sm px-3 py-1 rounded-lg border ${g.hours === 'Fermé' ? 'bg-rose-700/80 border-rose-300/50' : 'bg-emerald-700/50 border-emerald-300/40'}`}
+                    className={`text-sm px-3 py-1 rounded-lg border ${g.hours === 'Fermé' ? 'bg-rose-700/80 border-rose-300/50' : 'bg-teal-700/50 border-teal-300/40'}`}
                   >
                     {g.days} : {g.hours}
                   </span>
@@ -112,7 +112,7 @@ export const PharmacyFinder = ({ variant = 'dark' }) => {
   const [error, setError] = useState('');
 
   const copy = COPY[tab];
-  const inputCls = 'w-full h-12 pl-11 pr-3 rounded-xl border border-slate-200 bg-white text-slate-900 text-sm placeholder:text-slate-400 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-600/20 transition-colors';
+  const inputCls = 'w-full h-12 pl-11 pr-3 rounded-xl border border-slate-200 bg-white text-slate-900 text-sm placeholder:text-slate-400 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 transition-colors';
 
   const switchTab = (id) => {
     setTab(id);
@@ -208,7 +208,7 @@ export const PharmacyFinder = ({ variant = 'dark' }) => {
               aria-selected={active}
               onClick={() => switchTab(id)}
               className={`flex items-center gap-2.5 px-5 sm:px-7 py-3 rounded-t-2xl text-sm sm:text-base font-semibold transition-colors ${
-                active ? 'bg-green-700 text-white shadow-md' : 'bg-white/90 text-slate-800 hover:bg-white'
+                active ? 'bg-teal-700 text-white shadow-md' : 'bg-white/90 text-slate-800 hover:bg-white'
               }`}
               data-testid={`pharmacy-finder-tab-${id}`}
             >
@@ -222,8 +222,8 @@ export const PharmacyFinder = ({ variant = 'dark' }) => {
       {/* Carte de recherche */}
       <div className={`bg-white rounded-3xl shadow-xl p-5 sm:p-7 ${variant === 'light' ? 'border border-slate-200' : ''}`}>
         <div className="flex items-start gap-4 mb-5">
-          <div className="w-14 h-14 rounded-full bg-green-100 flex items-center justify-center shrink-0">
-            <Search className="w-7 h-7 text-green-700" strokeWidth={2.2} />
+          <div className="w-14 h-14 rounded-full bg-teal-100 flex items-center justify-center shrink-0">
+            <Search className="w-7 h-7 text-teal-700" strokeWidth={2.2} />
           </div>
           <div>
             <h3 className="text-xl sm:text-2xl font-bold text-slate-900 leading-tight" style={{ fontFamily: 'Manrope, sans-serif' }} data-testid="pharmacy-finder-title">
@@ -250,7 +250,7 @@ export const PharmacyFinder = ({ variant = 'dark' }) => {
             />
           </div>
           <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1 flex items-center rounded-xl border border-slate-200 bg-white focus-within:border-green-600 focus-within:ring-2 focus-within:ring-green-600/20 transition-colors">
+            <div className="relative flex-1 flex items-center rounded-xl border border-slate-200 bg-white focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-600/20 transition-colors">
               <MapPin className="absolute left-4 w-5 h-5 text-slate-500 pointer-events-none" />
               <input
                 value={location}
@@ -265,7 +265,7 @@ export const PharmacyFinder = ({ variant = 'dark' }) => {
                 onClick={useMyPosition}
                 disabled={locating}
                 title="Utiliser ma position"
-                className="h-12 px-3.5 border-l border-slate-200 text-slate-600 hover:text-green-700 hover:bg-green-50 rounded-r-xl transition-colors disabled:opacity-50"
+                className="h-12 px-3.5 border-l border-slate-200 text-slate-600 hover:text-teal-700 hover:bg-teal-50 rounded-r-xl transition-colors disabled:opacity-50"
                 data-testid="pharmacy-finder-locate"
               >
                 {locating ? <Loader2 className="w-5 h-5 animate-spin" /> : <LocateFixed className="w-5 h-5" />}
@@ -274,7 +274,7 @@ export const PharmacyFinder = ({ variant = 'dark' }) => {
             <button
               type="submit"
               disabled={loading}
-              className="h-12 px-7 rounded-xl bg-green-700 hover:bg-green-800 text-white font-semibold text-base flex items-center justify-center gap-2.5 transition-all active:scale-95 disabled:opacity-60"
+              className="h-12 px-7 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-base flex items-center justify-center gap-2.5 transition-all active:scale-95 disabled:opacity-60"
               data-testid="pharmacy-finder-submit"
             >
               {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Search className="w-5 h-5" strokeWidth={2.4} />}
