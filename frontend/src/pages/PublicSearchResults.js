@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import {
   Search, Pill, Store, Info, UserRound, ArrowLeft, Pencil, MapPin, Phone, CheckCircle2, Clock,
-  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2, CalendarDays, Moon, X,
+  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronDown, Loader2, CalendarDays, Moon, X,
 } from 'lucide-react';
 import { PharmacyFinder } from '../components/PharmacyFinder';
 
@@ -23,19 +23,53 @@ const NAV = [
   { id: 'about', label: 'À propos', icon: Info },
 ];
 
+// Pastille de statut « Fermé – Ouvre à 08:00 ⌄ » ; un clic déplie « Nos horaires d'ouverture » (7 jours, aujourd'hui en gras)
 const StatusBadge = ({ ph }) => {
+  const [open, setOpen] = useState(false);
+  const ref = React.useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDoc = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [open]);
+
   if (ph.is_open_now == null) {
     return <span className="text-sm text-slate-500 italic" data-testid="result-no-hours">Horaires non renseignés</span>;
   }
-  const open = ph.is_open_now;
+  const isOpen = ph.is_open_now;
+  const label = ph.on_duty ? 'De garde' : isOpen ? 'Ouvert' : 'Fermé';
+  const detail = (ph.status_label || '').replace(/(\d{2})h(\d{2})/g, '$1:$2');
+  const hasWeek = ph.hours_week?.length > 0;
+
   return (
-    <div className="space-y-1.5" data-testid="result-status">
-      <span className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-bold ${open ? 'bg-green-100 text-green-800' : 'bg-rose-100 text-rose-700'}`}>
-        <span className={`w-2.5 h-2.5 rounded-full ${open ? 'bg-green-600' : 'bg-rose-600'}`} />
-        {ph.on_duty ? 'De garde' : open ? 'Ouverte' : 'Fermée'}
-      </span>
-      {ph.status_label && (
-        <p className="flex items-center gap-1.5 text-sm text-slate-700"><Clock className="w-4 h-4 text-slate-500" />{ph.status_label}</p>
+    <div className="relative inline-block" ref={ref} data-testid="result-status">
+      <button
+        type="button"
+        onClick={() => hasWeek && setOpen((o) => !o)}
+        aria-expanded={open}
+        className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-lg border text-sm transition-colors ${
+          isOpen ? 'bg-green-50 border-green-200 text-green-800 hover:bg-green-100' : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+        } ${hasWeek ? 'cursor-pointer' : 'cursor-default'}`}
+        data-testid="result-status-toggle"
+      >
+        <span className="font-bold">{label}</span>
+        {detail && <span className="italic text-xs opacity-90">- {detail}</span>}
+        {hasWeek && <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />}
+      </button>
+
+      {open && hasWeek && (
+        <div className="absolute z-30 bottom-full mb-2 left-0 w-72 bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden" data-testid="result-hours-popover">
+          <p className="px-4 py-3 text-sm font-semibold text-slate-800 bg-slate-50 border-b border-slate-200">Nos horaires d'ouverture</p>
+          <ul className="divide-y divide-slate-100">
+            {ph.hours_week.map((d) => (
+              <li key={d.day} className={`flex items-center justify-between px-4 py-2.5 text-sm ${d.today ? 'font-bold text-slate-900' : 'text-slate-700'}`} data-testid={`result-hours-${d.day}`}>
+                <span>{d.day}</span>
+                <span className={d.hours === 'Fermé' ? 'text-rose-600' : ''}>{d.hours}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );
