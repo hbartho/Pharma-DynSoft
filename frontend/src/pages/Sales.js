@@ -1104,6 +1104,8 @@ const Sales = () => {
           handleSaleDialogChange(false);
           if (newSale.insurance?.covered_amount > 0) {
             toast.success(`Vente enregistrée : ${formatAmount(newSale.insurance.covered_amount)} pris en charge par ${newSale.insurance.insurer_name}`);
+          } else if (newSale.insurance?.message) {
+            toast.warning(newSale.insurance.message);
           }
           if (newSale.has_debt) {
             toast.success(`Vente enregistrée avec ${formatAmount(newSale.debt_amount)} en dette`);

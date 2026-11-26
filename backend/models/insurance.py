@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
 from datetime import date
 
@@ -37,7 +37,7 @@ class MemberIn(BaseModel):
     insurer_id: str
     employer_id: Optional[str] = None
     card_number: str
-    coverage_rate: float = 80
+    coverage_rate: float = Field(80, ge=0, le=100)
     ceiling_amount: Optional[float] = None
     ceiling_period: Optional[str] = None  # month | year
     valid_from: Optional[date] = None
@@ -51,7 +51,7 @@ class MemberUpdate(BaseModel):
     insurer_id: Optional[str] = None
     employer_id: Optional[str] = None
     card_number: Optional[str] = None
-    coverage_rate: Optional[float] = None
+    coverage_rate: Optional[float] = Field(None, ge=0, le=100)
     ceiling_amount: Optional[float] = None
     ceiling_period: Optional[str] = None
     valid_from: Optional[date] = None
@@ -64,7 +64,7 @@ class SaleInsurance(BaseModel):
     """Bloc assurance envoyé avec une vente."""
     member_id: str
     dependent_id: Optional[str] = None
-    coverage_rate: float
+    coverage_rate: float = Field(..., ge=0, le=100)
 
 
 class StatementIn(BaseModel):

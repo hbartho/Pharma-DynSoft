@@ -199,9 +199,10 @@ if DATABASE_TYPE == "postgresql":
                     raise HTTPException(status_code=404, detail="Client non trouvé")
                 customer_name = customer.name
 
-            if has_debt:
-                if not customer:
-                    raise HTTPException(status_code=400, detail="Un client doit être sélectionné pour une vente à crédit")
+            if has_debt and not customer:
+                raise HTTPException(status_code=400, detail="Un client doit être sélectionné pour une vente à crédit")
+
+            def check_credit_limit():
                 max_limit = float(customer.max_debt_limit or 0)
                 current_debt = float(session.query(func.coalesce(func.sum(Debt.remaining_amount), 0.0)).filter(
                     Debt.customer_id == customer.id,
@@ -287,8 +288,12 @@ if DATABASE_TYPE == "postgresql":
                     raise HTTPException(status_code=400, detail="Carte d'assuré inactive ou expirée")
                 dependent = None
                 if sale_data.insurance.get('dependent_id'):
+                    try:
+                        dependent_uuid = uuid.UUID(str(sale_data.insurance['dependent_id']))
+                    except ValueError:
+                        raise HTTPException(status_code=404, detail="Ayant droit non trouvé pour cet assuré")
                     dependent = session.query(InsuredDependent).filter(
-                        InsuredDependent.id == uuid.UUID(str(sale_data.insurance['dependent_id'])),
+                        InsuredDependent.id == dependent_uuid,
                         InsuredDependent.member_id == member.id, InsuredDependent.is_active == True
                     ).first()
                     if not dependent:
@@ -309,6 +314,10 @@ if DATABASE_TYPE == "postgresql":
                     'member': member, 'dependent': dependent, 'rate': rate, **cov,
                     'beneficiary_name': dependent.name if dependent else customer_name,
                 }
+
+            # Contrôle du plafond de crédit (après déduction éventuelle de la part assurance)
+            if has_debt and debt_amount > 0:
+                check_credit_limit()
 
             sale_dict = {
                 'sale_number': sale_number,
@@ -368,6 +377,10 @@ if DATABASE_TYPE == "postgresql":
 
             # --- Créance sur l'assureur ---
             claim_dict = None
+            if insurance_info and insurance_covered <= 0:
+                claim_dict = {'covered_amount': 0, 'patient_amount': final_total, 'ceiling_applied': insurance_info['ceiling_applied'],
+                              'insurer_name': insurance_info['member'].insurer.name if insurance_info['member'].insurer else None,
+                              'message': 'Plafond de prise en charge atteint : aucune part assurance sur cette vente' if insurance_info['ceiling_applied'] else 'Aucun produit remboursable dans cette vente'}
             if insurance_info and insurance_covered > 0:
                 member = insurance_info['member']
                 session.add(InsuranceClaim(

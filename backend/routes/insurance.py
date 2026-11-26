@@ -264,6 +264,8 @@ def update_member(member_id: str, data: MemberUpdate, current_user: dict = Depen
         if not m:
             raise HTTPException(status_code=404, detail="Assuré non trouvé")
         payload = data.model_dump(exclude_unset=True)
+        if payload.get("ceiling_period") not in (None, "", "month", "year"):
+            raise HTTPException(status_code=400, detail="Période de plafond invalide (month | year)")
         if "insurer_id" in payload and payload["insurer_id"]:
             payload["insurer_id"] = _uuid(payload["insurer_id"], "Assureur")
         if "employer_id" in payload:

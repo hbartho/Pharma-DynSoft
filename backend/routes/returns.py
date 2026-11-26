@@ -19,7 +19,7 @@ from database.tenant_context import get_current_tenant
 
 if DATABASE_TYPE == "postgresql":
     from database.config import db_manager, USE_SUPABASE
-    from database.models_tenant import SaleReturn as SaleReturnModel, Sale, StockMovement, Product
+    from database.models_tenant import SaleReturn as SaleReturnModel, Sale, StockMovement, Product, InsuranceClaim, InsuranceStatement
     from database.models_tenant import StockMovementType, ReturnStatus
     from database.repositories_extended import SaleRepository
     from sqlalchemy import desc, text
@@ -115,6 +115,12 @@ if DATABASE_TYPE == "postgresql":
             if not is_eligible:
                 raise HTTPException(status_code=400, detail=message)
             
+            # Vente assurée : seule la part client est remboursée, la part assureur est déduite de la créance
+            claim = None
+            if float(getattr(sale, 'insurance_amount', 0) or 0) > 0:
+                claim = session.query(InsuranceClaim).filter(InsuranceClaim.sale_id == sale.id).with_for_update().first()
+            insurer_refund_total = 0.0
+            
             # Valider les items de retour
             sale_items = {str(item.id): item for item in (sale.items or [])}
             return_items = []
@@ -142,19 +148,29 @@ if DATABASE_TYPE == "postgresql":
                 already_returned[item_product_id] = already_returned.get(item_product_id, 0) + item_quantity
                 
                 item_refund = original_item.unit_price * item_quantity
-                total_refund += item_refund
+                
+                # Mettre à jour le stock
+                product = session.query(Product).filter(Product.id == uuid.UUID(item_product_id)).with_for_update().first()
+                
+                insurer_share = 0.0
+                if claim is not None and product is not None and not getattr(product, 'non_refundable', False):
+                    insurer_share = round(item_refund * float(claim.coverage_rate) / 100.0, 2)
+                    claim_remaining = max(0.0, float(claim.covered_amount) - float(claim.rejected_amount or 0) - insurer_refund_total)
+                    insurer_share = min(insurer_share, claim_remaining)
+                    insurer_refund_total += insurer_share
+                client_refund = round(item_refund - insurer_share, 2)
+                total_refund += client_refund
                 
                 return_items.append({
                     "product_id": item_product_id,
                     "product_name": original_item.product_name,
                     "quantity": item_quantity,
                     "unit_price": original_item.unit_price,
-                    "refund_amount": item_refund,
+                    "refund_amount": client_refund,
+                    "insurer_refund": insurer_share,
                     "reason": item_reason or return_data.reason
                 })
                 
-                # Mettre à jour le stock
-                product = session.query(Product).filter(Product.id == uuid.UUID(item_product_id)).with_for_update().first()
                 if product:
                     product.stock = (product.stock or 0) + item_quantity
                     
@@ -169,6 +185,18 @@ if DATABASE_TYPE == "postgresql":
                         reason=f"Retour vente - {return_data.reason}"
                     )
                     session.add(movement)
+            
+            # Déduire la part assureur de la créance (et du bordereau si déjà facturée)
+            if claim is not None and insurer_refund_total > 0:
+                if claim.status == "paid":
+                    claim.notes = ((claim.notes + " | ") if claim.notes else "") + f"Retour après règlement : {insurer_refund_total:,.0f} GNF à régulariser avec l'assureur"
+                else:
+                    claim.covered_amount = round(float(claim.covered_amount) - insurer_refund_total, 2)
+                    claim.notes = ((claim.notes + " | ") if claim.notes else "") + f"Retour {insurer_refund_total:,.0f} GNF déduit"
+                    if claim.statement_id:
+                        stmt = session.query(InsuranceStatement).filter(InsuranceStatement.id == claim.statement_id).with_for_update().first()
+                        if stmt:
+                            stmt.total_amount = round(max(0.0, float(stmt.total_amount or 0) - insurer_refund_total), 2)
             
             # Créer le retour
             return_number = generate_return_number()
@@ -188,6 +216,7 @@ if DATABASE_TYPE == "postgresql":
             
             result = return_to_dict(new_return)
             result["sale_number"] = sale.sale_number
+            result["insurer_refund"] = round(insurer_refund_total, 2)
             return result
     
     @router.get("", response_model=List[dict])
