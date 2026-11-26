@@ -98,6 +98,43 @@ def resend(challenge_id: str) -> Dict[str, Any]:
     return {"challenge_id": challenge_id, "phone_hint": phone_hint(phone), "expires_in": TTL_SECONDS}
 
 
+TRUSTED_DEVICE_DAYS = 30
+
+
+def issue_device_token(user_id: str, phone: str) -> str:
+    """Jeton « appareil de confiance » (30 jours), lié à l'utilisateur et à son numéro."""
+    import jwt
+    from config import SECRET_KEY, ALGORITHM
+    now = int(time.time())
+    payload = {
+        "purpose": "trusted_device", "sub": str(user_id),
+        "ph": hashlib.sha256(_pepper() + phone.encode()).hexdigest()[:16],
+        "iat": now, "exp": now + TRUSTED_DEVICE_DAYS * 86400,
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def device_trusted(token: Optional[str], user_id: str, phone: str) -> bool:
+    if not token:
+        return False
+    import jwt
+    from config import SECRET_KEY, ALGORITHM
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except jwt.InvalidTokenError:
+        return False
+    try:
+        normalized = sms_orange.normalize_phone(phone)
+    except ValueError:
+        return False
+    expected_ph = hashlib.sha256(_pepper() + normalized.encode()).hexdigest()[:16]
+    return (
+        payload.get("purpose") == "trusted_device"
+        and payload.get("sub") == str(user_id)
+        and hmac.compare_digest(payload.get("ph", ""), expected_ph)
+    )
+
+
 def verify(challenge_id: str, code: str) -> Optional[Dict[str, Any]]:
     """Retourne le payload si le code est bon ; LookupError (expiré), PermissionError (trop d'essais), ValueError (code faux)."""
     with _lock:
@@ -112,4 +149,4 @@ def verify(challenge_id: str, code: str) -> Optional[Dict[str, Any]]:
         if not hmac.compare_digest(ch["digest"], _digest(challenge_id, code.strip())):
             raise ValueError("Code incorrect")
         _challenges.pop(challenge_id, None)
-        return ch["payload"]
+        return {**ch["payload"], "phone": ch["phone"]}

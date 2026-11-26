@@ -98,8 +98,8 @@ const Login = () => {
     setLoading(false);
   };
 
-  const handleTwoFactorVerify = async (code) => {
-    const res = await verifyTwoFactor(twoFactor.challenge_id, code);
+  const handleTwoFactorVerify = async (code, rememberDevice) => {
+    const res = await verifyTwoFactor(twoFactor.challenge_id, code, rememberDevice);
     if (res.success) {
       toast.success('Connexion réussie!');
       navigate(res.user?.role === 'super_admin' ? '/platform' : '/dashboard');

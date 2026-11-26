@@ -6,6 +6,7 @@ import { syncData, forceFullSync } from '../services/syncService';
 import api from '../services/api';
 
 const AuthContext = createContext();
+const DEVICE_TOKEN_KEY = 'dynsoft_trusted_device';
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
@@ -90,9 +91,12 @@ export const AuthProvider = ({ children }) => {
   };
 
   // Second facteur (code SMS) : échange le code contre le jeton
-  const verifyTwoFactor = async (challengeId, code) => {
+  const verifyTwoFactor = async (challengeId, code, rememberDevice = false) => {
     try {
-      const response = await api.post('/auth/2fa/verify', { challenge_id: challengeId, code });
+      const response = await api.post('/auth/2fa/verify', { challenge_id: challengeId, code, remember_device: rememberDevice });
+      if (response.data?.device_token) {
+        localStorage.setItem(DEVICE_TOKEN_KEY, response.data.device_token);
+      }
       return await completeLogin(response.data);
     } catch (error) {
       return { success: false, status: error.response?.status, message: error.response?.data?.detail || 'Code invalide' };
@@ -110,7 +114,7 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (email, password) => {
     try {
-      const response = await api.post('/auth/login', { email, password });
+      const response = await api.post('/auth/login', { email, password, device_token: localStorage.getItem(DEVICE_TOKEN_KEY) || null });
       if (response.data?.two_factor_required) {
         return { success: false, twoFactor: response.data };
       }

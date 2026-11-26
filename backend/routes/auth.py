@@ -26,23 +26,27 @@ class TwoFactorChallenge(BaseModel):
 class TwoFactorVerify(BaseModel):
     challenge_id: str
     code: str
+    remember_device: bool = False
 
 
 class TwoFactorResend(BaseModel):
     challenge_id: str
 
 
-def _issue_token(data: dict, user: User) -> Token:
+def _issue_token(data: dict, user: User, device_token: Optional[str] = None) -> Token:
     access_token = create_access_token(data=data, session_id=generate_session_id())
-    return Token(access_token=access_token, token_type="bearer", user=user)
+    return Token(access_token=access_token, token_type="bearer", user=user, device_token=device_token)
 
 
-def _maybe_challenge(data: dict, user: User, phone: Optional[str]):
+def _maybe_challenge(data: dict, user: User, phone: Optional[str], device_token: Optional[str] = None):
     """Admins / super admin avec 2FA activée : envoie le code SMS et renvoie le défi au lieu du jeton."""
     if not two_factor.required_for(data.get("role", "")):
         return None
     if not phone:
         logger.warning(f"2FA : aucun numéro de téléphone pour {user.email}, connexion sans second facteur")
+        return None
+    if two_factor.device_trusted(device_token, user.id, phone):
+        logger.info(f"2FA : appareil de confiance reconnu pour {user.email}")
         return None
     try:
         ch = two_factor.start_challenge({"data": data, "user": user.model_dump(mode="json")}, phone)
@@ -157,7 +161,7 @@ if DATABASE_TYPE == "postgresql":
                 tenant_id="platform",
                 is_active=True,
             )
-            return _maybe_challenge(token_data, super_user, os.environ.get("SUPER_ADMIN_PHONE", "")) or _issue_token(token_data, super_user)
+            return _maybe_challenge(token_data, super_user, os.environ.get("SUPER_ADMIN_PHONE", ""), credentials.device_token) or _issue_token(token_data, super_user)
         
         # --- Utilisateur de pharmacie ---
         tenant_slug = directory_entry['tenant_slug'] if directory_entry and directory_entry.get('tenant_slug') else DEFAULT_TENANT
@@ -202,7 +206,7 @@ if DATABASE_TYPE == "postgresql":
         # Ajouter tenant_id pour la compatibilité
         user_response['tenant_id'] = tenant_slug
         user_obj = User(**user_response)
-        return _maybe_challenge(token_data, user_obj, user.get('phone')) or _issue_token(token_data, user_obj)
+        return _maybe_challenge(token_data, user_obj, user.get('phone'), credentials.device_token) or _issue_token(token_data, user_obj)
 
     @router.get("/2fa/status")
     def two_factor_status():
@@ -222,7 +226,9 @@ if DATABASE_TYPE == "postgresql":
             raise HTTPException(status_code=429, detail=str(e))
         except ValueError as e:
             raise HTTPException(status_code=401, detail=str(e))
-        return _issue_token(stored["data"], User(**stored["user"]))
+        user = User(**stored["user"])
+        device_token = two_factor.issue_device_token(user.id, stored["phone"]) if payload.remember_device else None
+        return _issue_token(stored["data"], user, device_token)
 
     @router.post("/2fa/resend", response_model=TwoFactorChallenge)
     def two_factor_resend(payload: TwoFactorResend):

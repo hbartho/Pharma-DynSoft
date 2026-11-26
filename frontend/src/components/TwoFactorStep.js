@@ -9,7 +9,14 @@ export const TwoFactorStep = ({ challenge, onVerify, onResend, onBack }) => {
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(45);
   const [hint, setHint] = useState(challenge.phone_hint);
+  const [remember, setRemember] = useState(false);
+  const rememberRef = useRef(false);
   const refs = useRef([]);
+
+  const toggleRemember = (v) => {
+    setRemember(v);
+    rememberRef.current = v;
+  };
 
   useEffect(() => {
     refs.current[0]?.focus();
@@ -25,7 +32,7 @@ export const TwoFactorStep = ({ challenge, onVerify, onResend, onBack }) => {
     if (code.length !== 6) return;
     setBusy(true);
     setError('');
-    const res = await onVerify(code);
+    const res = await onVerify(code, rememberRef.current);
     setBusy(false);
     if (!res.success) {
       setError(res.message || 'Code incorrect');
@@ -112,11 +119,27 @@ export const TwoFactorStep = ({ challenge, onVerify, onResend, onBack }) => {
         </div>
       )}
 
+      <label className="mt-5 flex items-start gap-3 cursor-pointer select-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 hover:bg-slate-100 transition-colors" data-testid="two-factor-remember-label">
+        <input
+          type="checkbox"
+          checked={remember}
+          disabled={busy}
+          onChange={(e) => toggleRemember(e.target.checked)}
+          className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-teal-700"
+          data-testid="two-factor-remember-device"
+        />
+        <span className="text-sm text-slate-700">
+          <span className="font-semibold text-slate-900">Se souvenir de cet appareil 30 jours</span>
+          <br />
+          <span className="text-xs text-slate-500">Aucun code ne sera demandé sur cet appareil pendant 30 jours. À éviter sur un poste partagé.</span>
+        </span>
+      </label>
+
       <Button
         type="button"
         onClick={() => submit(digits.join(''))}
         disabled={busy || digits.join('').length !== 6}
-        className="mt-6 w-full h-14 bg-teal-700 hover:bg-teal-800 text-white rounded-2xl text-lg font-semibold"
+        className="mt-4 w-full h-14 bg-teal-700 hover:bg-teal-800 text-white rounded-2xl text-lg font-semibold"
         data-testid="two-factor-submit"
       >
         {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Valider le code'}

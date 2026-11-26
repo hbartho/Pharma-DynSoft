@@ -35,6 +35,7 @@ class UserCreate(BaseModel):
 class UserLogin(BaseModel):
     email: str
     password: str
+    device_token: Optional[str] = None
 
 class UserUpdate(BaseModel):
     first_name: Optional[str] = None
@@ -63,3 +64,4 @@ class Token(BaseModel):
     access_token: str
     token_type: str
     user: User
+    device_token: Optional[str] = None
