@@ -79,9 +79,41 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const completeLogin = async (data) => {
+    const { access_token, user: userData } = data;
+    await saveUserData(userData, access_token);
+    setUser(userData);
+    setToken(access_token);
+    sessionStorage.removeItem('adminShiftModalDismissed');
+    setTimeout(() => { performLoginSync(); }, 500);
+    return { success: true, user: userData };
+  };
+
+  // Second facteur (code SMS) : échange le code contre le jeton
+  const verifyTwoFactor = async (challengeId, code) => {
+    try {
+      const response = await api.post('/auth/2fa/verify', { challenge_id: challengeId, code });
+      return await completeLogin(response.data);
+    } catch (error) {
+      return { success: false, status: error.response?.status, message: error.response?.data?.detail || 'Code invalide' };
+    }
+  };
+
+  const resendTwoFactor = async (challengeId) => {
+    try {
+      const response = await api.post('/auth/2fa/resend', { challenge_id: challengeId });
+      return { success: true, ...response.data };
+    } catch (error) {
+      return { success: false, status: error.response?.status, message: error.response?.data?.detail || 'Envoi impossible' };
+    }
+  };
+
   const login = async (email, password) => {
     try {
       const response = await api.post('/auth/login', { email, password });
+      if (response.data?.two_factor_required) {
+        return { success: false, twoFactor: response.data };
+      }
       const { access_token, user: userData } = response.data;
       
       await saveUserData(userData, access_token);
@@ -130,6 +162,8 @@ export const AuthProvider = ({ children }) => {
     token,
     loading,
     login,
+    verifyTwoFactor,
+    resendTwoFactor,
     register,
     logout,
     isAuthenticated: !!user,

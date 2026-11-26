@@ -921,3 +921,9 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - PharmacyFinder devient un simple formulaire : soumission → navigate `/recherche` (props initialTab/initialTerm/initialLocation/onClose). Les cartes de résultat vert foncé inline sont supprimées.
 - Backend : `page`/`page_size` (≤50) sur `/api/public/pharmacies/search` et `/api/public/pharmacies` → `total`, `page`, `page_size`, `total_pages` (+ `count` conservé), proxy cloud transmet la pagination.
 - Vérifié : captures produit + pharmacie (Détails), curl pagination page 1/2.
+
+## 2026-06 — Double authentification SMS (admins / super admin), configurable au déploiement
+- Auth existante (JWT/bcrypt) conservée et étendue (recette existing-auth). `TWO_FACTOR_ENABLED=true|false` (défaut false) ; `TWO_FACTOR_SMS_PROVIDER=orange|console` ; `ORANGE_SMS_CLIENT_ID/SECRET` (secrets), `ORANGE_SMS_SENDER=tel:+2240000` ; `SUPER_ADMIN_PHONE`.
+- Backend : `services/sms_orange.py` (OAuth2 client_credentials api.orange.com, cache token, retry 401, normalisation +224), `services/two_factor.py` (défis en mémoire : code 6 chiffres HMAC, TTL 5 min, 5 essais, renvoi après 45 s). `routes/auth.py` : login → `TwoFactorChallenge` pour rôles admin/super_admin avec téléphone (sinon jeton direct + warning) ; `POST /auth/2fa/verify`, `/auth/2fa/resend`, `GET /auth/2fa/status`. `phone` ajouté aux modèles User/UserCreate/UserUpdate/UserResponse.
+- Frontend : `TwoFactorStep` (6 cases, collage, auto-validation, renvoi avec compte à rebours, retour) dans Login ; AuthContext `verifyTwoFactor` / `resendTwoFactor` ; intercepteur 401 ignoré pour `/auth/2fa/` ; champ Téléphone dans Gestion des utilisateurs.
+- Vérifié : curl (challenge, mauvais code 401, resend 429, bon code 200, rejeu 410) + navigateur (étape 2FA, erreur, connexion). Preview laissée en TWO_FACTOR_ENABLED=false ; tests décrits dans /app/auth_testing.md.

@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import api from '../services/api';
 import loginBg from '../images/pharmacy-login-bg.jpg';
 import { PharmacyFinder } from '../components/PharmacyFinder';
+import { TwoFactorStep } from '../components/TwoFactorStep';
 
 const FEATURES = [
   { icon: Zap, title: 'Recherche rapide', text: 'Trouvez un produit ou une pharmacie en quelques secondes.' },
@@ -44,7 +45,7 @@ const Brand = ({ size = 'lg' }) => (
 
 const Login = () => {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, verifyTwoFactor, resendTwoFactor } = useAuth();
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -65,6 +66,7 @@ const Login = () => {
   const [showNewPassword, setShowNewPassword] = useState(false);
 
   const [loginError, setLoginError] = useState('');
+  const [twoFactor, setTwoFactor] = useState(null);
 
   const friendlyLoginError = (message, status) => {
     if (!status) return 'Connexion au serveur impossible. Vérifiez votre réseau.';
@@ -84,6 +86,9 @@ const Login = () => {
     if (result.success) {
       toast.success('Connexion réussie!');
       navigate(result.user?.role === 'super_admin' ? '/platform' : '/dashboard');
+    } else if (result.twoFactor) {
+      setTwoFactor(result.twoFactor);
+      toast.info('Code de vérification envoyé par SMS');
     } else {
       const msg = friendlyLoginError(result.message, result.status);
       setLoginError(msg);
@@ -91,6 +96,18 @@ const Login = () => {
     }
     
     setLoading(false);
+  };
+
+  const handleTwoFactorVerify = async (code) => {
+    const res = await verifyTwoFactor(twoFactor.challenge_id, code);
+    if (res.success) {
+      toast.success('Connexion réussie!');
+      navigate(res.user?.role === 'super_admin' ? '/platform' : '/dashboard');
+    } else if (res.status === 410 || res.status === 429) {
+      toast.error(res.message);
+      setTwoFactor(null);
+    }
+    return res;
   };
 
   const handleChange = (e) => {
@@ -192,6 +209,15 @@ const Login = () => {
           </div>
 
           <div className="bg-white rounded-3xl shadow-sm border border-slate-100 p-7 sm:p-9">
+            {twoFactor ? (
+              <TwoFactorStep
+                challenge={twoFactor}
+                onVerify={handleTwoFactorVerify}
+                onResend={() => resendTwoFactor(twoFactor.challenge_id)}
+                onBack={() => setTwoFactor(null)}
+              />
+            ) : (
+            <>
             <div className="mb-8">
               <h2 className="text-4xl font-extrabold text-slate-900 mb-2 tracking-tight" style={{ fontFamily: 'Manrope, sans-serif' }}>
                 Connexion
@@ -272,6 +298,8 @@ const Login = () => {
                 {loading ? 'Connexion...' : 'Se connecter'}
               </Button>
             </form>
+            </>
+            )}
           </div>
 
         </div>

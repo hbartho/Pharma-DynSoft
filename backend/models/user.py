@@ -14,6 +14,7 @@ class User(BaseModel):
     tenant_id: str
     is_active: bool = True  # Statut actif/inactif
     permissions: Optional[List[str]] = None  # Pages accessibles (null = défauts du rôle)
+    phone: Optional[str] = None  # Numéro pour le code SMS (2FA)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     
     @property
@@ -29,6 +30,7 @@ class UserCreate(BaseModel):
     role: str
     tenant_id: str
     permissions: Optional[List[str]] = None
+    phone: Optional[str] = None
 
 class UserLogin(BaseModel):
     email: str
@@ -41,6 +43,7 @@ class UserUpdate(BaseModel):
     role: Optional[str] = None
     is_active: Optional[bool] = None
     permissions: Optional[List[str]] = None
+    phone: Optional[str] = None
 
 class UserResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -53,6 +56,7 @@ class UserResponse(BaseModel):
     tenant_id: str
     is_active: bool = True
     permissions: Optional[List[str]] = None
+    phone: Optional[str] = None
     created_at: datetime
 
 class Token(BaseModel):

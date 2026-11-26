@@ -5,9 +5,52 @@ from fastapi import APIRouter, HTTPException, Depends, Request
 from pydantic import BaseModel
 from datetime import datetime, timezone
 import os
+import logging
 
 from auth import hash_password, verify_password, create_access_token, get_current_user, generate_session_id, check_login_lockout, record_failed_login, clear_login_attempts
 from models.user import User, UserCreate, UserLogin, Token, UserResponse
+from services import two_factor
+
+logger = logging.getLogger(__name__)
+from services.sms_orange import SmsError
+from typing import Optional, Union
+
+
+class TwoFactorChallenge(BaseModel):
+    two_factor_required: bool = True
+    challenge_id: str
+    phone_hint: str
+    expires_in: int
+
+
+class TwoFactorVerify(BaseModel):
+    challenge_id: str
+    code: str
+
+
+class TwoFactorResend(BaseModel):
+    challenge_id: str
+
+
+def _issue_token(data: dict, user: User) -> Token:
+    access_token = create_access_token(data=data, session_id=generate_session_id())
+    return Token(access_token=access_token, token_type="bearer", user=user)
+
+
+def _maybe_challenge(data: dict, user: User, phone: Optional[str]):
+    """Admins / super admin avec 2FA activée : envoie le code SMS et renvoie le défi au lieu du jeton."""
+    if not two_factor.required_for(data.get("role", "")):
+        return None
+    if not phone:
+        logger.warning(f"2FA : aucun numéro de téléphone pour {user.email}, connexion sans second facteur")
+        return None
+    try:
+        ch = two_factor.start_challenge({"data": data, "user": user.model_dump(mode="json")}, phone)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=f"2FA impossible : {e}. Corrigez le numéro de téléphone du compte.")
+    except SmsError as e:
+        raise HTTPException(status_code=503, detail=f"Envoi du code SMS impossible : {e}")
+    return TwoFactorChallenge(**ch)
 
 DATABASE_TYPE = os.environ.get("DATABASE_TYPE", "postgresql")
 
@@ -80,7 +123,7 @@ if DATABASE_TYPE == "postgresql":
         result = normalize_user_data(result)
         return User(**result)
     
-    @router.post("/login", response_model=Token)
+    @router.post("/login", response_model=Union[Token, TwoFactorChallenge])
     def login(credentials: UserLogin, request: Request):
         """Login and get access token (multi-pharmacies: le tenant est détecté via l'email)"""
         email = credentials.email.strip().lower()
@@ -96,18 +139,14 @@ if DATABASE_TYPE == "postgresql":
                 raise HTTPException(status_code=401, detail="Incorrect email or password")
             clear_login_attempts(client_ip, email)
             
-            session_id = generate_session_id()
-            access_token = create_access_token(
-                data={
-                    "sub": directory_entry['id'],
-                    "tenant_id": None,
-                    "role": "super_admin",
-                    "employee_code": "SUPER",
-                    "name": directory_entry.get('name') or "Super Admin",
-                    "email": email,
-                },
-                session_id=session_id
-            )
+            token_data = {
+                "sub": directory_entry['id'],
+                "tenant_id": None,
+                "role": "super_admin",
+                "employee_code": "SUPER",
+                "name": directory_entry.get('name') or "Super Admin",
+                "email": email,
+            }
             super_user = User(
                 id=directory_entry['id'],
                 email=email,
@@ -118,7 +157,7 @@ if DATABASE_TYPE == "postgresql":
                 tenant_id="platform",
                 is_active=True,
             )
-            return Token(access_token=access_token, token_type="bearer", user=super_user)
+            return _maybe_challenge(token_data, super_user, os.environ.get("SUPER_ADMIN_PHONE", "")) or _issue_token(token_data, super_user)
         
         # --- Utilisateur de pharmacie ---
         tenant_slug = directory_entry['tenant_slug'] if directory_entry and directory_entry.get('tenant_slug') else DEFAULT_TENANT
@@ -144,21 +183,12 @@ if DATABASE_TYPE == "postgresql":
         # Normaliser les données utilisateur avant de créer le token
         user = normalize_user_data(user)
         
-        # Générer un nouvel ID de session unique
-        session_id = generate_session_id()
-        
-        # Pour PostgreSQL, on ne stocke pas la session dans la DB pour simplifier
-        # TODO: Implémenter si nécessaire
-        
-        access_token = create_access_token(
-            data={
-                "sub": user['id'], 
-                "tenant_id": tenant_slug,
-                "role": user['role'],
-                "employee_code": user.get('employee_code', '')
-            },
-            session_id=session_id
-        )
+        token_data = {
+            "sub": user['id'], 
+            "tenant_id": tenant_slug,
+            "role": user['role'],
+            "employee_code": user.get('employee_code', '')
+        }
         
         # Retirer le mot de passe de la réponse
         user_response = {k: v for k, v in user.items() if k != 'password'}
@@ -171,8 +201,39 @@ if DATABASE_TYPE == "postgresql":
         
         # Ajouter tenant_id pour la compatibilité
         user_response['tenant_id'] = tenant_slug
-        
-        return Token(access_token=access_token, token_type="bearer", user=User(**user_response))
+        user_obj = User(**user_response)
+        return _maybe_challenge(token_data, user_obj, user.get('phone')) or _issue_token(token_data, user_obj)
+
+    @router.get("/2fa/status")
+    def two_factor_status():
+        """Indique si la double authentification est activée sur ce déploiement."""
+        return {"enabled": two_factor.is_enabled(), "roles": sorted(two_factor.ROLES_WITH_2FA), "provider": two_factor.provider()}
+
+    @router.post("/2fa/verify", response_model=Token)
+    def two_factor_verify(payload: TwoFactorVerify, request: Request):
+        """Vérifie le code SMS et délivre le jeton d'accès."""
+        if not payload.code.strip().isdigit() or len(payload.code.strip()) != 6:
+            raise HTTPException(status_code=400, detail="Le code doit comporter 6 chiffres")
+        try:
+            stored = two_factor.verify(payload.challenge_id, payload.code)
+        except LookupError as e:
+            raise HTTPException(status_code=410, detail=str(e))
+        except PermissionError as e:
+            raise HTTPException(status_code=429, detail=str(e))
+        except ValueError as e:
+            raise HTTPException(status_code=401, detail=str(e))
+        return _issue_token(stored["data"], User(**stored["user"]))
+
+    @router.post("/2fa/resend", response_model=TwoFactorChallenge)
+    def two_factor_resend(payload: TwoFactorResend):
+        try:
+            return TwoFactorChallenge(**two_factor.resend(payload.challenge_id))
+        except LookupError as e:
+            raise HTTPException(status_code=410, detail=str(e))
+        except PermissionError as e:
+            raise HTTPException(status_code=429, detail=str(e))
+        except SmsError as e:
+            raise HTTPException(status_code=503, detail=f"Envoi du code SMS impossible : {e}")
     
     @router.get("/me", response_model=UserResponse)
     def get_current_user_info(current_user: dict = Depends(get_current_user)):

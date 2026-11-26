@@ -81,6 +81,7 @@ const Users = () => {
     employee_code: '',
     email: '',
     password: '',
+    phone: '',
     role: 'caissier',
     tenant_id: '',
     permissions: getDefaultPermissions('caissier'),
@@ -147,6 +148,7 @@ const Users = () => {
         employee_code: formData.employee_code,
         role: formData.role,
         permissions: formData.permissions,
+        phone: formData.phone || null,
       };
       updateUser.mutate(
         { userId: editingUser.id, data: updateData },
@@ -164,6 +166,7 @@ const Users = () => {
         employee_code: formData.employee_code,
         email: formData.email,
         password: formData.password,
+        phone: formData.phone || null,
         role: formData.role,
         tenant_id: user.tenant_id,
         permissions: formData.permissions,
@@ -187,6 +190,7 @@ const Users = () => {
       employee_code: userToEdit.employee_code || '',
       email: userToEdit.email || '',
       password: '',
+      phone: userToEdit.phone || '',
       role: userToEdit.role || 'caissier',
       tenant_id: userToEdit.tenant_id,
       permissions: hasCustom ? [...userToEdit.permissions] : getDefaultPermissions(userToEdit.role || 'caissier'),
@@ -257,6 +261,7 @@ const Users = () => {
       employee_code: '',
       email: '',
       password: '',
+      phone: '',
       role: 'caissier',
       tenant_id: '',
       permissions: getDefaultPermissions('caissier'),
@@ -593,6 +598,19 @@ const Users = () => {
                   className="mt-1 font-mono"
                 />
               </div>
+            </div>
+
+            <div>
+              <Label htmlFor="user_phone">Téléphone <span className="font-normal text-slate-500">(code SMS de connexion pour les admins)</span></Label>
+              <Input
+                id="user_phone"
+                type="tel"
+                value={formData.phone}
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                data-testid="user-phone-input"
+                placeholder="+224 622 00 00 00"
+                className="mt-1"
+              />
             </div>
             
             {!editingUser && (
