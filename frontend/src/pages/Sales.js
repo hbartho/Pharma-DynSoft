@@ -1748,6 +1748,8 @@ const Sales = () => {
                         }}
                         onFocus={() => setShowCustomerDropdown(true)}
                         data-testid="customer-search-input"
+                        tabIndex={1}
+                        autoFocus
                         className="pl-9"
                       />
                     </div>
@@ -1805,7 +1807,7 @@ const Sales = () => {
                       setPaymentMethod(value);
                       resetPaymentDetails(); // Réinitialiser les détails lors du changement
                     }}>
-                      <SelectTrigger data-testid="payment-select" className="mt-1">
+                      <SelectTrigger data-testid="payment-select" className="mt-1" tabIndex={2}>
                         <SelectValue placeholder="Sélectionner un mode de paiement" />
                       </SelectTrigger>
                       <SelectContent>
@@ -2093,6 +2095,7 @@ const Sales = () => {
                         value={productSearch}
                         onChange={(e) => setProductSearch(e.target.value)}
                         data-testid="product-search-input"
+                        tabIndex={3}
                         className="pl-10"
                       />
                     </div>
@@ -2102,6 +2105,7 @@ const Sales = () => {
                       onClick={() => setShowBarcodeScanner(true)}
                       className="shrink-0 border-teal-200 text-teal-700 hover:bg-teal-50 hover:border-teal-300"
                       title="Scanner un code-barres"
+                      tabIndex={-1}
                     >
                       <ScanLine className="w-5 h-5" />
                     </Button>
@@ -2222,7 +2226,7 @@ const Sales = () => {
                   <div className="flex items-center justify-between mb-3">
                     <Label className="text-sm font-medium text-amber-800">Rabais Manuel</Label>
                     <div className="flex gap-1 bg-amber-100 rounded-lg p-0.5">
-                      <button
+                      <button tabIndex={-1}
                         type="button"
                         onClick={() => setDiscountType('percent')}
                         className={`px-2 py-1 text-xs rounded-md transition-colors ${
@@ -2234,7 +2238,7 @@ const Sales = () => {
                         <Percent className="w-3 h-3 inline mr-1" />
                         %
                       </button>
-                      <button
+                      <button tabIndex={-1}
                         type="button"
                         onClick={() => setDiscountType('amount')}
                         className={`px-2 py-1 text-xs rounded-md transition-colors ${
@@ -2249,7 +2253,7 @@ const Sales = () => {
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <Input
+                    <Input tabIndex={-1}
                       type="number"
                       min="0"
                       max={discountType === 'percent' ? 100 : undefined}
@@ -2280,7 +2284,7 @@ const Sales = () => {
                     <Label className="text-sm font-medium text-purple-800">Code Promo</Label>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Input
+                    <Input tabIndex={-1}
                       value={promoCode}
                       onChange={(e) => {
                         setPromoCode(e.target.value.toUpperCase());
@@ -2292,7 +2296,7 @@ const Sales = () => {
                       disabled={!!promoCodeValidation}
                     />
                     {promoCodeValidation ? (
-                      <Button
+                      <Button tabIndex={-1}
                         type="button"
                         variant="ghost"
                         size="sm"
@@ -2302,7 +2306,7 @@ const Sales = () => {
                         <X className="w-4 h-4" />
                       </Button>
                     ) : (
-                      <Button
+                      <Button tabIndex={-1}
                         type="button"
                         size="sm"
                         onClick={validatePromoCode}
@@ -2412,7 +2416,7 @@ const Sales = () => {
                 </div>
 
                 <div className="flex justify-end gap-3">
-                  <Button type="button" variant="outline" onClick={() => handleSaleDialogChange(false)}>
+                  <Button type="button" variant="outline" onClick={() => handleSaleDialogChange(false)} tabIndex={6} data-testid="cancel-sale-button">
                     Annuler
                   </Button>
                   <Button 
@@ -2422,6 +2426,7 @@ const Sales = () => {
                     disabled={cart.length === 0 || createPendingSale.isPending}
                     className="border-amber-400 text-amber-600 hover:bg-amber-50"
                     data-testid="put-on-hold-button"
+                    tabIndex={5}
                   >
                     {createPendingSale.isPending ? (
                       <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -2435,6 +2440,7 @@ const Sales = () => {
                     data-testid="sale-submit-button" 
                     className="bg-teal-700 hover:bg-teal-800"
                     disabled={cart.length === 0}
+                    tabIndex={4}
                   >
                     Valider la vente
                   </Button>
