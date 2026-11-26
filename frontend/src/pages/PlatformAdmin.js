@@ -14,7 +14,7 @@ import {
 } from '../components/ui/dialog';
 import { toast } from 'sonner';
 import {
-  Building2, Plus, Users, LogOut, Trash2, ShieldCheck, KeyRound, Loader2, Store, TrendingUp, CloudUpload, Copy, RotateCcw, Search, MapPin, UserRound, Database, Eye, EyeOff, X, Save,
+  Building2, Plus, Users, LogOut, Trash2, ShieldCheck, KeyRound, Loader2, Store, TrendingUp, CloudUpload, Copy, RotateCcw, Search, Clock, MapPin, UserRound, Database, Eye, EyeOff, X, Save,
 } from 'lucide-react';
 import { PharmacyResetDialog } from '../components/PharmacyResetDialog';
 
@@ -38,6 +38,9 @@ export default function PlatformAdmin() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [resetTarget, setResetTarget] = useState(null);
+  const [hoursTarget, setHoursTarget] = useState(null);
+  const [hoursForm, setHoursForm] = useState(null);
+  const [savingHours, setSavingHours] = useState(false);
   const [resetForm, setResetForm] = useState({ email: '', new_password: '' });
   const [showOwnPassword, setShowOwnPassword] = useState(false);
   const [showAdminPw, setShowAdminPw] = useState(false);
@@ -119,6 +122,21 @@ export default function PlatformAdmin() {
       loadPharmacies();
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Erreur');
+    }
+  };
+
+  const saveHours = async (e) => {
+    e.preventDefault();
+    setSavingHours(true);
+    try {
+      await api.put(`/platform/pharmacies/${hoursTarget.slug}`, { opening_hours: hoursForm });
+      toast.success(`Horaires de ${hoursTarget.name} enregistrés`);
+      setHoursTarget(null);
+      loadPharmacies();
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Erreur lors de l\'enregistrement des horaires');
+    } finally {
+      setSavingHours(false);
     }
   };
 
@@ -329,6 +347,9 @@ export default function PlatformAdmin() {
                         <CloudUpload className="w-4 h-4" strokeWidth={1.5} />
                       </Button>
                     )}
+                    <Button variant="outline" size="sm" className={p.opening_hours ? '' : 'text-amber-700 border-amber-200 bg-amber-50 hover:bg-amber-100'} onClick={() => { setHoursTarget(p); setHoursForm(p.opening_hours || defaultOpeningHours()); }} title={p.opening_hours ? "Horaires d'ouverture" : 'Horaires non renseignés'} data-testid={`edit-hours-${p.slug}`}>
+                      <Clock className="w-4 h-4" strokeWidth={1.5} />
+                    </Button>
                     <Button variant="outline" size="sm" onClick={() => { setResetTarget(p); setResetForm({ email: '', new_password: '' }); }} data-testid={`reset-password-${p.slug}`}>
                       <KeyRound className="w-4 h-4" strokeWidth={1.5} />
                     </Button>
@@ -524,6 +545,27 @@ CLOUD_SYNC_HOUR=2`}</div>
 
       {/* Dialog réinitialisation des données */}
       <PharmacyResetDialog pharmacy={dataResetTarget} onClose={() => setDataResetTarget(null)} onDone={loadStats} />
+
+      {/* Horaires d'ouverture d'une pharmacie existante */}
+      <Dialog open={!!hoursTarget} onOpenChange={(o) => !o && setHoursTarget(null)}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Clock className="w-5 h-5 text-teal-700" /> Horaires — {hoursTarget?.name}</DialogTitle>
+            <DialogDescription>Affichés dans la recherche publique. La pharmacie peut aussi les modifier dans ses Paramètres.</DialogDescription>
+          </DialogHeader>
+          {hoursForm && (
+            <form onSubmit={saveHours} className="space-y-4">
+              <OpeningHoursEditor value={hoursForm} onChange={setHoursForm} idPrefix={`pf-${hoursTarget?.slug}`} />
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setHoursTarget(null)}>Annuler</Button>
+                <Button type="submit" className="bg-teal-700 hover:bg-teal-800" disabled={savingHours} data-testid="save-hours-btn">
+                  {savingHours ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />} Enregistrer
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Dialog suppression */}
       <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>

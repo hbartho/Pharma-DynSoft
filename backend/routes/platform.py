@@ -3,6 +3,7 @@ Routes Plateforme (Super Admin DynSoft) - Gestion des pharmacies (tenants).
 """
 import re
 import uuid
+import logging
 import unicodedata
 import hashlib
 import secrets
@@ -23,6 +24,7 @@ from database.directory import (
     invalidate_sync_info,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/platform", tags=["Platform"])
 
 RESERVED_SLUGS = {DEFAULT_TENANT, "default", "public", "platform", "master", "postgres"}
@@ -410,7 +412,14 @@ def update_pharmacy(slug: str, payload: PharmacyUpdate, current_user: dict = Dep
         if "public_search_enabled" in data:
             tenant.settings = {**(tenant.settings or {}), "public_search_enabled": data.pop("public_search_enabled")}
         if "opening_hours" in data:
-            tenant.settings = {**(tenant.settings or {}), "opening_hours": _clean_hours(data.pop("opening_hours"))}
+            hours = _clean_hours(data.pop("opening_hours"))
+            tenant.settings = {**(tenant.settings or {}), "opening_hours": hours}
+            # Également dans les paramètres de la pharmacie (source lue en priorité par la recherche publique)
+            from database.repositories import SettingsRepository
+            try:
+                SettingsRepository(slug).set("opening_hours", hours, "Horaires d'ouverture (fiche publique)")
+            except Exception as exc:
+                logger.warning(f"Horaires {slug} : paramètres tenant non mis à jour ({exc})")
         for key, value in data.items():
             setattr(tenant, key, value)
         session.commit()
