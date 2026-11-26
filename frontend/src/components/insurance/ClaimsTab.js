@@ -95,7 +95,7 @@ export const ClaimsTab = ({ insurers }) => {
                   <td className="px-4 py-3 text-right hidden md:table-cell text-red-600">{c.rejected_amount > 0 ? formatGNF(c.rejected_amount) : '—'}</td>
                   <td className="px-4 py-3"><StatusBadge map={CLAIM_STATUS} status={c.status} /></td>
                   <td className="px-4 py-3 text-right">
-                    {c.status !== 'paid' && c.status !== 'rejected' && (
+                    {!['paid', 'rejected', 'cancelled'].includes(c.status) && (
                       <Button variant="ghost" size="sm" className="text-red-600" title="Rejet assureur" onClick={() => setRejecting(c)} data-testid={`reject-claim-${c.id}`}><Ban className="w-4 h-4" /></Button>
                     )}
                   </td>

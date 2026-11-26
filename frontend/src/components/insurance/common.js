@@ -8,6 +8,7 @@ export const CLAIM_STATUS = {
   submitted: { label: 'Sur bordereau', cls: 'bg-blue-100 text-blue-800' },
   paid: { label: 'Réglée', cls: 'bg-emerald-100 text-emerald-800' },
   rejected: { label: 'Rejetée', cls: 'bg-red-100 text-red-800' },
+  cancelled: { label: 'Annulée (retour)', cls: 'bg-slate-100 text-slate-600' },
 };
 
 export const STATEMENT_STATUS = {

@@ -85,7 +85,7 @@ def _refresh_statement_status(s: InsuranceStatement):
     if total <= 0 or paid >= total - 0.01:
         s.status = "paid"
         for c in s.claims:
-            if c.status != "rejected":
+            if c.status not in ("rejected", "cancelled"):
                 c.status = "paid"
     elif paid > 0:
         s.status = "partial"
@@ -441,6 +441,7 @@ def create_statement(data: StatementIn, current_user: dict = Depends(require_rol
         claims = session.query(InsuranceClaim).filter(
             InsuranceClaim.insurer_id == insurer_id, InsuranceClaim.status == "pending",
             InsuranceClaim.statement_id == None, InsuranceClaim.created_at >= start, InsuranceClaim.created_at < end,
+            InsuranceClaim.covered_amount - InsuranceClaim.rejected_amount > 0.009,
         ).with_for_update().all()
         if not claims:
             raise HTTPException(status_code=400, detail="Aucune créance en attente sur cette période pour cet assureur")

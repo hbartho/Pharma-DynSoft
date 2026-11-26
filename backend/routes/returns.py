@@ -193,6 +193,8 @@ if DATABASE_TYPE == "postgresql":
                 else:
                     claim.covered_amount = round(float(claim.covered_amount) - insurer_refund_total, 2)
                     claim.notes = ((claim.notes + " | ") if claim.notes else "") + f"Retour {insurer_refund_total:,.0f} GNF déduit"
+                    if claim.covered_amount - float(claim.rejected_amount or 0) <= 0.009:
+                        claim.status = "cancelled"
                     if claim.statement_id:
                         stmt = session.query(InsuranceStatement).filter(InsuranceStatement.id == claim.statement_id).with_for_update().first()
                         if stmt:

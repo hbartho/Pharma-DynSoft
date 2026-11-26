@@ -942,4 +942,5 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Vente (`POST /sales` + `insurance:{member_id, dependent_id, coverage_rate}`) : services/insurance.compute_coverage → base remboursable (hors non remboursables, ratio rabais global) × taux, plafonnée au plafond restant ; `amount_paid` = part client ; créance créée. Paiement mixte interdit avec assurance. Contrôle de crédit après déduction assurance. Retours : seule la part client est remboursée, la part assureur est déduite de la créance (et du bordereau).
 - Caisse/rapports : la part assurance est exclue des encaissements (shifts.py, reports.py `insurance_sales`).
 - Frontend : `/insurance` (Clients assurés : onglets Assurés / Entreprises / Assureurs — admin, pharmacien, caissier en lecture), `/insurance-claims` (Soldes assureurs — admin), bloc assurance dans Nouvelle vente (`SaleInsuranceBlock`), case « Non remboursable » produit, badge/détail/reçu.
-- Tests : /app/test_reports/test_insurance_api.py (17 OK) + E2E frontend iteration_1 (OK après correctif du champ `date` du paiement).
+- Retour complet d'une vente assurée → créance `cancelled` (exclue des bordereaux, badge « Annulée (retour) »).
+- Tests : /app/test_reports/test_insurance_api.py (18 OK, incl. paiement avec date et retour → annulation) + E2E frontend iteration_1 OK.
