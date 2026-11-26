@@ -143,6 +143,7 @@ if DATABASE_TYPE == "postgresql":
                     "stock": p.stock or 0,
                     "min_stock": p.min_stock or 10,
                     "is_active": p.is_active if p.is_active is not None else True,
+                    "non_refundable": bool(getattr(p, "non_refundable", False)),
                     "expiration_date": p.expiration_date.isoformat() if p.expiration_date else None,
                     "created_at": p.created_at.isoformat() if p.created_at else None,
                 }

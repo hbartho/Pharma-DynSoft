@@ -34,6 +34,8 @@ class Sale(BaseModel):
     debt_amount: Optional[float] = None  # Montant en dette
     has_debt: bool = False  # Indique si la vente a une dette associée
     debt_id: Optional[str] = None  # Référence vers la dette créée
+    insurance_amount: Optional[float] = 0  # Part prise en charge par l'assurance
+    insurance: Optional[Dict[str, Any]] = None  # Détail de la prise en charge
     valuation_method: Optional[str] = None  # Méthode de valorisation utilisée (FIFO/LIFO/FEFO/CMP)
     tenant_id: str
     user_id: Optional[str] = None
@@ -64,3 +66,5 @@ class SaleCreate(BaseModel):
     # Paiement mixte (optionnel)
     amount_paid: Optional[float] = None  # Montant payé immédiatement
     debt_amount: Optional[float] = None  # Montant en dette
+    # Prise en charge assurance (client assuré) : {member_id, dependent_id, coverage_rate}
+    insurance: Optional[Dict[str, Any]] = None

@@ -75,6 +75,7 @@ def _to_dict_product(product: Product) -> Dict[str, Any]:
         "min_stock": product.min_stock,
         "expiration_date": product.expiration_date.isoformat() if product.expiration_date else None,
         "is_active": product.is_active,
+        "non_refundable": bool(getattr(product, "non_refundable", False)),
         "category_id": str(product.category_id) if product.category_id else None,
         "unit_id": str(product.unit_id) if product.unit_id else None,
         "created_at": product.created_at.isoformat() if product.created_at else None,
@@ -497,6 +498,7 @@ class ProductRepository(BaseRepository):
                 min_stock=int(data.get('min_stock', 10)),
                 expiration_date=data.get('expiration_date'),
                 is_active=True,
+                non_refundable=bool(data.get('non_refundable', False)),
                 category_id=uuid.UUID(data['category_id']) if data.get('category_id') else None,
                 unit_id=uuid.UUID(data['unit_id']) if data.get('unit_id') else None,
             )

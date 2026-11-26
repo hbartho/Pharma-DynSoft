@@ -23,6 +23,7 @@ class Product(BaseModel):
     category_id: Optional[str] = None
     unit_id: Optional[str] = None  # Unité de produit (Boîte, Flacon...)
     is_active: bool = True
+    non_refundable: bool = False  # Exclu de la prise en charge assurance
     # Champs pour PostgreSQL (pas de séparation des tables)
     purchase_price: Optional[float] = 0
     price: Optional[float] = 0
@@ -42,6 +43,7 @@ class ProductCreate(BaseModel):
     category_id: Optional[str] = None
     unit_id: Optional[str] = None
     is_active: bool = True
+    non_refundable: bool = False
 
 class ProductUpdate(BaseModel):
     """Mise à jour d'un produit - sans prix ni stock"""
@@ -52,6 +54,7 @@ class ProductUpdate(BaseModel):
     category_id: Optional[str] = None
     unit_id: Optional[str] = None
     is_active: Optional[bool] = None
+    non_refundable: Optional[bool] = None
 
 class ProductWithStock(BaseModel):
     """
@@ -67,6 +70,7 @@ class ProductWithStock(BaseModel):
     category_id: Optional[str] = None
     unit_id: Optional[str] = None
     is_active: bool = True
+    non_refundable: bool = False
     tenant_id: str
     created_at: datetime
     updated_at: datetime

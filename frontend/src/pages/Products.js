@@ -154,6 +154,7 @@ const Products = () => {
     description: '',
     category_id: '',
     unit_id: '',
+    non_refundable: false,
   });
   const [minStockFormData, setMinStockFormData] = useState('10');
   const [showMinStockDialog, setShowMinStockDialog] = useState(false);
@@ -262,6 +263,7 @@ const Products = () => {
       description: formData.description || null,
       category_id: formData.category_id || null,
       unit_id: formData.unit_id || null,
+      non_refundable: !!formData.non_refundable,
     };
 
     if (editingProduct) {
@@ -409,6 +411,7 @@ const Products = () => {
       description: product.description || '',
       category_id: product.category_id || '',
       unit_id: product.unit_id || '',
+      non_refundable: !!product.non_refundable,
     });
     setShowDialog(true);
   };
@@ -976,6 +979,22 @@ const Products = () => {
                       onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                     />
                   </div>
+
+                  {/* Assurance */}
+                  <label className="flex items-start gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 cursor-pointer" data-testid="product-non-refundable-label">
+                    <input
+                      type="checkbox"
+                      checked={!!formData.non_refundable}
+                      onChange={(e) => setFormData({ ...formData, non_refundable: e.target.checked })}
+                      className="mt-0.5 h-4 w-4 accent-teal-700"
+                      data-testid="product-non-refundable-checkbox"
+                    />
+                    <span className="text-sm">
+                      <span className="font-medium text-slate-900">Non remboursable par les assurances</span>
+                      <br />
+                      <span className="text-xs text-slate-500">Reste 100 % à la charge du client, même pour un assuré.</span>
+                    </span>
+                  </label>
 
                   {/* Catégorie et Unité */}
                   <div className="grid grid-cols-2 gap-4">

@@ -26,6 +26,8 @@ import PriceManagement from './pages/PriceManagement';
 import PaymentMethods from './pages/PaymentMethods';
 import Debts from './pages/Debts';
 import SupplierDebts from './pages/SupplierDebts';
+import Insurance from './pages/Insurance';
+import InsuranceClaims from './pages/InsuranceClaims';
 import ShiftsHistory from './pages/ShiftsHistory';
 import ShiftSchedules from './pages/ShiftSchedules';
 import StockLosses from './pages/StockLosses';
@@ -231,6 +233,22 @@ const AppRoutes = () => {
         element={
           <RoleProtectedRoute allowedRoles={['admin']}>
             <SupplierDebts />
+          </RoleProtectedRoute>
+        }
+      />
+      <Route
+        path="/insurance"
+        element={
+          <RoleProtectedRoute allowedRoles={['admin', 'pharmacien', 'caissier']}>
+            <Insurance />
+          </RoleProtectedRoute>
+        }
+      />
+      <Route
+        path="/insurance-claims"
+        element={
+          <RoleProtectedRoute allowedRoles={['admin']}>
+            <InsuranceClaims />
           </RoleProtectedRoute>
         }
       />

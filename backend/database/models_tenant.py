@@ -180,6 +180,7 @@ class Product(Base, UUIDMixin, TimestampMixin):
     
     # État
     is_active = Column(Boolean, default=True, nullable=False)
+    non_refundable = Column(Boolean, default=False, nullable=False)  # Exclu de la prise en charge assurance
     
     # Relations
     category_id = Column(UUID(as_uuid=True), ForeignKey("categories.id"), nullable=True)
@@ -257,6 +258,7 @@ class Sale(Base, UUIDMixin, TimestampMixin):
     tax_amount = Column(Float, default=0, nullable=False)  # TVA
     total = Column(Float, nullable=False)
     amount_paid = Column(Float, default=0, nullable=False)
+    insurance_amount = Column(Float, default=0, nullable=False)  # Part prise en charge par l'assurance
     
     # Paiement
     payment_method = Column(Enum(PaymentMethod), nullable=False)
@@ -949,3 +951,134 @@ class PriceHistory(Base, UUIDMixin, TimestampMixin):
     
     def __repr__(self):
         return f"<PriceHistory(product='{self.product_name}', vente={self.prix_vente_prod})>"
+
+
+# ===================== ASSURANCE (clients assurés) =====================
+
+class Insurer(Base, UUIDMixin, TimestampMixin):
+    """Société d'assurance (règle la part assurée des ventes)."""
+
+    __tablename__ = "insurers"
+
+    name = Column(String(255), nullable=False, index=True)
+    code = Column(String(50), nullable=True)
+    phone = Column(String(50), nullable=True)
+    email = Column(String(255), nullable=True)
+    address = Column(Text, nullable=True)
+    contact_name = Column(String(255), nullable=True)
+    notes = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+
+
+class Employer(Base, UUIDMixin, TimestampMixin):
+    """Entreprise employant des clients assurés."""
+
+    __tablename__ = "employers"
+
+    name = Column(String(255), nullable=False, index=True)
+    insurer_id = Column(UUID(as_uuid=True), ForeignKey("insurers.id"), nullable=True)
+    phone = Column(String(50), nullable=True)
+    email = Column(String(255), nullable=True)
+    address = Column(Text, nullable=True)
+    contact_name = Column(String(255), nullable=True)
+    notes = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+
+    insurer = relationship("Insurer")
+
+
+class InsuredMember(Base, UUIDMixin, TimestampMixin):
+    """Carte d'assuré rattachée à un client."""
+
+    __tablename__ = "insured_members"
+    __table_args__ = (
+        Index("idx_insured_member_insurer", "insurer_id"),
+        Index("idx_insured_member_employer", "employer_id"),
+    )
+
+    customer_id = Column(UUID(as_uuid=True), ForeignKey("customers.id"), nullable=False, unique=True)
+    insurer_id = Column(UUID(as_uuid=True), ForeignKey("insurers.id"), nullable=False)
+    employer_id = Column(UUID(as_uuid=True), ForeignKey("employers.id"), nullable=True)
+    card_number = Column(String(100), nullable=False, index=True)
+    coverage_rate = Column(Float, default=80, nullable=False)  # % indiqué sur la carte
+    ceiling_amount = Column(Float, nullable=True)  # Plafond de prise en charge
+    ceiling_period = Column(String(10), nullable=True)  # 'month' | 'year' | None
+    valid_from = Column(Date, nullable=True)
+    valid_until = Column(Date, nullable=True)
+    notes = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+
+    customer = relationship("Customer")
+    insurer = relationship("Insurer")
+    employer = relationship("Employer")
+    dependents = relationship("InsuredDependent", back_populates="member", cascade="all, delete-orphan")
+
+
+class InsuredDependent(Base, UUIDMixin, TimestampMixin):
+    """Ayant droit d'un assuré (conjoint, enfant...)."""
+
+    __tablename__ = "insured_dependents"
+
+    member_id = Column(UUID(as_uuid=True), ForeignKey("insured_members.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(255), nullable=False)
+    relationship_type = Column(String(30), nullable=False, default="enfant")  # conjoint | enfant | autre
+    birth_date = Column(Date, nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+
+    member = relationship("InsuredMember", back_populates="dependents")
+
+
+class InsuranceStatement(Base, UUIDMixin, TimestampMixin):
+    """Bordereau : relevé des créances d'une période envoyé à l'assureur."""
+
+    __tablename__ = "insurance_statements"
+
+    insurer_id = Column(UUID(as_uuid=True), ForeignKey("insurers.id"), nullable=False, index=True)
+    statement_number = Column(String(50), unique=True, nullable=False)
+    period_start = Column(Date, nullable=False)
+    period_end = Column(Date, nullable=False)
+    total_amount = Column(Float, default=0, nullable=False)
+    paid_amount = Column(Float, default=0, nullable=False)
+    status = Column(String(20), default="draft", nullable=False)  # draft | sent | partial | paid
+    payments = Column(JSON, default=list, nullable=False)
+    sent_at = Column(DateTime(timezone=True), nullable=True)
+    notes = Column(Text, nullable=True)
+    created_by = Column(String(50), nullable=True)
+
+    insurer = relationship("Insurer")
+    claims = relationship("InsuranceClaim", back_populates="statement")
+
+
+class InsuranceClaim(Base, UUIDMixin, TimestampMixin):
+    """Créance sur l'assureur générée par une vente à un client assuré."""
+
+    __tablename__ = "insurance_claims"
+    __table_args__ = (
+        Index("idx_claim_insurer_status", "insurer_id", "status"),
+        Index("idx_claim_member_date", "member_id", "created_at"),
+    )
+
+    sale_id = Column(UUID(as_uuid=True), ForeignKey("sales.id"), nullable=False, unique=True)
+    sale_number = Column(String(50), nullable=True)
+    insurer_id = Column(UUID(as_uuid=True), ForeignKey("insurers.id"), nullable=False)
+    member_id = Column(UUID(as_uuid=True), ForeignKey("insured_members.id"), nullable=False)
+    dependent_id = Column(UUID(as_uuid=True), ForeignKey("insured_dependents.id"), nullable=True)
+    employer_id = Column(UUID(as_uuid=True), ForeignKey("employers.id"), nullable=True)
+    statement_id = Column(UUID(as_uuid=True), ForeignKey("insurance_statements.id"), nullable=True, index=True)
+
+    beneficiary_name = Column(String(255), nullable=True)
+    card_number = Column(String(100), nullable=True)
+    coverage_rate = Column(Float, nullable=False)
+    eligible_amount = Column(Float, nullable=False)  # Base remboursable (hors produits non remboursables)
+    covered_amount = Column(Float, nullable=False)  # Part assurance
+    patient_amount = Column(Float, nullable=False)  # Part client
+    rejected_amount = Column(Float, default=0, nullable=False)
+    rejection_reason = Column(Text, nullable=True)
+    status = Column(String(20), default="pending", nullable=False)  # pending | submitted | paid | rejected
+    notes = Column(Text, nullable=True)
+
+    sale = relationship("Sale")
+    insurer = relationship("Insurer")
+    member = relationship("InsuredMember")
+    dependent = relationship("InsuredDependent")
+    statement = relationship("InsuranceStatement", back_populates="claims")

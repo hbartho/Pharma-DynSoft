@@ -481,6 +481,7 @@ if DATABASE_TYPE == "postgresql":
                 credit_part = float(session.query(func.coalesce(func.sum(CustomerDebt.original_amount), 0)).filter(
                     CustomerDebt.sale_id.in_(sale_ids)
                 ).scalar() or 0)
+            insurance_part = sum(float(getattr(s, 'insurance_amount', 0) or 0) for s in sales)
             debt_payments_total = 0.0
             debt_payments_count = 0
             debt_payments_by_method = {}
@@ -556,13 +557,14 @@ if DATABASE_TYPE == "postgresql":
                 "returns": {"count": len(returns), "total_refunded": round(returns_total, 2)},
                 "write_offs": {"count": len(write_offs), "total": round(write_offs_total, 2), "items": write_offs},
                 "credit_sales": round(credit_part, 2),
+                "insurance_sales": round(insurance_part, 2),
                 "debt_payments": {
                     "count": debt_payments_count,
                     "total": round(debt_payments_total, 2),
                     "by_method": {k: round(v, 2) for k, v in debt_payments_by_method.items()},
                 },
                 "net_collected": round(net_sales - returns_total, 2),
-                "cash_collected": round(net_sales - credit_part + debt_payments_total - returns_total, 2),
+                "cash_collected": round(net_sales - credit_part - insurance_part + debt_payments_total - returns_total, 2),
                 "net_result": round(net_sales - returns_total - write_offs_total, 2),
                 "losses": {
                     "validated_count": len(losses),
@@ -582,7 +584,7 @@ if DATABASE_TYPE == "postgresql":
                     "write_offs_count": len(sup_write_offs_items),
                     "write_offs_items": sup_write_offs_items,
                 },
-                "net_cash_flow": round(net_sales - credit_part + debt_payments_total - returns_total - sup_payments_total, 2),
+                "net_cash_flow": round(net_sales - credit_part - insurance_part + debt_payments_total - returns_total - sup_payments_total, 2),
             }
 
     @router.get("/accounting-summary")

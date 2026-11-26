@@ -30,7 +30,8 @@ if DATABASE_TYPE == "postgresql":
     from database.repositories import ProductRepository, CustomerRepository, SettingsRepository, UserRepository
     from database.config import db_manager
     from database.tenant_context import get_current_tenant
-    from database.models_tenant import DiscountHistory, DiscountSource, Product, Customer, Debt, DebtStatus, PromoCode, StockMovement, StockMovementType
+    from database.models_tenant import DiscountHistory, DiscountSource, Product, Customer, Debt, DebtStatus, PromoCode, StockMovement, StockMovementType, InsuredMember, InsuredDependent, InsuranceClaim
+    from services import insurance as insurance_svc
     from sqlalchemy import func
     
     def record_discount_history(session, sale_id, sale_number, sale_data, customer, employee_code, user_name):
@@ -267,6 +268,48 @@ if DATABASE_TYPE == "postgresql":
             total_discount_amount = manual_discount + promo_discount + auto_discount + product_discounts
             final_total = round(calculated_subtotal - total_discount_amount, 2)
 
+            # --- Prise en charge assurance (client assuré) ---
+            insurance_info = None
+            insurance_covered = 0.0
+            if sale_data.insurance and sale_data.insurance.get('member_id'):
+                if sale_data.is_split_payment:
+                    raise HTTPException(status_code=400, detail="Le paiement mixte n'est pas disponible avec une prise en charge assurance")
+                try:
+                    member_uuid = uuid.UUID(str(sale_data.insurance['member_id']))
+                except ValueError:
+                    raise HTTPException(status_code=404, detail="Carte d'assuré non trouvée")
+                member = session.query(InsuredMember).filter(InsuredMember.id == member_uuid).with_for_update().first()
+                if not member:
+                    raise HTTPException(status_code=404, detail="Carte d'assuré non trouvée")
+                if not customer or member.customer_id != customer.id:
+                    raise HTTPException(status_code=400, detail="La carte d'assuré ne correspond pas au client sélectionné")
+                if not insurance_svc.card_valid(member):
+                    raise HTTPException(status_code=400, detail="Carte d'assuré inactive ou expirée")
+                dependent = None
+                if sale_data.insurance.get('dependent_id'):
+                    dependent = session.query(InsuredDependent).filter(
+                        InsuredDependent.id == uuid.UUID(str(sale_data.insurance['dependent_id'])),
+                        InsuredDependent.member_id == member.id, InsuredDependent.is_active == True
+                    ).first()
+                    if not dependent:
+                        raise HTTPException(status_code=404, detail="Ayant droit non trouvé pour cet assuré")
+                try:
+                    rate = float(sale_data.insurance.get('coverage_rate', member.coverage_rate))
+                    cov = insurance_svc.compute_coverage(session, member, rate, sale_data.items, products, final_total)
+                except ValueError as e:
+                    raise HTTPException(status_code=400, detail=str(e))
+                insurance_covered = cov['covered_amount']
+                patient_total = cov['patient_amount']
+                if has_debt:
+                    debt_amount = min(float(debt_amount), patient_total) if sale_data.payment_method not in DEBT_METHODS else patient_total
+                    amount_paid = round(patient_total - debt_amount, 2)
+                else:
+                    amount_paid = patient_total
+                insurance_info = {
+                    'member': member, 'dependent': dependent, 'rate': rate, **cov,
+                    'beneficiary_name': dependent.name if dependent else customer_name,
+                }
+
             sale_dict = {
                 'sale_number': sale_number,
                 'customer_id': sale_data.customer_id,
@@ -282,6 +325,7 @@ if DATABASE_TYPE == "postgresql":
                 'is_split_payment': sale_data.is_split_payment,
                 'split_payments': sale_data.split_payments,
                 'amount_paid': amount_paid,
+                'insurance_amount': insurance_covered,
                 'debt_amount': debt_amount if has_debt else 0,
                 'has_debt': has_debt,
                 'employee_code': employee_code,
@@ -322,6 +366,25 @@ if DATABASE_TYPE == "postgresql":
                     payments=[],
                 ))
 
+            # --- Créance sur l'assureur ---
+            claim_dict = None
+            if insurance_info and insurance_covered > 0:
+                member = insurance_info['member']
+                session.add(InsuranceClaim(
+                    id=uuid.uuid4(), sale_id=sale.id, sale_number=sale_number, insurer_id=member.insurer_id,
+                    member_id=member.id, dependent_id=insurance_info['dependent'].id if insurance_info['dependent'] else None,
+                    employer_id=member.employer_id, beneficiary_name=insurance_info['beneficiary_name'],
+                    card_number=member.card_number, coverage_rate=insurance_info['rate'],
+                    eligible_amount=insurance_info['eligible_amount'], covered_amount=insurance_covered,
+                    patient_amount=insurance_info['patient_amount'], status="pending",
+                ))
+                claim_dict = {
+                    'insurer_name': member.insurer.name if member.insurer else None, 'card_number': member.card_number,
+                    'beneficiary_name': insurance_info['beneficiary_name'], 'coverage_rate': insurance_info['rate'],
+                    'eligible_amount': insurance_info['eligible_amount'], 'covered_amount': insurance_covered,
+                    'patient_amount': insurance_info['patient_amount'], 'ceiling_applied': insurance_info['ceiling_applied'],
+                }
+
             # --- Compteur d'utilisation du code promo (incrément atomique) ---
             promo_code = getattr(sale_data, 'promo_code', None)
             if promo_code and promo_discount > 0:
@@ -336,6 +399,7 @@ if DATABASE_TYPE == "postgresql":
             result = sale_repo.to_dict(sale, include_items=True)
 
         result['customer_name'] = customer_name
+        result['insurance'] = claim_dict
         result['valuation_method'] = settings_repo.get('stock_valuation_method', 'fefo')
         return result
     
@@ -461,6 +525,16 @@ if DATABASE_TYPE == "postgresql":
         # Générer un sale_number si absent
         if not sale.get('sale_number'):
             sale['sale_number'] = f"VNT-{sale['id'][:8].upper()}"
+        if float(sale.get('insurance_amount') or 0) > 0:
+            with db_manager.get_tenant_session(get_current_tenant()) as session:
+                c = session.query(InsuranceClaim).filter(InsuranceClaim.sale_id == uuid.UUID(sale_id)).first()
+                if c:
+                    sale['insurance'] = {
+                        'insurer_name': c.insurer.name if c.insurer else None, 'card_number': c.card_number,
+                        'beneficiary_name': c.beneficiary_name, 'coverage_rate': float(c.coverage_rate),
+                        'eligible_amount': float(c.eligible_amount), 'covered_amount': float(c.covered_amount),
+                        'patient_amount': float(c.patient_amount), 'status': c.status,
+                    }
         
         return sale
     

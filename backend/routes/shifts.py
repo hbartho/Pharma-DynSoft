@@ -49,7 +49,8 @@ if DATABASE_TYPE == "postgresql":
             for sid, amt in session.query(DebtModel.sale_id, DebtModel.original_amount).filter(DebtModel.sale_id.in_(sale_ids)).all():
                 debt_by_sale[sid] = debt_by_sale.get(sid, 0.0) + float(amt or 0)
         credit_part = sum(debt_by_sale.values())
-        cash_in_sales = total_sales - credit_part
+        insurance_part = sum(float(getattr(s, 'insurance_amount', 0) or 0) for s in sales)
+        cash_in_sales = total_sales - credit_part - insurance_part
 
         # Détail encaissé par mode de paiement (part crédit exclue)
         by_method: dict = {}
@@ -63,7 +64,7 @@ if DATABASE_TYPE == "postgresql":
                 for p in s.split_payments:
                     _add(p.get('method'), float(p.get('amount') or 0))
             else:
-                _add(s.payment_method, float(s.total or 0) - debt_by_sale.get(s.id, 0.0))
+                _add(s.payment_method, float(s.total or 0) - debt_by_sale.get(s.id, 0.0) - float(getattr(s, 'insurance_amount', 0) or 0))
 
         debt_payments = 0.0
         debt_payments_count = 0
@@ -99,6 +100,7 @@ if DATABASE_TYPE == "postgresql":
             "total_sales_count": len(sales),
             "total_sales_amount": total_sales,
             "total_credit_sales": credit_part,
+            "total_insurance_sales": insurance_part,
             "total_cash_sales": cash_in_sales,
             "sales_by_method": [{"method": k, "amount": v} for k, v in sorted(by_method.items(), key=lambda x: -x[1])],
             "debt_payments_by_method": [{"method": k, "amount": v} for k, v in sorted(debt_by_method.items(), key=lambda x: -x[1])],

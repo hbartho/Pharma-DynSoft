@@ -107,6 +107,9 @@ ${duplicate ? '<div class="c b">*** DUPLICATA ***</div><hr/>' : ''}
   ${discount > 0 ? `<tr><td>Sous-total</td><td></td><td class="r">${fmt(subtotal)}</td></tr>
   <tr><td>Rabais${sale.promo_code ? ` (${esc(sale.promo_code)})` : ''}</td><td></td><td class="r">-${fmt(discount)}</td></tr>` : ''}
   <tr class="tot"><td>TOTAL</td><td></td><td class="r">${fmt(total)}</td></tr>
+  ${sale.insurance?.covered_amount > 0 ? `<tr><td>Assurance ${esc(sale.insurance.insurer_name || '')} (${sale.insurance.coverage_rate}%)</td><td></td><td class="r">-${fmt(sale.insurance.covered_amount)}</td></tr>
+  <tr><td class="muted">Carte ${esc(sale.insurance.card_number || '')} · ${esc(sale.insurance.beneficiary_name || '')}</td><td></td><td></td></tr>
+  <tr class="tot"><td>PART CLIENT</td><td></td><td class="r">${fmt(sale.insurance.patient_amount)}</td></tr>` : ''}
   <tr><td>Paiement</td><td></td><td class="r">${payment}</td></tr>
   ${paymentRefs}
   ${sale.has_debt && sale.debt_amount > 0 ? `<tr><td>Payé</td><td></td><td class="r">${fmt(paid)}</td></tr>

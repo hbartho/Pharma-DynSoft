@@ -6,6 +6,7 @@ export const PAGES = [
   { key: '/supplies', label: 'Approvisionnements', group: 'Opérations' },
   { key: '/customers', label: 'Clients', group: 'Opérations' },
   { key: '/suppliers', label: 'Fournisseurs', group: 'Opérations' },
+  { key: '/insurance', label: 'Clients assurés', group: 'Opérations' },
   { key: '/products', label: 'Produits', group: 'Stocks' },
   { key: '/stock-movements', label: 'Mouvements', group: 'Stocks' },
   { key: '/inventory', label: 'Inventaire', group: 'Stocks' },
@@ -13,6 +14,7 @@ export const PAGES = [
   { key: '/reports', label: 'Rapports', group: 'Finances' },
   { key: '/debts', label: 'Dettes Clients', group: 'Finances' },
   { key: '/supplier-debts', label: 'Solde Fournisseurs', group: 'Finances' },
+  { key: '/insurance-claims', label: 'Soldes Assureurs', group: 'Finances' },
   { key: '/promo-codes', label: 'Codes Promo', group: 'Rabais' },
   { key: '/discount-rules', label: 'Règles de rabais', group: 'Rabais' },
   { key: '/discount-history', label: 'Historique rabais', group: 'Rabais' },
@@ -28,7 +30,7 @@ export const ROLE_DEFAULTS = {
   admin: PAGES.map(p => p.key),
   pharmacien: [
     '/dashboard', '/sales', '/supplies', '/customers', '/suppliers',
-    '/products', '/stock-movements', '/stock-losses', '/reports',
+    '/products', '/stock-movements', '/stock-losses', '/reports', '/insurance',
   ],
   caissier: [
     '/dashboard', '/sales', '/supplies', '/customers', '/stock-losses',

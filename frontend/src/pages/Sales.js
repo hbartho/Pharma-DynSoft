@@ -5,7 +5,7 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '../components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
-import { Plus, Search, ShoppingCart, X, Eye, CreditCard, Banknote, FileCheck, FileText, RotateCcw, History, Filter, Calendar, ScanLine, WifiOff, CloudOff, Loader2, Smartphone, Percent, DollarSign, CircleDollarSign, Wallet, CheckCircle, RefreshCw, Clock, LogOut, Pause, Play, Trash2, AlertCircle, CalendarX, Timer, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Tag, Zap, Gift, Printer } from 'lucide-react';
+import { Plus, Search, ShoppingCart, X, Eye, CreditCard, Banknote, FileCheck, FileText, RotateCcw, History, Filter, Calendar, ScanLine, WifiOff, CloudOff, Loader2, Smartphone, Percent, DollarSign, CircleDollarSign, Wallet, CheckCircle, RefreshCw, Clock, LogOut, Pause, Play, Trash2, AlertCircle, CalendarX, Timer, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Tag, Zap, Gift, Printer, ShieldCheck } from 'lucide-react';
 import { addItem, getAllItems, addLocalChange, getDB } from '../services/indexedDB';
 import { useOffline } from '../contexts/OfflineContext';
 import api from '../services/api';
@@ -31,6 +31,7 @@ import { CreditLimitAlert } from '../components/CreditLimitAlert';
 import { printReceipt, receiptLogoSrc } from '../lib/receipt';
 import { useConfirm } from '../components/ConfirmDialog';
 import { searchProducts } from '../lib/productSearch';
+import { SaleInsuranceBlock } from '../components/insurance/SaleInsuranceBlock';
 
 // Composant pour le formulaire de rabais par produit
 const ProductDiscountForm = ({ item, onApply, onCancel }) => {
@@ -272,6 +273,7 @@ const Sales = () => {
   
   // États pour la dette (en plus du paiement mixte)
   const [useDebtPayment, setUseDebtPayment] = useState(false);
+  const [saleInsurance, setSaleInsurance] = useState({ enabled: false, dependent_id: '', rate: '', member: null });
   const [debtAmount, setDebtAmount] = useState('');
 
   const EMPTY_PAYMENT_DETAILS = {
@@ -949,6 +951,20 @@ const Sales = () => {
       }
     }
 
+    // Prise en charge assurance
+    const insuranceActive = saleInsurance.enabled && saleInsurance.member && selectedCustomer && selectedCustomer !== 'none';
+    if (insuranceActive) {
+      if (useMixedPayment) {
+        toast.error('Le paiement mixte n\'est pas disponible avec une prise en charge assurance');
+        return;
+      }
+      const rate = parseFloat(saleInsurance.rate);
+      if (Number.isNaN(rate) || rate < 0 || rate > 100) {
+        toast.error('Taux de prise en charge invalide (0 à 100 %)');
+        return;
+      }
+    }
+
     const subtotal = calculateSubtotal();
     const discountAmount = calculateDiscountAmount();
 
@@ -1040,6 +1056,7 @@ const Sales = () => {
       payment_details: paymentDetailsData,
       amount_paid: amountPaid,
       debt_amount: debtAmountValue,
+      insurance: insuranceActive ? { member_id: saleInsurance.member.id, dependent_id: saleInsurance.dependent_id || null, coverage_rate: parseFloat(saleInsurance.rate) } : null,
     };
 
     // Ajouter les infos du paiement mixte (2 modes)
@@ -1075,6 +1092,7 @@ const Sales = () => {
           setSecondPaymentAmount('');
           setUseDebtPayment(false);
           setDebtAmount('');
+          setSaleInsurance({ enabled: false, dependent_id: '', rate: '', member: null });
           resetPaymentDetails();
           setProductSearch('');
           // Réinitialiser les nouveaux états de rabais
@@ -1084,6 +1102,9 @@ const Sales = () => {
           setAutomaticDiscounts([]);
           setShowProductDiscount(null);
           handleSaleDialogChange(false);
+          if (newSale.insurance?.covered_amount > 0) {
+            toast.success(`Vente enregistrée : ${formatAmount(newSale.insurance.covered_amount)} pris en charge par ${newSale.insurance.insurer_name}`);
+          }
           if (newSale.has_debt) {
             toast.success(`Vente enregistrée avec ${formatAmount(newSale.debt_amount)} en dette`);
           } else if (newSale.is_split_payment) {
@@ -1147,9 +1168,15 @@ const Sales = () => {
     setReceiptSale(null);
   };
 
-  const handleViewDetails = (sale) => {
+  const handleViewDetails = async (sale) => {
     setSelectedSale(sale);
     setShowDetailDialog(true);
+    if ((sale.insurance_amount || 0) > 0 && !sale.insurance) {
+      try {
+        const { data } = await api.get(`/sales/${sale.id}`);
+        setSelectedSale((cur) => (cur?.id === sale.id ? { ...cur, insurance: data.insurance } : cur));
+      } catch (e) { /* détail assurance indisponible */ }
+    }
   };
 
   // Fonction pour générer et télécharger le PDF de la vente
@@ -1188,6 +1215,22 @@ const Sales = () => {
       `;
     }
     
+    let insuranceSection = '';
+    if (sale.insurance?.covered_amount > 0) {
+      insuranceSection = `
+        <div class="debt-section">
+          <h3>Prise en charge assurance</h3>
+          <div class="debt-grid">
+            <div><label>Assureur</label><span>${sale.insurance.insurer_name || ''} (${sale.insurance.card_number || ''})</span></div>
+            <div><label>Bénéficiaire</label><span>${sale.insurance.beneficiary_name || ''}</span></div>
+            <div><label>Part assurance (${sale.insurance.coverage_rate}%)</label><span>${formatAmount(sale.insurance.covered_amount)}</span></div>
+            <div><label>Part client</label><span class="debt-amount">${formatAmount(sale.insurance.patient_amount)}</span></div>
+          </div>
+        </div>
+      `;
+    }
+    debtSection = insuranceSection + debtSection;
+
     // Créer le contenu HTML pour le PDF
     const printContent = `
       <!DOCTYPE html>
@@ -1801,6 +1844,18 @@ const Sales = () => {
                       </div>
                     )}
                   </div>
+                  {selectedCustomer && selectedCustomer !== 'none' && (
+                    <SaleInsuranceBlock
+                      customerId={selectedCustomer}
+                      cart={cart}
+                      products={products}
+                      total={calculateTotal()}
+                      value={saleInsurance}
+                      onChange={setSaleInsurance}
+                      formatAmount={formatAmount}
+                      disabled={useMixedPayment}
+                    />
+                  )}
                   <div>
                     <Label htmlFor="payment">Mode de paiement</Label>
                     <Select value={paymentMethod} onValueChange={(value) => {
@@ -2636,6 +2691,13 @@ const Sales = () => {
                               </span>
                             </div>
                           )}
+                          {(sale.insurance_amount || 0) > 0 && (
+                            <div className="flex items-center gap-1.5 text-xs">
+                              <span className="text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded inline-flex items-center gap-1" data-testid={`sale-insurance-badge-${sale.id}`}>
+                                <ShieldCheck className="w-3 h-3" /> Assurance: {formatAmount(sale.insurance_amount)}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       )}
                     </td>
@@ -2790,6 +2852,21 @@ const Sales = () => {
                 </div>
               </div>
               
+              {selectedSale.insurance?.covered_amount > 0 && (
+                <div className="p-3 bg-teal-50 rounded-lg border border-teal-200" data-testid="sale-detail-insurance">
+                  <div className="flex items-center gap-2 text-teal-800 mb-2">
+                    <ShieldCheck className="w-4 h-4" />
+                    <span className="font-medium text-sm">Prise en charge assurance — {selectedSale.insurance.insurer_name}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-sm">
+                    <div><p className="text-teal-700">Bénéficiaire</p><p className="font-medium text-teal-900">{selectedSale.insurance.beneficiary_name} · {selectedSale.insurance.card_number}</p></div>
+                    <div><p className="text-teal-700">Taux</p><p className="font-medium text-teal-900">{selectedSale.insurance.coverage_rate}%</p></div>
+                    <div><p className="text-teal-700">Part assurance</p><p className="font-medium text-teal-900">{formatAmount(selectedSale.insurance.covered_amount)}</p></div>
+                    <div><p className="text-teal-700">Part client</p><p className="font-medium text-teal-900">{formatAmount(selectedSale.insurance.patient_amount)}</p></div>
+                  </div>
+                </div>
+              )}
+
               {/* Afficher les détails de dette si présente */}
               {selectedSale.has_debt && selectedSale.debt_amount > 0 && (
                 <div className="p-3 bg-amber-50 rounded-lg border border-amber-200">

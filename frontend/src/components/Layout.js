@@ -7,7 +7,8 @@ import { useSettingsQuery } from '../hooks/useSettings';
 import { formatTimeInTz, DEFAULT_TZ } from '../utils/timezoneUtils';
 import { hasPageAccess } from '../config/pagesAccess';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
-import { KeyRound, UserCircle2 } from 'lucide-react';
+import { KeyRound, UserCircle2, ShieldCheck,
+} from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from './ui/dialog';
 import { ShiftAlertModal, CloseShiftModal, OpenShiftModal } from './ShiftModals';
 import {
@@ -212,6 +213,7 @@ const Layout = ({ children }) => {
         { path: '/supplies', icon: PackagePlus, label: 'Approvisionnements', roles: ['admin', 'pharmacien', 'caissier'] },
         { path: '/customers', icon: Users, label: 'Clients', roles: ['admin', 'pharmacien', 'caissier'] },
         { path: '/suppliers', icon: Truck, label: 'Fournisseurs', roles: ['admin', 'pharmacien'] },
+        { path: '/insurance', icon: ShieldCheck, label: 'Clients assurés', roles: ['admin', 'pharmacien', 'caissier'] },
       ],
     },
     {
@@ -237,6 +239,7 @@ const Layout = ({ children }) => {
         { path: '/reports', icon: BarChart3, label: 'Rapports', roles: ['admin', 'pharmacien'] },
         { path: '/debts', icon: Wallet, label: 'Dettes Clients', roles: ['admin'] },
         { path: '/supplier-debts', icon: Building2, label: 'Solde Fournisseurs', roles: ['admin'] },
+        { path: '/insurance-claims', icon: ShieldCheck, label: 'Soldes Assureurs', roles: ['admin'] },
       ],
     },
     {
