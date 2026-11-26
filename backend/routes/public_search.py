@@ -49,6 +49,13 @@ def _hours_info(tenant_settings: dict, info: dict) -> dict:
     return hours_status(hours, bool((info or {}).get("on_duty", False)))
 
 
+def _paginate(items: list, page: int, page_size: int) -> dict:
+    total = len(items)
+    start = (page - 1) * page_size
+    return {"count": total, "total": total, "page": page, "page_size": page_size,
+            "total_pages": max(1, -(-total // page_size)), "pharmacies": items[start:start + page_size]}
+
+
 def _location_matches(location: str, *addresses: str) -> bool:
     words = [w for w in _norm(location).split(" ") if len(w) >= 2]
     if not words:
@@ -106,6 +113,8 @@ def search_pharmacies(
     request: Request,
     product: str = Query(..., min_length=3, max_length=100, description="Nom, référence ou code-barres du produit"),
     location: Optional[str] = Query(None, max_length=100, description="Ville, commune ou quartier"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=50),
 ):
     """Liste les pharmacies (actives et autorisées) ayant le produit en stock."""
     _rate_limit(request)
@@ -116,7 +125,7 @@ def search_pharmacies(
     if FORCED_SCHEMA and CLOUD_SYNC_URL:
         try:
             r = requests.get(f"{CLOUD_SYNC_URL}/api/public/pharmacies/search",
-                             params={"product": product, "location": location or ""}, timeout=8)
+                             params={"product": product, "location": location or "", "page": page, "page_size": page_size}, timeout=8)
             if r.ok:
                 return r.json()
         except Exception as exc:
@@ -132,7 +141,7 @@ def search_pharmacies(
         if hit:
             pharmacies.append(hit)
 
-    return {"product": product, "location": location, "count": len(pharmacies), "pharmacies": pharmacies}
+    return {"product": product, "location": location, **_paginate(pharmacies, page, page_size)}
 
 
 @router.get("/pharmacies")
@@ -140,6 +149,8 @@ def list_pharmacies(
     request: Request,
     name: Optional[str] = Query(None, max_length=100, description="Nom (ou partie du nom) de la pharmacie"),
     location: Optional[str] = Query(None, max_length=100, description="Ville, commune ou quartier"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=50),
 ):
     """Annuaire public : pharmacies par nom et/ou par ville/quartier (toutes celles du lieu si seul le lieu est renseigné)."""
     _rate_limit(request)
@@ -150,7 +161,7 @@ def list_pharmacies(
 
     if FORCED_SCHEMA and CLOUD_SYNC_URL:
         try:
-            r = requests.get(f"{CLOUD_SYNC_URL}/api/public/pharmacies", params={"name": name, "location": location}, timeout=8)
+            r = requests.get(f"{CLOUD_SYNC_URL}/api/public/pharmacies", params={"name": name, "location": location, "page": page, "page_size": page_size}, timeout=8)
             if r.ok:
                 return r.json()
         except Exception as exc:
@@ -175,4 +186,4 @@ def list_pharmacies(
             **_hours_info(tenant.settings, info),
         })
 
-    return {"name": name or None, "location": location or None, "count": len(pharmacies), "pharmacies": pharmacies}
+    return {"name": name or None, "location": location or None, **_paginate(pharmacies, page, page_size)}

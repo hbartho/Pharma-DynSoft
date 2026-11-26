@@ -11,6 +11,7 @@ import { initDB } from './services/indexedDB';
 import { autoSync } from './services/syncService';
 
 import Login from './pages/Login';
+import PublicSearchResults from './pages/PublicSearchResults';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import Products from './pages/Products';
@@ -119,6 +120,7 @@ const AppRoutes = () => {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/recherche" element={<PublicSearchResults />} />
       <Route path="/register" element={<Register />} />
       <Route
         path="/platform"

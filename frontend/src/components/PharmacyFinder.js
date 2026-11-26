@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import axios from 'axios';
-import { Search, MapPin, Phone, Loader2, PackageCheck, Store, Pill, LocateFixed, Clock, CalendarDays, Moon } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Search, MapPin, Loader2, Store, Pill, LocateFixed } from 'lucide-react';
 
 const API = process.env.REACT_APP_BACKEND_URL;
 
@@ -22,93 +23,13 @@ const COPY = {
   },
 };
 
-const CrossIcon = ({ className = '' }) => (
-  <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-    <path d="M24 6h16a4 4 0 0 1 4 4v10h10a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H44v10a4 4 0 0 1-4 4H24a4 4 0 0 1-4-4V44H10a4 4 0 0 1-4-4V24a4 4 0 0 1 4-4h10V10a4 4 0 0 1 4-4z" fill="#16a34a" />
-  </svg>
-);
-
-// Carte résultat : identité + contact à gauche, statut et horaires à droite (produits masqués pour l'annuaire)
-const PharmacyResultCard = ({ ph, showProducts }) => {
-  const hasStatus = ph.is_open_now != null;
-  const extra = ph.total_matches > (ph.products?.length || 0) ? ph.total_matches - ph.products.length : 0;
-  return (
-    <div className="relative rounded-2xl border border-teal-400/40 bg-gradient-to-br from-teal-900 via-teal-800 to-emerald-900 text-white p-4 sm:p-5 shadow-lg" data-testid="pharmacy-finder-result">
-      {showProducts && (
-        <span className="absolute top-3 right-3 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-teal-600/80 border border-teal-300/40 text-teal-50" data-testid="pharmacy-result-available">
-          <PackageCheck className="w-3.5 h-3.5" /> Disponible
-        </span>
-      )}
-      {ph.on_duty && (
-        <span className={`absolute top-3 ${showProducts ? 'right-32' : 'right-3'} inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-amber-400 text-amber-950`} data-testid="pharmacy-result-on-duty">
-          <Moon className="w-3.5 h-3.5" /> De garde
-        </span>
-      )}
-      <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1.1fr] gap-4 md:gap-5">
-        <div className="min-w-0">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-white flex items-center justify-center shrink-0 shadow">
-              <CrossIcon className="w-8 h-8" />
-            </div>
-            <p className="text-xl font-extrabold leading-tight truncate" style={{ fontFamily: 'Manrope, sans-serif' }}>{ph.name}</p>
-          </div>
-          <div className="mt-3 space-y-1.5 text-sm">
-            {ph.address && <p className="flex items-center gap-2"><MapPin className="w-4 h-4 text-teal-200 shrink-0" />{ph.address}</p>}
-            {ph.phone && (
-              <a href={`tel:${ph.phone.replace(/\s+/g, '')}`} className="flex items-center gap-2 text-teal-200 hover:text-white hover:underline">
-                <Phone className="w-4 h-4 shrink-0" />{ph.phone}
-              </a>
-            )}
-            {showProducts && ph.products?.length > 0 && (
-              <p className="flex items-start gap-2" data-testid="pharmacy-result-products">
-                <Pill className="w-4 h-4 text-teal-200 shrink-0 mt-0.5" />
-                <span className="uppercase">{ph.products.join(' · ')}{extra > 0 ? ` · +${extra}` : ''}</span>
-              </p>
-            )}
-          </div>
-        </div>
-        <div className="hidden md:block w-px bg-teal-400/40 self-stretch" />
-        <div className="min-w-0">
-          {hasStatus ? (
-            <div className={`inline-flex items-center gap-3 rounded-xl px-4 py-2 font-bold ${ph.is_open_now ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`} data-testid="pharmacy-result-status">
-              <span className={`w-3.5 h-3.5 rounded-full ${ph.is_open_now ? 'bg-green-500' : 'bg-rose-500'}`} />
-              <span className="text-lg">{ph.is_open_now ? 'Ouverte' : 'Fermée'}</span>
-              {ph.status_label && <span className="h-5 w-px bg-current/30" />}
-              {ph.status_label && <span className="font-medium text-base">{ph.status_label}</span>}
-            </div>
-          ) : (
-            <p className="text-sm text-teal-100/80 italic" data-testid="pharmacy-result-no-hours">Horaires non renseignés</p>
-          )}
-          {ph.hours_groups?.length > 0 && (
-            <div className="mt-3">
-              <p className="flex items-center gap-2 text-sm font-semibold"><Clock className="w-4 h-4" /> Horaires d'ouverture :</p>
-              <div className="mt-1.5 flex flex-wrap items-center gap-2" data-testid="pharmacy-result-hours">
-                <CalendarDays className="w-4 h-4 text-teal-200" />
-                {ph.hours_groups.map((g, i) => (
-                  <span
-                    key={i}
-                    className={`text-sm px-3 py-1 rounded-lg border ${g.hours === 'Fermé' ? 'bg-rose-700/80 border-rose-300/50' : 'bg-teal-700/50 border-teal-300/40'}`}
-                  >
-                    {g.days} : {g.hours}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-// Recherche publique (sans connexion) : produits en stock ou annuaire des pharmacies
-export const PharmacyFinder = ({ variant = 'dark' }) => {
-  const [tab, setTab] = useState('product');
-  const [term, setTerm] = useState('');
-  const [location, setLocation] = useState('');
-  const [loading, setLoading] = useState(false);
+// Formulaire de recherche publique (sans connexion) ; les résultats s'affichent sur la page /recherche
+export const PharmacyFinder = ({ variant = 'dark', initialTab = 'product', initialTerm = '', initialLocation = '', onClose }) => {
+  const navigate = useNavigate();
+  const [tab, setTab] = useState(initialTab);
+  const [term, setTerm] = useState(initialTerm);
+  const [location, setLocation] = useState(initialLocation);
   const [locating, setLocating] = useState(false);
-  const [result, setResult] = useState(null);
   const [error, setError] = useState('');
 
   const copy = COPY[tab];
@@ -117,7 +38,6 @@ export const PharmacyFinder = ({ variant = 'dark' }) => {
   const switchTab = (id) => {
     setTab(id);
     setTerm('');
-    setResult(null);
     setError('');
   };
 
@@ -151,7 +71,7 @@ export const PharmacyFinder = ({ variant = 'dark' }) => {
     );
   };
 
-  const search = async (e) => {
+  const search = (e) => {
     e.preventDefault();
     const q = term.trim();
     const loc = location.trim();
@@ -164,34 +84,11 @@ export const PharmacyFinder = ({ variant = 'dark' }) => {
       return;
     }
     setError('');
-    setLoading(true);
-    try {
-      const url = tab === 'product' ? `${API}/api/public/pharmacies/search` : `${API}/api/public/pharmacies`;
-      const params = tab === 'product' ? { product: q, location: loc || undefined } : { name: q || undefined, location: loc || undefined };
-      const { data } = await axios.get(url, { params });
-      setResult({ ...data, tab });
-    } catch (err) {
-      setResult(null);
-      const detail = err.response?.data?.detail;
-      setError(typeof detail === 'string' ? detail : 'Recherche impossible pour le moment. Réessayez.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const countText = () => {
-    if (!result) return '';
-    const where = result.location ? ` à ${result.location}` : '';
-    if (result.count === 0) {
-      return result.tab === 'product'
-        ? `Aucune pharmacie n'a « ${result.product} » en stock${where}.`
-        : `Aucune pharmacie trouvée${result.name ? ` pour « ${result.name} »` : ''}${where}.`;
-    }
-    const n = result.count;
-    const verb = n > 1 ? 'ont' : 'a';
-    return result.tab === 'product'
-      ? `${n} pharmacie${n > 1 ? 's' : ''} ${verb} ce produit en stock${where} :`
-      : `${n} pharmacie${n > 1 ? 's' : ''} trouvée${n > 1 ? 's' : ''}${where} :`;
+    const params = new URLSearchParams({ type: tab });
+    if (q) params.set('q', q);
+    if (loc) params.set('location', loc);
+    navigate(`/recherche?${params.toString()}`);
+    onClose?.();
   };
 
   return (
@@ -273,28 +170,21 @@ export const PharmacyFinder = ({ variant = 'dark' }) => {
             </div>
             <button
               type="submit"
-              disabled={loading}
-              className="h-12 px-7 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-base flex items-center justify-center gap-2.5 transition-all active:scale-95 disabled:opacity-60"
+              className="h-12 px-7 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-base flex items-center justify-center gap-2.5 transition-all active:scale-95"
               data-testid="pharmacy-finder-submit"
             >
-              {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Search className="w-5 h-5" strokeWidth={2.4} />}
+              <Search className="w-5 h-5" strokeWidth={2.4} />
               Rechercher
             </button>
+            {onClose && (
+              <button type="button" onClick={onClose} className="h-12 px-4 rounded-xl border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50" data-testid="pharmacy-finder-cancel">
+                Annuler
+              </button>
+            )}
           </div>
         </form>
 
         {error && <p className="mt-3 text-sm text-red-600" data-testid="pharmacy-finder-error">{error}</p>}
-
-        {result && !error && (
-          <div className="mt-5" data-testid="pharmacy-finder-results">
-            <p className="text-sm font-medium text-slate-700 mb-2" data-testid="pharmacy-finder-count">{countText()}</p>
-            <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-              {result.pharmacies.map((ph, i) => (
-                <PharmacyResultCard key={i} ph={ph} showProducts={result.tab === 'product'} />
-              ))}
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );
