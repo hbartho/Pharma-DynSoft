@@ -186,6 +186,11 @@ const Login = () => {
             <Brand size="sm" />
           </div>
 
+          {/* Recherche publique sur mobile/tablette : au-dessus de la connexion (le panneau vert est masqué) */}
+          <div className="lg:hidden mb-10" data-testid="pharmacy-finder-mobile">
+            <PharmacyFinder variant="light" />
+          </div>
+
           <div className="bg-white rounded-3xl shadow-sm border border-slate-100 p-7 sm:p-9">
             <div className="mb-8">
               <h2 className="text-4xl font-extrabold text-slate-900 mb-2 tracking-tight" style={{ fontFamily: 'Manrope, sans-serif' }}>
@@ -269,10 +274,6 @@ const Login = () => {
             </form>
           </div>
 
-          {/* Recherche publique sur mobile/tablette (le panneau vert est masqué) */}
-          <div className="lg:hidden mt-10" data-testid="pharmacy-finder-mobile">
-            <PharmacyFinder variant="light" />
-          </div>
         </div>
       </div>
 
