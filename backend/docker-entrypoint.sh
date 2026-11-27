@@ -22,8 +22,31 @@ fi
 
 python scripts/init_local_db.py
 
-if [ "${CLOUD_IMPORT_ON_START:-0}" = "1" ] && [ -n "$CLOUD_SYNC_TOKEN" ]; then
-  python scripts/import_from_cloud.py --if-empty
+# Première installation ou mise à jour ? (état lu en base, pas sur le disque)
+set +e
+MODE=$(python scripts/local_install.py preflight)
+RC=$?
+set -e
+echo "$MODE"
+if [ "$RC" -ne 0 ]; then
+  echo "INSTALLATION ABANDONNEE : corrigez deploy/local/.env puis relancez l'installation." >&2
+  exit 1
 fi
+
+case "$MODE" in
+  first-install*)
+    if [ -n "$TENANT_SCHEMA" ]; then
+      # Import cloud obligatoire : un échec abandonne l'installation
+      python scripts/import_from_cloud.py --force
+    fi
+    ;;
+  *)
+    if [ "${CLOUD_IMPORT_ON_START:-0}" = "1" ]; then
+      python scripts/import_from_cloud.py --if-empty
+    fi
+    ;;
+esac
+
+python scripts/local_install.py finalize
 
 exec uvicorn server:app --host 0.0.0.0 --port 8001 --workers "${UVICORN_WORKERS:-2}"

@@ -135,6 +135,7 @@ def invalidate_sync_info(tenant_slug: str):
 
 def is_mirror_tenant(tenant_slug: str) -> bool:
     """Vrai si la pharmacie est une copie miroir alimentée par son serveur local (consultation seule)."""
-    if os.environ.get("CLOUD_SYNC_TOKEN"):
+    from services import local_settings
+    if local_settings.get("CLOUD_SYNC_TOKEN"):
         return False  # ce serveur est l'émetteur local : jamais en lecture seule
     return get_tenant_sync_info(tenant_slug).get("sync_mode") == "mirror"

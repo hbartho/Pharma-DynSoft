@@ -1,5 +1,7 @@
 @echo off
 REM Installation / mise a jour de DynSoft Pharma en local (Windows - Docker Desktop)
+REM Premiere installation : .env complet -> import cloud obligatoire -> parametres enregistres en base -> .env reduit aux acces PostgreSQL.
+setlocal EnableDelayedExpansion
 cd /d "%~dp0"
 
 where docker >nul 2>&1
@@ -10,30 +12,9 @@ if errorlevel 1 (
 )
 
 if not exist .env (
-  (
-    echo POSTGRES_USER=dynpharma
-    echo POSTGRES_PASSWORD=CHANGEZ_MOI_mot_de_passe_base
-    echo POSTGRES_DB=dynpharma
-    echo JWT_SECRET_KEY=CHANGEZ_MOI_cle_secrete_longue_et_aleatoire
-    echo SUPERADMIN_EMAIL=admin@dynsoft.local
-    echo SUPERADMIN_PASSWORD=CHANGEZ_MOI_8_caracteres_min
-    echo APP_PORT=80
-    echo UVICORN_WORKERS=2
-    echo TENANT_SCHEMA=
-    echo CLOUD_SYNC_URL=
-    echo CLOUD_SYNC_SLUG=
-    echo CLOUD_SYNC_TOKEN=
-    echo CLOUD_SYNC_HOUR=2
-    echo CLOUD_IMPORT_ON_START=0
-    echo TWO_FACTOR_SMS=0
-    echo TWO_FACTOR_SMS_PROVIDER=orange
-    echo ORANGE_SMS_CLIENT_ID=kxUn4ks5T9zzcF6eg5otaqhvDU58xXyA
-    echo ORANGE_SMS_CLIENT_SECRET=TxbRz2vlndi9NqXeprfkvsp5s6lXx0keoT4co2NL4IuQ
-    echo ORANGE_SMS_SENDER=tel:+2240000
-    echo SUPER_ADMIN_PHONE=
-  ) > .env
+  copy /y env.example.txt .env >nul
   echo Fichier de configuration .env cree dans %CD%
-  echo ^>^>^> Ouvrez-le avec le Bloc-notes, remplacez toutes les valeurs CHANGEZ_MOI, puis relancez install.bat
+  echo ^>^>^> Ouvrez-le avec le Bloc-notes, remplacez toutes les valeurs CHANGEZ_MOI ^(et renseignez TENANT_SCHEMA, CLOUD_SYNC_*^), puis relancez install.bat
   echo.
   echo Ouverture du Bloc-notes...
   start notepad .env
@@ -48,7 +29,71 @@ if not errorlevel 1 (
   exit /b 1
 )
 
+set PG_USER=dynpharma
+set PG_DB=dynpharma
+set CLOUD_IMPORT_ON_START=
+set TENANT_SCHEMA=
+set CLOUD_SYNC_URL=
+set CLOUD_SYNC_SLUG=
+set CLOUD_SYNC_TOKEN=
+set APP_PORT=
+for /f "usebackq tokens=1,* delims==" %%a in (".env") do (
+  if /i "%%a"=="POSTGRES_USER" set PG_USER=%%b
+  if /i "%%a"=="POSTGRES_DB" set PG_DB=%%b
+  if /i "%%a"=="CLOUD_IMPORT_ON_START" set CLOUD_IMPORT_ON_START=%%b
+  if /i "%%a"=="TENANT_SCHEMA" set TENANT_SCHEMA=%%b
+  if /i "%%a"=="CLOUD_SYNC_URL" set CLOUD_SYNC_URL=%%b
+  if /i "%%a"=="CLOUD_SYNC_SLUG" set CLOUD_SYNC_SLUG=%%b
+  if /i "%%a"=="CLOUD_SYNC_TOKEN" set CLOUD_SYNC_TOKEN=%%b
+  if /i "%%a"=="APP_PORT" set APP_PORT=%%b
+)
+if "%APP_PORT%"=="" set APP_PORT=80
+
 if not exist backups mkdir backups
+echo Demarrage de la base de donnees...
+docker compose up -d db
+if errorlevel 1 (
+  echo Echec du demarrage. Verifiez que Docker Desktop est lance.
+  pause
+  exit /b 1
+)
+set /a N=0
+:waitdb
+docker compose exec -T db pg_isready -U %PG_USER% -d %PG_DB% >nul 2>&1 && goto dbok
+set /a N+=1
+if %N% GEQ 30 (
+  echo La base de donnees ne repond pas ^(mot de passe POSTGRES_PASSWORD change apres une premiere installation ?^).
+  pause
+  exit /b 1
+)
+timeout /t 2 /nobreak >nul
+goto waitdb
+:dbok
+
+REM Premiere installation = aucune installation enregistree dans la base (et non : presence d'un dossier)
+set INSTALLED=
+for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2^>nul`) do set INSTALLED=%%i
+if "%INSTALLED%"=="" if not "%TENANT_SCHEMA%"=="" (
+  REM installation anterieure (sans table local_settings) : la pharmacie est deja en base
+  for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT 'legacy' FROM public.tenants WHERE database_name='%TENANT_SCHEMA%' LIMIT 1" 2^>nul`) do set INSTALLED=%%i
+)
+if not "%INSTALLED%"=="" (
+  set MODE=update
+  echo Installation existante detectee ^(base de donnees joignable^) : MISE A JOUR.
+) else (
+  set MODE=install
+  echo Aucune installation dans la base : PREMIERE INSTALLATION.
+  if not "%CLOUD_IMPORT_ON_START%"=="1" (
+    echo ABANDON : CLOUD_IMPORT_ON_START doit valoir 1 pour une premiere installation ^(import des donnees depuis le cloud^).
+    pause
+    exit /b 1
+  )
+  if "%TENANT_SCHEMA%"=="" (echo ABANDON : TENANT_SCHEMA manquant dans .env. & pause & exit /b 1)
+  if "%CLOUD_SYNC_URL%"=="" (echo ABANDON : CLOUD_SYNC_URL manquant dans .env. & pause & exit /b 1)
+  if "%CLOUD_SYNC_SLUG%"=="" (echo ABANDON : CLOUD_SYNC_SLUG manquant dans .env. & pause & exit /b 1)
+  if "%CLOUD_SYNC_TOKEN%"=="" (echo ABANDON : CLOUD_SYNC_TOKEN manquant dans .env. & pause & exit /b 1)
+)
+
 echo Construction des images et demarrage (premiere fois : 5 a 15 minutes)...
 docker compose up -d --build
 if errorlevel 1 (
@@ -58,9 +103,41 @@ if errorlevel 1 (
 )
 
 echo.
-echo DynSoft Pharma est demarre.
-echo   Sur ce PC : http://localhost
-echo   Depuis un autre poste du reseau : http://ADRESSE_IP_DE_CE_PC   (voir ipconfig)
+echo Attente du demarrage du backend...
+set /a N=0
+:waitapi
+curl -fsS http://localhost:%APP_PORT%/api/health >nul 2>&1 && goto apiok
+set /a N+=1
+if %N% GEQ 60 goto apiok
+timeout /t 5 /nobreak >nul
+goto waitapi
+:apiok
+
+set INSTALLED=
+for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2^>nul`) do set INSTALLED=%%i
+if "%INSTALLED%"=="" (
+  echo.
+  echo ECHEC : l'installation n'a pas pu etre finalisee ^(import cloud impossible : jeton, pharmacie ou connexion Internet^).
+  echo Dernieres lignes du journal backend :
+  docker compose logs --no-color --tail 30 backend
+  docker compose stop backend frontend >nul 2>&1
+  echo Corrigez deploy\local\.env puis relancez install.bat
+  pause
+  exit /b 1
+)
+
+REM Les parametres sont en base : on ne garde dans .env que ce dont Docker a besoin pour demarrer
+findstr /B /C:"JWT_SECRET_KEY=" /C:"CLOUD_SYNC_TOKEN=" /C:"ORANGE_SMS_CLIENT_SECRET=" /C:"SUPERADMIN_PASSWORD=" .env >nul 2>&1
+if not errorlevel 1 (
+  findstr /B /C:"POSTGRES_USER=" /C:"POSTGRES_PASSWORD=" /C:"POSTGRES_DB=" /C:"APP_PORT=" /C:"UVICORN_WORKERS=" /C:"TENANT_SCHEMA=" /C:"GITHUB_REPO=" .env > .env.tmp
+  move /y .env.tmp .env >nul
+  echo Parametres sensibles enregistres en base et retires de .env ^(il ne contient plus que les acces PostgreSQL et le port^).
+)
+
+echo.
+echo DynSoft Pharma est demarre (%MODE%).
+echo   Sur ce PC : http://localhost:%APP_PORT%
+echo   Depuis un autre poste du reseau : http://ADRESSE_IP_DE_CE_PC:%APP_PORT%   (voir ipconfig)
 echo.
 echo Journal backend : docker compose logs -f backend
 pause

@@ -72,6 +72,24 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
    (téléchargement des images Docker : Internet nécessaire **une seule fois**).
 5. Ouvrir `http://localhost` sur le PC serveur : la page de connexion s'affiche.
 
+### Première installation ou mise à jour : détection et sécurité du `.env`
+
+- `install.bat` / `install.sh` démarrent d'abord la base de données puis **vérifient dans la base**
+  si une installation existe (table `local_settings`, ou pharmacie déjà importée). Ce n'est plus la
+  présence d'un dossier ou d'un fichier qui décide : base joignable et installée → **mise à jour**,
+  sinon → **première installation**.
+- Une première installation exige `CLOUD_IMPORT_ON_START=1` ainsi que `TENANT_SCHEMA`, `CLOUD_SYNC_URL`,
+  `CLOUD_SYNC_SLUG` et `CLOUD_SYNC_TOKEN` : les données de la pharmacie sont importées depuis le cloud.
+  Si l'import échoue (jeton, pharmacie, Internet), **l'installation est abandonnée** : corrigez le `.env`
+  et relancez.
+- Une fois l'installation finalisée, tous les paramètres sensibles (clé JWT, jeton cloud, identifiants
+  Orange SMS, 2FA, téléphone du super admin…) sont **enregistrés dans la base** et **retirés du `.env`**,
+  qui ne conserve que ce dont Docker a besoin pour démarrer : `POSTGRES_*`, `APP_PORT`, `UVICORN_WORKERS`,
+  `TENANT_SCHEMA`, `GITHUB_REPO`. Aux démarrages suivants, le serveur lit ses paramètres en base.
+- Pour **modifier un paramètre** plus tard (ex. activer la 2FA) : ajoutez la ligne dans `.env`
+  (`TWO_FACTOR_SMS=1`), relancez `install.bat` / `./install.sh` : la valeur est enregistrée en base puis
+  de nouveau retirée du fichier.
+
 ## 6. Créer la pharmacie
 
 1. Se connecter avec le compte super admin défini dans `.env`.
@@ -98,9 +116,10 @@ cloud n'est nécessaire : seul le **jeton de synchronisation** de la pharmacie e
 
 1. Sur le cloud, le super-admin génère le jeton (`/platform` → nuage → **Générer le jeton**).
 2. Dans `deploy/local/.env` : `TENANT_SCHEMA=t_<slug>`, `CLOUD_SYNC_URL`, `CLOUD_SYNC_SLUG`,
-   `CLOUD_SYNC_TOKEN` et `CLOUD_IMPORT_ON_START=1`, puis `docker compose up -d`.
-3. Au démarrage, si le schéma local est vide, le backend importe la pharmacie : fiche, comptes
-   des employés et toutes ses données (produits, ventes, dettes…). Les autres pharmacies ne sont pas copiées.
+   `CLOUD_SYNC_TOKEN` et `CLOUD_IMPORT_ON_START=1` (obligatoire), puis `install.bat` / `./install.sh`.
+3. Au premier démarrage, le backend importe la pharmacie : fiche, comptes des employés et toutes ses
+   données (produits, ventes, dettes…). Les autres pharmacies ne sont pas copiées. En cas d'échec,
+   l'installation est abandonnée.
 4. Pour remplacer plus tard les données locales par celles du cloud : `importer-depuis-cloud.bat`.
 
 Après l'import, les employés se connectent avec leurs mots de passe habituels.
@@ -230,6 +249,6 @@ après le mot de passe. Elle se règle dans `deploy/local/.env` :
 | `SUPER_ADMIN_PHONE` | Numéro du super admin local (`+224…`), sinon il se connecte sans 2FA |
 
 Chaque administrateur doit avoir un **numéro de téléphone** renseigné dans *Gestion des utilisateurs* ;
-sans numéro, il se connecte sans second facteur. Après toute modification du `.env`, relancer
-`install.bat` / `./install.sh` (ou `docker compose up -d`) pour appliquer le réglage.
+sans numéro, il se connecte sans second facteur. Les valeurs sont enregistrées en base à l'installation (puis retirées du `.env`) ; pour changer un réglage,
+remettez la ligne dans `.env` et relancez `install.bat` / `./install.sh`.
 Sur l'écran du code, la case « Se souvenir de cet appareil 30 jours » évite de ressaisir le code sur ce poste.

@@ -7,6 +7,7 @@ import time
 from urllib.parse import quote
 
 import requests
+from services import local_settings
 
 logger = logging.getLogger(__name__)
 
@@ -23,9 +24,9 @@ class SmsError(Exception):
 
 def _cfg():
     return (
-        os.environ.get("ORANGE_SMS_CLIENT_ID", "").strip(),
-        os.environ.get("ORANGE_SMS_CLIENT_SECRET", "").strip(),
-        os.environ.get("ORANGE_SMS_SENDER", "tel:+2240000").strip() or "tel:+2240000",
+        local_settings.get("ORANGE_SMS_CLIENT_ID"),
+        local_settings.get("ORANGE_SMS_CLIENT_SECRET"),
+        local_settings.get("ORANGE_SMS_SENDER", "tel:+2240000"),
     )
 
 

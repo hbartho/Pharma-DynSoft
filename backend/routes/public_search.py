@@ -17,11 +17,12 @@ from database.models_tenant import Product
 from database.tenant_context import tenant_schema_name, FORCED_SCHEMA
 from database.repositories import SettingsRepository
 from services.opening_hours import hours_status
+from services import local_settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/public", tags=["Public"])
 
-CLOUD_SYNC_URL = os.environ.get("CLOUD_SYNC_URL", "").rstrip("/")
+CLOUD_SYNC_URL = local_settings.get("CLOUD_SYNC_URL").rstrip("/")
 MAX_PRODUCTS_PER_PHARMACY = 5
 RATE_LIMIT = 30  # requêtes / minute / IP
 _hits: dict = defaultdict(deque)

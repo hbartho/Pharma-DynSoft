@@ -116,6 +116,15 @@ begin
       Result := False;
 end;
 
+{ Une installation existe si la base de données Docker (volume dynpharma_pgdata) est présente sur ce PC,
+  et non d'après la présence d'un dossier ou d'un fichier .env }
+function DbExists: Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := HasDocker and Exec(ExpandConstant('{cmd}'), '/c docker volume inspect dynpharma_pgdata', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+end;
+
 function InitializeSetup: Boolean;
 var
   ResultCode: Integer;
@@ -185,15 +194,19 @@ var
 begin
   Result := True;
   if CurPageID = wpSelectDir then begin
-    if IsUpdate and (not FileExists(EnvPath)) then begin
-      MsgBox('Aucune installation de DynSoft Pharma n''a été trouvée dans ce dossier (fichier deploy\local\.env absent).' + #13#10#13#10 +
-             'Choisissez le dossier de l''installation existante, ou revenez en arrière et sélectionnez « Première installation ».', mbError, MB_OK);
+    if IsUpdate and HasDocker and (not DbExists) then begin
+      MsgBox('Aucune base de données DynSoft Pharma n''a été trouvée sur ce PC (Docker).' + #13#10#13#10 +
+             'Revenez en arrière et sélectionnez « Première installation » : la pharmacie sera importée depuis le cloud.', mbError, MB_OK);
       Result := False;
     end
-    else if (not IsUpdate) and FileExists(EnvPath) then begin
-      MsgBox('Une installation de DynSoft Pharma existe déjà dans ce dossier.' + #13#10#13#10 +
-             'Pour ne pas écraser sa configuration ni ses données, revenez en arrière et sélectionnez « Mise à jour », ' +
-             'ou choisissez un autre dossier.', mbError, MB_OK);
+    else if (not IsUpdate) and DbExists then begin
+      MsgBox('Une base de données DynSoft Pharma existe déjà sur ce PC (Docker).' + #13#10#13#10 +
+             'Pour ne pas écraser ses données, revenez en arrière et sélectionnez « Mise à jour ».', mbError, MB_OK);
+      Result := False;
+    end
+    else if IsUpdate and (not FileExists(EnvPath)) then begin
+      MsgBox('Le fichier deploy\local\.env (accès PostgreSQL) est absent de ce dossier.' + #13#10#13#10 +
+             'Choisissez le dossier de l''installation existante.', mbError, MB_OK);
       Result := False;
     end;
   end

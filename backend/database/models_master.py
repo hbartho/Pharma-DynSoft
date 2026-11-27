@@ -64,3 +64,13 @@ class SyncState(Base, UUIDMixin, TimestampMixin):
     needs_full = Column(Boolean, default=False, nullable=False)
     active_session_id = Column(String(64), nullable=True)            # côté cloud : session de réception en cours
     active_full = Column(Boolean, default=False, nullable=False)
+
+
+class LocalSetting(Base):
+    """Paramètres d'installation d'un serveur local (remplacent le .env après la première installation)."""
+
+    __tablename__ = "local_settings"
+
+    key = Column(String(100), primary_key=True)
+    value = Column(Text, nullable=True)
+    updated_at = Column(DateTime(timezone=True), nullable=True)

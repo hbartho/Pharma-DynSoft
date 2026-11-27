@@ -21,13 +21,14 @@ from database.base import Base
 import database.models_tenant  # noqa: F401
 from database.config import db_manager
 from database.models_master import SyncState
+from services import local_settings
 
 logger = logging.getLogger(__name__)
 
-CLOUD_SYNC_URL = os.environ.get("CLOUD_SYNC_URL", "").rstrip("/")
-CLOUD_SYNC_TOKEN = os.environ.get("CLOUD_SYNC_TOKEN", "")
-CLOUD_SYNC_SLUG = os.environ.get("CLOUD_SYNC_SLUG", "").strip().lower()
-CLOUD_SYNC_HOUR = min(23, max(0, int(os.environ.get("CLOUD_SYNC_HOUR", "2") or 2)))  # 0–23 ; 24 ne déclencherait jamais
+CLOUD_SYNC_URL = local_settings.get("CLOUD_SYNC_URL").rstrip("/")
+CLOUD_SYNC_TOKEN = local_settings.get("CLOUD_SYNC_TOKEN")
+CLOUD_SYNC_SLUG = local_settings.get("CLOUD_SYNC_SLUG").lower()
+CLOUD_SYNC_HOUR = min(23, max(0, int(local_settings.get("CLOUD_SYNC_HOUR", "2") or 2)))  # 0–23 ; 24 ne déclencherait jamais
 FULL_EVERY_DAYS = 7
 CHUNK = 300
 CURSOR_OVERLAP = timedelta(minutes=5)

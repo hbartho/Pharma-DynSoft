@@ -13,6 +13,7 @@ import time
 from typing import Any, Dict, Optional
 
 from services import sms_orange
+from services import local_settings
 
 logger = logging.getLogger(__name__)
 
@@ -26,11 +27,11 @@ _lock = threading.Lock()
 
 
 def is_enabled() -> bool:
-    return os.environ.get("TWO_FACTOR_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on")
+    return local_settings.get("TWO_FACTOR_ENABLED", "false").lower() in ("1", "true", "yes", "on")
 
 
 def provider() -> str:
-    return os.environ.get("TWO_FACTOR_SMS_PROVIDER", "orange").strip().lower() or "orange"
+    return local_settings.get("TWO_FACTOR_SMS_PROVIDER", "orange").lower() or "orange"
 
 
 def required_for(role: str) -> bool:

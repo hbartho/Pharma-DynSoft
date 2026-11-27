@@ -14,6 +14,7 @@ from services import two_factor
 logger = logging.getLogger(__name__)
 from services.sms_orange import SmsError
 from typing import Optional, Union
+from services import local_settings
 
 
 class TwoFactorChallenge(BaseModel):
@@ -161,7 +162,7 @@ if DATABASE_TYPE == "postgresql":
                 tenant_id="platform",
                 is_active=True,
             )
-            return _maybe_challenge(token_data, super_user, os.environ.get("SUPER_ADMIN_PHONE", ""), credentials.device_token) or _issue_token(token_data, super_user)
+            return _maybe_challenge(token_data, super_user, local_settings.get("SUPER_ADMIN_PHONE"), credentials.device_token) or _issue_token(token_data, super_user)
         
         # --- Utilisateur de pharmacie ---
         tenant_slug = directory_entry['tenant_slug'] if directory_entry and directory_entry.get('tenant_slug') else DEFAULT_TENANT

@@ -1,6 +1,8 @@
 @echo off
-REM Lance (ou met a jour) DynSoft Pharma apres l'installation : build des images, demarrage, attente de l'API.
-REM %1 = install | update
+REM Lance (ou met a jour) DynSoft Pharma apres l'installation : base, detection premiere installation (en base),
+REM build des images, demarrage, attente de l'API, finalisation (parametres en base, .env reduit).
+REM %1 = install | update (indicatif : le mode reel est determine par la base de donnees)
+setlocal EnableDelayedExpansion
 set MODE=%1
 cd /d "%~dp0deploy\local"
 set LOG=%~dp0install.log
@@ -22,37 +24,93 @@ if errorlevel 1 (
   goto waitdocker
 )
 :dockerok
+
+set PG_USER=dynpharma
+set PG_DB=dynpharma
+set APP_PORT=
+set CLOUD_IMPORT_ON_START=
+set TENANT_SCHEMA=
+for /f "usebackq tokens=1,* delims==" %%a in (".env") do (
+  if /i "%%a"=="POSTGRES_USER" set PG_USER=%%b
+  if /i "%%a"=="POSTGRES_DB" set PG_DB=%%b
+  if /i "%%a"=="APP_PORT" set APP_PORT=%%b
+  if /i "%%a"=="CLOUD_IMPORT_ON_START" set CLOUD_IMPORT_ON_START=%%b
+  if /i "%%a"=="TENANT_SCHEMA" set TENANT_SCHEMA=%%b
+)
+if "%APP_PORT%"=="" set APP_PORT=80
+
 if not exist backups mkdir backups
+docker compose up -d db >> "%LOG%" 2>&1
+set /a N=0
+:waitdb
+docker compose exec -T db pg_isready -U %PG_USER% -d %PG_DB% >nul 2>&1 && goto dbok
+set /a N+=1
+if %N% GEQ 30 (echo Base injoignable >> "%LOG%" & echo La base de donnees ne repond pas : consultez install.log. > "%STATUS%" & exit /b 1)
+timeout /t 2 /nobreak >nul
+goto waitdb
+:dbok
+
+REM Premiere installation = aucune installation enregistree dans la base
+set INSTALLED=
+for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2^>nul`) do set INSTALLED=%%i
+if "%INSTALLED%"=="" if not "%TENANT_SCHEMA%"=="" (
+  REM installation anterieure (sans table local_settings) : la pharmacie est deja en base
+  for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT 'legacy' FROM public.tenants WHERE database_name='%TENANT_SCHEMA%' LIMIT 1" 2^>nul`) do set INSTALLED=%%i
+)
+if not "%INSTALLED%"=="" (
+  set MODE=update
+) else (
+  set MODE=install
+  if not "%CLOUD_IMPORT_ON_START%"=="1" (
+    echo ABANDON : CLOUD_IMPORT_ON_START different de 1 pour une premiere installation >> "%LOG%"
+    echo Installation abandonnee : une premiere installation exige l'import des donnees depuis le cloud ^(CLOUD_IMPORT_ON_START=1 dans deploy\local\.env^). > "%STATUS%"
+    exit /b 1
+  )
+)
+echo Mode reel : %MODE% >> "%LOG%"
+
 docker compose up -d --build >> "%LOG%" 2>&1
 if errorlevel 1 (echo Echec docker compose up >> "%LOG%" & echo Echec du demarrage des conteneurs : consultez install.log. > "%STATUS%" & exit /b 1)
 
-for /f "tokens=1,* delims==" %%a in ('findstr /B "APP_PORT=" .env') do set APP_PORT=%%b
-if "%APP_PORT%"=="" set APP_PORT=80
 set /a N=0
 :waitapi
 curl -fsS http://localhost:%APP_PORT%/api/health >nul 2>&1 && goto apiok
 set /a N+=1
-if %N% GEQ 120 (echo API non joignable apres 10 min >> "%LOG%" & echo Le serveur ne repond pas apres 10 min : consultez "Journal du serveur". > "%STATUS%" & exit /b 1)
+if %N% GEQ 120 goto apifail
 timeout /t 5 /nobreak >nul
 goto waitapi
+:apifail
+echo API non joignable apres 10 min >> "%LOG%"
+docker compose logs --no-color --tail 40 backend >> "%LOG%" 2>&1
+if /i "%MODE%"=="install" (
+  docker compose stop backend frontend >nul 2>&1
+  echo Installation abandonnee : l'import des donnees depuis le cloud a echoue ^(jeton invalide, pharmacie inconnue ou pas d'Internet^). Verifiez deploy\local\.env puis relancez l'installation. Detail dans "Journal du serveur". > "%STATUS%"
+) else (
+  echo Le serveur ne repond pas apres 10 min : consultez "Journal du serveur". > "%STATUS%"
+)
+exit /b 1
 :apiok
 echo Serveur pret sur http://localhost:%APP_PORT% >> "%LOG%"
+
+set INSTALLED=
+for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2^>nul`) do set INSTALLED=%%i
+if "%INSTALLED%"=="" (
+  echo Installation non finalisee en base >> "%LOG%"
+  echo Installation abandonnee : les parametres n'ont pas pu etre enregistres en base. Detail dans "Journal du serveur". > "%STATUS%"
+  exit /b 1
+)
+
+REM Parametres en base : .env reduit aux acces PostgreSQL / port
+findstr /B /C:"JWT_SECRET_KEY=" /C:"CLOUD_SYNC_TOKEN=" /C:"ORANGE_SMS_CLIENT_SECRET=" /C:"SUPERADMIN_PASSWORD=" .env >nul 2>&1
+if not errorlevel 1 (
+  findstr /B /C:"POSTGRES_USER=" /C:"POSTGRES_PASSWORD=" /C:"POSTGRES_DB=" /C:"APP_PORT=" /C:"UVICORN_WORKERS=" /C:"TENANT_SCHEMA=" /C:"GITHUB_REPO=" .env > .env.tmp
+  move /y .env.tmp .env >nul
+  echo .env reduit aux acces PostgreSQL >> "%LOG%"
+)
 
 if /i "%MODE%"=="update" (
   echo Mise a jour terminee. Le serveur est pret : http://localhost:%APP_PORT% > "%STATUS%"
   exit /b 0
 )
-REM Premiere installation : resultat de l'import cloud (execute avant le demarrage de l'API)
-docker compose logs --no-color backend 2>nul | findstr /C:"Import termin" /C:"ECHEC import" /C:"Import ignor" > "%TEMP%\dyn_import.txt"
-findstr /C:"Import termin" "%TEMP%\dyn_import.txt" >nul 2>&1 && (
-  echo Installation terminee. Les donnees de la pharmacie ont ete importees depuis le cloud. Les employes se connectent avec leurs identifiants habituels : http://localhost:%APP_PORT% > "%STATUS%"
-  goto end
-)
-findstr /C:"Import ignor" "%TEMP%\dyn_import.txt" >nul 2>&1 && (
-  echo Installation terminee, mais l'import cloud a ete ignore : la base locale contenait deja des donnees (ancienne installation). Utilisez "Importer depuis le cloud" pour les remplacer. > "%STATUS%"
-  goto end
-)
-echo ATTENTION : l'import des donnees depuis le cloud a echoue (jeton invalide, pharmacie inconnue ou pas d'Internet). Verifiez le jeton dans deploy\local\.env puis lancez "Importer depuis le cloud". Detail dans "Journal du serveur". > "%STATUS%"
-:end
-type "%TEMP%\dyn_import.txt" >> "%LOG%" 2>nul
+echo Installation terminee. Les donnees de la pharmacie ont ete importees depuis le cloud et les parametres sont enregistres en base ^(le fichier .env ne contient plus que les acces PostgreSQL^). Les employes se connectent avec leurs identifiants habituels : http://localhost:%APP_PORT% > "%STATUS%"
 exit /b 0
