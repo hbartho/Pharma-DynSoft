@@ -23,6 +23,12 @@ CLOUD_SYNC_URL=
 CLOUD_SYNC_SLUG=
 CLOUD_SYNC_TOKEN=
 CLOUD_SYNC_HOUR=2
+TWO_FACTOR_SMS=0
+TWO_FACTOR_SMS_PROVIDER=orange
+ORANGE_SMS_CLIENT_ID=
+ORANGE_SMS_CLIENT_SECRET=
+ORANGE_SMS_SENDER=
+SUPER_ADMIN_PHONE=
 EOF
   echo "Fichier de configuration .env créé dans $(pwd)."
   echo ">>> Ouvrez-le, remplacez toutes les valeurs CHANGEZ_MOI, puis relancez ./install.sh"

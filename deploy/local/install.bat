@@ -25,6 +25,12 @@ if not exist .env (
     echo CLOUD_SYNC_TOKEN=
     echo CLOUD_SYNC_HOUR=2
     echo CLOUD_IMPORT_ON_START=0
+    echo TWO_FACTOR_SMS=0
+    echo TWO_FACTOR_SMS_PROVIDER=orange
+    echo ORANGE_SMS_CLIENT_ID=
+    echo ORANGE_SMS_CLIENT_SECRET=
+    echo ORANGE_SMS_SENDER=
+    echo SUPER_ADMIN_PHONE=
   ) > .env
   echo Fichier de configuration .env cree dans %CD%
   echo ^>^>^> Ouvrez-le avec le Bloc-notes, remplacez toutes les valeurs CHANGEZ_MOI, puis relancez install.bat

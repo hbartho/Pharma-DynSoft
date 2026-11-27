@@ -944,3 +944,6 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Frontend : `/insurance` (Clients assurés : onglets Assurés / Entreprises / Assureurs — admin, pharmacien, caissier en lecture), `/insurance-claims` (Soldes assureurs — admin), bloc assurance dans Nouvelle vente (`SaleInsuranceBlock`), case « Non remboursable » produit, badge/détail/reçu.
 - Retour complet d'une vente assurée → créance `cancelled` (exclue des bordereaux, badge « Annulée (retour) »).
 - Tests : /app/test_reports/test_insurance_api.py (18 OK, incl. paiement avec date et retour → annulation) + E2E frontend iteration_1 OK.
+
+## 2026-07 — 2FA SMS paramétrable en installation locale
+- `deploy/local/.env` : `TWO_FACTOR_SMS=1|0` (mappé sur `TWO_FACTOR_ENABLED` dans docker-compose), `TWO_FACTOR_SMS_PROVIDER`, `ORANGE_SMS_CLIENT_ID/SECRET/SENDER`, `SUPER_ADMIN_PHONE`. Ajouté à env.example, install.bat/.sh, installateur Windows (.iss) et guide (§ Double authentification).

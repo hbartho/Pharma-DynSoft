@@ -259,6 +259,12 @@ begin
     L.Add('CLOUD_SYNC_TOKEN=' + Trim(CloudPage.Values[1]));
     L.Add('CLOUD_SYNC_HOUR=' + Trim(CloudPage.Values[2]));
     L.Add('CLOUD_IMPORT_ON_START=1');
+    L.Add('TWO_FACTOR_SMS=0');
+    L.Add('TWO_FACTOR_SMS_PROVIDER=orange');
+    L.Add('ORANGE_SMS_CLIENT_ID=');
+    L.Add('ORANGE_SMS_CLIENT_SECRET=');
+    L.Add('ORANGE_SMS_SENDER=');
+    L.Add('SUPER_ADMIN_PHONE=');
     L.Add('GITHUB_REPO=hbartho/Pharma-DynSoft');
     L.SaveToFile(EnvPath);
   finally

@@ -65,6 +65,7 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
    | `SUPERADMIN_EMAIL` | Email du super admin DynSoft créé au premier démarrage |
    | `SUPERADMIN_PASSWORD` | Son mot de passe (8 caractères minimum) |
    | `APP_PORT` | Port d'accès (80 par défaut → `http://IP` sans préciser de port) |
+   | `TWO_FACTOR_SMS` | Double authentification par SMS des admins : `1` = actif, `0` = désactivé (voir § Double authentification) |
 
    Le super admin n'est créé que si la base est vide (pas de compte super admin existant).
 4. Relancer `install.bat` / `./install.sh`. La première construction prend 5 à 15 minutes
@@ -214,3 +215,21 @@ de ses comptes sont copiés — jamais les autres pharmacies du schéma `public`
 (assistant : pharmacie, super-admin, jeton cloud, port ; génération du `.env` ; `docker compose up`
 ; import cloud ; raccourcis ; mise à jour et désinstallation). Il est compilé automatiquement par
 GitHub Actions à chaque tag `v*` (voir `deploy/windows/README.md`). Docker Desktop reste le seul prérequis.
+
+## Double authentification par SMS (2FA)
+
+La connexion des **administrateurs** (et du super admin) peut exiger un code à 6 chiffres envoyé par SMS
+après le mot de passe. Elle se règle dans `deploy/local/.env` :
+
+| Variable | Valeur |
+|---|---|
+| `TWO_FACTOR_SMS` | `1` = actif, `0` = désactivé (défaut) |
+| `TWO_FACTOR_SMS_PROVIDER` | `orange` (Orange SMS Guinée, défaut) ou `console` (le code est écrit dans les journaux du serveur — tests uniquement) |
+| `ORANGE_SMS_CLIENT_ID` / `ORANGE_SMS_CLIENT_SECRET` | Identifiants de l'application Orange SMS (obligatoires si `orange`) |
+| `ORANGE_SMS_SENDER` | Expéditeur autorisé Orange, ex. `tel:+224620000000` |
+| `SUPER_ADMIN_PHONE` | Numéro du super admin local (`+224…`), sinon il se connecte sans 2FA |
+
+Chaque administrateur doit avoir un **numéro de téléphone** renseigné dans *Gestion des utilisateurs* ;
+sans numéro, il se connecte sans second facteur. Après toute modification du `.env`, relancer
+`install.bat` / `./install.sh` (ou `docker compose up -d`) pour appliquer le réglage.
+Sur l'écran du code, la case « Se souvenir de cet appareil 30 jours » évite de ressaisir le code sur ce poste.
