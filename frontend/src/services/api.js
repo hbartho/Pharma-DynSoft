@@ -38,6 +38,11 @@ api.interceptors.response.use(
         description: 'Cette pharmacie est synchronisée depuis son serveur local : les modifications se font sur place.',
       });
     }
+    if (error.response?.status === 403 && String(error.response?.data?.detail || '').startsWith('TENANT_DISABLED')) {
+      await clearUserData();
+      toast.error('Pharmacie désactivée', { id: 'tenant-disabled', description: 'Cette pharmacie est désactivée. Contactez DynSoft.' });
+      setTimeout(() => { window.location.href = '/login'; }, 1500);
+    }
     if (error.response?.status === 401 && !error.config?.url?.includes('/auth/login') && !error.config?.url?.includes('/auth/2fa/')) {
       const errorDetail = error.response?.data?.detail || '';
       

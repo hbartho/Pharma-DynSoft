@@ -51,10 +51,13 @@ def main():
         from database.models_master import Tenant
         with db_manager.get_master_session() as session:
             tenant = session.query(Tenant).filter(Tenant.database_name == FORCED_SCHEMA).first()
-            if tenant and not tenant.is_active:
+            from services import local_settings
+            if tenant and not tenant.is_active and local_settings.get("REMOTE_SUSPENDED") != "1":
                 tenant.is_active = True
                 session.commit()
                 print(f"Pharmacie {tenant.slug} réactivée (serveur dédié)")
+            elif tenant and not tenant.is_active:
+                print(f"Pharmacie {tenant.slug} désactivée par le cloud : reste désactivée en local")
 
     with db_manager.get_master_session() as session:
         has_super_admin = session.query(UserDirectory).filter(

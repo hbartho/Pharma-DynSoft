@@ -93,17 +93,29 @@ def remove_directory_entries_for_tenant(tenant_slug: str) -> bool:
         return False
 
 
+_tenant_active_cache: dict = {}
+TENANT_ACTIVE_TTL = 60
+
+
+def invalidate_tenant_active_cache():
+    _tenant_active_cache.clear()
+
+
 def is_tenant_active(tenant_slug: str) -> bool:
-    """Vérifie que la pharmacie est active. True par défaut si introuvable (legacy)."""
+    """Vérifie que la pharmacie est active (cache 60 s). True par défaut si introuvable (legacy)."""
+    import time
+    hit = _tenant_active_cache.get(tenant_slug)
+    if hit and time.time() - hit[1] < TENANT_ACTIVE_TTL:
+        return hit[0]
     try:
         with db_manager.get_master_session() as session:
             tenant = session.query(Tenant).filter(Tenant.slug == tenant_slug).first()
-            if tenant is None:
-                return True
-            return bool(tenant.is_active)
+            active = True if tenant is None else bool(tenant.is_active)
     except Exception as e:
         logger.warning(f"tenant active check failed: {e}")
         return True
+    _tenant_active_cache[tenant_slug] = (active, time.time())
+    return active
 
 
 # ==================== Synchronisation cloud : mode miroir ====================

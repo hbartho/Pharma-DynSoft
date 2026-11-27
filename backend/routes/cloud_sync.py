@@ -40,8 +40,10 @@ def local_status(current_user: dict = Depends(require_admin)):
     if not cloud_sync.LOCAL_ENABLED:
         return {"enabled": False}
     state = cloud_sync.get_state(cloud_sync.CLOUD_SYNC_SLUG)
+    from services import cloud_license
     return {
         "enabled": True,
+        **cloud_license.status(),
         "cloud_url": cloud_sync.CLOUD_SYNC_URL,
         "slug": cloud_sync.CLOUD_SYNC_SLUG,
         "sync_hour": cloud_sync.CLOUD_SYNC_HOUR,
@@ -64,12 +66,12 @@ def local_run(full: bool = False, current_user: dict = Depends(require_admin)):
 
 
 # ---------- côté cloud (récepteur, authentifié par jeton) ----------
-def verify_sync_token(slug: str, x_sync_token: str = Header(default="")) -> Tenant:
+def _tenant_by_token(slug: str, x_sync_token: str, require_active: bool) -> Tenant:
     if not x_sync_token:
         raise HTTPException(status_code=401, detail="Jeton de synchronisation manquant")
     with db_manager.get_master_session() as session:
         tenant = session.query(Tenant).filter(Tenant.slug == slug).first()
-        if not tenant or not tenant.is_active:
+        if not tenant or (require_active and not tenant.is_active):
             raise HTTPException(status_code=404, detail="Pharmacie inconnue ou désactivée")
         settings = tenant.settings or {}
         expected = settings.get("sync_token_hash")
@@ -79,6 +81,18 @@ def verify_sync_token(slug: str, x_sync_token: str = Header(default="")) -> Tena
             raise HTTPException(status_code=401, detail="Jeton de synchronisation invalide")
         session.expunge(tenant)
         return tenant
+
+
+def verify_sync_token(slug: str, x_sync_token: str = Header(default="")) -> Tenant:
+    return _tenant_by_token(slug, x_sync_token, require_active=True)
+
+
+@router.get("/{slug}/license")
+def cloud_license(slug: str, x_sync_token: str = Header(default="")):
+    """Statut d'activation de la pharmacie, consulté par son serveur local (jeton valide même si désactivée)."""
+    tenant = _tenant_by_token(slug, x_sync_token, require_active=False)
+    return {"slug": slug, "name": tenant.name, "is_active": bool(tenant.is_active),
+            "message": None if tenant.is_active else "Cette pharmacie est désactivée sur le cloud DynSoft. Contactez DynSoft."}
 
 
 @router.get("/{slug}/state")

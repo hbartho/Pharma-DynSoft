@@ -85,7 +85,7 @@ def create_access_token(data: dict, session_id: str = None) -> str:
 from fastapi import Request
 from database.repositories import UserRepository
 from database.tenant_context import set_current_tenant, DEFAULT_TENANT
-from database.directory import is_mirror_tenant
+from database.directory import is_mirror_tenant, is_tenant_active
 
 async def get_current_user(request: Request, credentials: HTTPAuthorizationCredentials = Depends(security)):
     """Get the current authenticated user from JWT token"""
@@ -117,6 +117,10 @@ async def get_current_user(request: Request, credentials: HTTPAuthorizationCrede
         
         # Positionner le tenant courant pour toute la requête
         set_current_tenant(tenant_id)
+
+        # Pharmacie désactivée (cloud ou local) : les sessions ouvertes sont coupées
+        if tenant_id != DEFAULT_TENANT and not is_tenant_active(tenant_id):
+            raise HTTPException(status_code=403, detail="TENANT_DISABLED: cette pharmacie est désactivée. Contactez DynSoft.")
         
         # Copie cloud alimentée par le serveur local de la pharmacie : consultation seule
         if request is not None and request.method in ("POST", "PUT", "PATCH", "DELETE") \

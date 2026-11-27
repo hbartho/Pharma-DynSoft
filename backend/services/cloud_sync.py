@@ -364,11 +364,16 @@ def _due(state: Dict[str, Any]) -> bool:
 
 def _loop():
     global _last_fail_at
+    from services import cloud_license
     time.sleep(20)
+    next_license_check = 0.0
     while True:
         try:
             forced = _run_now.wait(timeout=60)
             _run_now.clear()
+            if time.time() >= next_license_check:
+                cloud_license.check_remote_status()
+                next_license_check = time.time() + cloud_license.CHECK_EVERY_SECONDS
             if forced or _due(get_state(CLOUD_SYNC_SLUG)):
                 if not forced:
                     _attempts["count"] += 1

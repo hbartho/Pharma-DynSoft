@@ -56,6 +56,11 @@ export const CloudSyncCard = () => {
               </span>
               <span className="text-slate-500">Dernière tentative : {fmt(status.last_attempt_at)}</span>
             </div>
+            {status.remote_suspended && (
+              <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1 mt-1" data-testid="cloud-remote-suspended">
+                Pharmacie désactivée par le cloud DynSoft : les connexions des employés sont refusées. {status.remote_message || 'Contactez DynSoft.'}
+              </p>
+            )}
             {status.last_error && <p className="text-xs text-red-600 mt-1" data-testid="cloud-sync-error">Erreur : {status.last_error}</p>}
             {status.attempts_today > 0 && (
               <p className={`text-xs mt-1 ${status.gave_up_today ? 'text-amber-700' : 'text-slate-500'}`} data-testid="cloud-sync-attempts">

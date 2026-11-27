@@ -217,6 +217,13 @@ Si Internet est absent à l'heure prévue, une nouvelle tentative a lieu toutes 
 Le super-admin voit sur `/platform` la date de dernière réception de chaque pharmacie.
 Pour revenir à un fonctionnement 100 % cloud : `/platform` → nuage → **Désactiver la synchro**.
 
+### Désactivation décidée sur le cloud
+
+Si DynSoft désactive la pharmacie sur le cloud (`/platform`, ex. mensualités impayées), le serveur local
+l'apprend à sa prochaine vérification (toutes les heures, Internet nécessaire) : les connexions des
+employés sont alors refusées en local aussi (« Cette pharmacie est désactivée. Contactez DynSoft. »).
+La réactivation sur le cloud rétablit le serveur local à la vérification suivante.
+
 ## Import initial depuis le cloud (pharmacie déjà créée en ligne)
 
 Quand la pharmacie existe déjà sur le cloud (produits, utilisateurs, règles…), le serveur local
