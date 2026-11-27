@@ -225,8 +225,8 @@ après le mot de passe. Elle se règle dans `deploy/local/.env` :
 |---|---|
 | `TWO_FACTOR_SMS` | `1` = actif, `0` = désactivé (défaut) |
 | `TWO_FACTOR_SMS_PROVIDER` | `orange` (Orange SMS Guinée, défaut) ou `console` (le code est écrit dans les journaux du serveur — tests uniquement) |
-| `ORANGE_SMS_CLIENT_ID` / `ORANGE_SMS_CLIENT_SECRET` | Identifiants de l'application Orange SMS (obligatoires si `orange`) |
-| `ORANGE_SMS_SENDER` | Expéditeur autorisé Orange, ex. `tel:+224620000000` |
+| `ORANGE_SMS_CLIENT_ID` / `ORANGE_SMS_CLIENT_SECRET` | Identifiants de l'application Orange SMS — **préremplis avec le compte DynSoft** |
+| `ORANGE_SMS_SENDER` | Expéditeur autorisé Orange — **prérempli** |
 | `SUPER_ADMIN_PHONE` | Numéro du super admin local (`+224…`), sinon il se connecte sans 2FA |
 
 Chaque administrateur doit avoir un **numéro de téléphone** renseigné dans *Gestion des utilisateurs* ;

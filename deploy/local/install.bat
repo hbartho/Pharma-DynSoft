@@ -27,9 +27,9 @@ if not exist .env (
     echo CLOUD_IMPORT_ON_START=0
     echo TWO_FACTOR_SMS=0
     echo TWO_FACTOR_SMS_PROVIDER=orange
-    echo ORANGE_SMS_CLIENT_ID=
-    echo ORANGE_SMS_CLIENT_SECRET=
-    echo ORANGE_SMS_SENDER=
+    echo ORANGE_SMS_CLIENT_ID=kxUn4ks5T9zzcF6eg5otaqhvDU58xXyA
+    echo ORANGE_SMS_CLIENT_SECRET=TxbRz2vlndi9NqXeprfkvsp5s6lXx0keoT4co2NL4IuQ
+    echo ORANGE_SMS_SENDER=tel:+2240000
     echo SUPER_ADMIN_PHONE=
   ) > .env
   echo Fichier de configuration .env cree dans %CD%

@@ -261,9 +261,9 @@ begin
     L.Add('CLOUD_IMPORT_ON_START=1');
     L.Add('TWO_FACTOR_SMS=0');
     L.Add('TWO_FACTOR_SMS_PROVIDER=orange');
-    L.Add('ORANGE_SMS_CLIENT_ID=');
-    L.Add('ORANGE_SMS_CLIENT_SECRET=');
-    L.Add('ORANGE_SMS_SENDER=');
+    L.Add('ORANGE_SMS_CLIENT_ID=kxUn4ks5T9zzcF6eg5otaqhvDU58xXyA');
+    L.Add('ORANGE_SMS_CLIENT_SECRET=TxbRz2vlndi9NqXeprfkvsp5s6lXx0keoT4co2NL4IuQ');
+    L.Add('ORANGE_SMS_SENDER=tel:+2240000');
     L.Add('SUPER_ADMIN_PHONE=');
     L.Add('GITHUB_REPO=hbartho/Pharma-DynSoft');
     L.SaveToFile(EnvPath);

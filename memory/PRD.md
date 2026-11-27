@@ -947,3 +947,4 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 
 ## 2026-07 — 2FA SMS paramétrable en installation locale
 - `deploy/local/.env` : `TWO_FACTOR_SMS=1|0` (mappé sur `TWO_FACTOR_ENABLED` dans docker-compose), `TWO_FACTOR_SMS_PROVIDER`, `ORANGE_SMS_CLIENT_ID/SECRET/SENDER`, `SUPER_ADMIN_PHONE`. Ajouté à env.example, install.bat/.sh, installateur Windows (.iss) et guide (§ Double authentification).
+- Identifiants Orange SMS DynSoft préremplis par défaut dans env.example, install.bat/.sh, docker-compose (valeurs par défaut) et l'installateur Windows ; il suffit de passer `TWO_FACTOR_SMS=1`.
