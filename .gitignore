@@ -296,3 +296,6 @@ deploy/local/backups/
 .emergent/testing/.runtime/
 /tests/
 /backend/tests/
+
+.emergent/testing/browser_runs/
+/auth_testing.md

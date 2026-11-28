@@ -959,3 +959,6 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Cloud : `GET /api/cloud-sync/{slug}/license` (jeton de sync accepté même si la pharmacie est désactivée) → `{is_active, message}` ; les autres endpoints de sync restent refusés (404) quand désactivée.
 - Local : `services/cloud_license.py` — vérification au démarrage (+20 s) puis toutes les heures dans le scheduler `cloud_sync._loop` ; applique `tenants.is_active` en local, `local_settings REMOTE_SUSPENDED/_MESSAGE/REMOTE_STATUS_CHECKED_AT` ; sans Internet, dernier état conservé. `init_local_db` ne réactive plus une pharmacie suspendue par le cloud.
 - Enforcement : login (`is_tenant_active`, cache 60 s) et `get_current_user` → 403 `TENANT_DISABLED` (sessions ouvertes coupées) ; frontend : interceptor Axios → déconnexion + toast ; `CloudSyncCard` affiche le bandeau « Pharmacie désactivée par le cloud ». Réactivation sur le cloud → rétablie en local à la vérification suivante.
+
+## 2026-07 — Nettoyage
+- Supprimés : test_reports/ (pytest assurance + rapport), auth_testing.md, caches __pycache__/*.pyc, 90 fichiers `.emergent/testing/browser_runs/*` retirés du dépôt ; .gitignore étendu (browser_runs, auth_testing.md). Dépôt : 329 fichiers suivis.
