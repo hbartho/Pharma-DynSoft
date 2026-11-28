@@ -17,6 +17,7 @@ import {
   Building2, Plus, Users, LogOut, Trash2, ShieldCheck, KeyRound, Loader2, Store, TrendingUp, CloudUpload, Copy, RotateCcw, Search, Clock, MapPin, UserRound, Database, Eye, EyeOff, X, Save,
 } from 'lucide-react';
 import { PharmacyResetDialog } from '../components/PharmacyResetDialog';
+import { SubscriptionsPanel } from '../components/platform/SubscriptionsPanel';
 
 const fmtGNF = (n) => `${Math.round(n || 0).toLocaleString('fr-FR')} GNF`;
 
@@ -367,6 +368,8 @@ export default function PlatformAdmin() {
             </div>
           )}
         </div>
+
+        <SubscriptionsPanel />
       </main>
 
       {/* Dialog synchronisation locale → cloud */}

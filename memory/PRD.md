@@ -967,3 +967,8 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - `_accounting_data` : bloc `insurance` (ventes avec prise en charge, part assurance de la période, règlements assureurs encaissés par mode + détail, rejets, bordereaux émis, solde dû) ; `cash_collected` / `net_cash_flow` intègrent désormais les règlements assureurs (+) et excluent la part assurance (−). Export PDF/Excel : section « ASSURANCES — SUIVI DES CRÉANCES ».
 - `today-sales-by-payment` : la part assurance d'une vente est ventilée sous « Part assurance (créance assureur) » au lieu d'être comptée dans le mode de paiement du client.
 - Frontend : AccountingSummary et DailyCashCard affichent ces lignes.
+
+## 2026-07 — Suivi des mensualités (/platform)
+- Table master `subscription_payments` (slug, période AAAA-MM, montant, mode, référence, date, enregistré par) ; paramétrage par pharmacie dans `tenants.settings.subscription = {monthly_fee, start_month}`.
+- API super admin `routes/platform_subscriptions.py` : `GET /platform/subscriptions` (statut par pharmacie : overdue / due / ok / unconfigured, mois impayés, mois en retard = mois précédents impayés, montant en retard, dernier paiement, totaux), `PUT /{slug}` (tarif + premier mois), `GET/POST /{slug}/payments`, `DELETE /{slug}/payments/{id}`.
+- Frontend `components/platform/SubscriptionsPanel.js` (bas de /platform) : tableau avec retards en rouge, dialogue paramétrage, dialogue paiement (mois impayé prérempli, historique, suppression). Vérifié en preview (API + écran).

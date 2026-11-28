@@ -2,7 +2,10 @@
 Modèles Master (schéma public) - Gestion des pharmacies (tenants) et annuaire global des utilisateurs.
 """
 
-from sqlalchemy import Column, String, Boolean, Text, JSON, DateTime
+import uuid
+from datetime import datetime, timezone
+from sqlalchemy import Column, String, Boolean, Text, JSON, DateTime, Float, Date
+from sqlalchemy.dialects.postgresql import UUID
 from database.base import Base, UUIDMixin, TimestampMixin
 
 
@@ -74,3 +77,20 @@ class LocalSetting(Base):
     key = Column(String(100), primary_key=True)
     value = Column(Text, nullable=True)
     updated_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class SubscriptionPayment(Base):
+    """Mensualité réglée par une pharmacie (abonnement DynSoft)."""
+
+    __tablename__ = "subscription_payments"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_slug = Column(String(100), nullable=False, index=True)
+    period = Column(String(7), nullable=False)  # AAAA-MM
+    amount = Column(Float, nullable=False)
+    method = Column(String(30), nullable=True)
+    reference = Column(String(100), nullable=True)
+    notes = Column(Text, nullable=True)
+    paid_at = Column(Date, nullable=False)
+    recorded_by = Column(String(100), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
