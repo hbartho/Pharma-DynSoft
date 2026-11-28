@@ -24,6 +24,7 @@ PAYMENT_METHOD_LABELS = {
     'mobile_money': 'Mobile Money',
     'credit': 'Crédit/Dette',
     'mixed': 'Paiement mixte',
+    'insurance': 'Part assurance (créance assureur)',
 }
 
 if DATABASE_TYPE == "postgresql":
@@ -172,9 +173,12 @@ if DATABASE_TYPE == "postgresql":
                         amount = float(payment.get('amount', 0))
                         add_to_payment(method, amount, is_partial=True)
                 else:
-                    # Vente simple
+                    # Vente simple : la part assurance est une créance sur l'assureur, pas un encaissement
                     method = sale.payment_method.value if sale.payment_method else 'cash'
-                    add_to_payment(method, sale.total or 0, is_partial=False)
+                    ins_amount = float(getattr(sale, 'insurance_amount', 0) or 0)
+                    add_to_payment(method, (sale.total or 0) - ins_amount, is_partial=False)
+                    if ins_amount > 0:
+                        add_to_payment('insurance', ins_amount, is_partial=True)
             
             total_revenue = sum(s.total or 0 for s in sales)
             day_returns = session.query(SaleReturn).filter(
@@ -544,9 +548,49 @@ if DATABASE_TYPE == "postgresql":
                         m = str(p.get("method") or "cash")
                         sup_payments_by_method[m] = sup_payments_by_method.get(m, 0.0) + amt
             
+            # Assurances : part assurance des ventes (créance), règlements encaissés, rejets, bordereaux, solde dû
+            from database.models_tenant import InsuranceClaim, InsuranceStatement, Insurer as InsurerModel
+            ins_payments_total, ins_payments_count, ins_payments_by_method, ins_payments_items = 0.0, 0, {}, []
+            stmt_rows = session.query(InsuranceStatement, InsurerModel.name).outerjoin(
+                InsurerModel, InsurerModel.id == InsuranceStatement.insurer_id
+            ).all()
+            statements_created = sum(1 for st, _n in stmt_rows if st.created_at and start <= st.created_at < end)
+            for st, insurer_name in stmt_rows:
+                for p in (st.payments or []):
+                    if not _in_period(p):
+                        continue
+                    amt = float(p.get("amount") or 0)
+                    ins_payments_total += amt
+                    ins_payments_count += 1
+                    m = str(p.get("method") or "transfer")
+                    ins_payments_by_method[m] = ins_payments_by_method.get(m, 0.0) + amt
+                    ins_payments_items.append({"date": p.get("date"), "insurer_name": insurer_name or "Assureur",
+                                               "statement_number": st.statement_number, "amount": amt,
+                                               "method": m, "reference": p.get("reference") or "", "recorded_by": p.get("recorded_by") or ""})
+            ins_outstanding = float(session.query(func.coalesce(func.sum(InsuranceClaim.covered_amount - InsuranceClaim.rejected_amount), 0))
+                                    .filter(InsuranceClaim.status.in_(["pending", "submitted"])).scalar() or 0)
+            ins_rejected_rows = session.query(InsuranceClaim).filter(
+                InsuranceClaim.rejected_amount > 0, InsuranceClaim.updated_at >= start, InsuranceClaim.updated_at < end
+            ).all()
+            ins_rejected_total = sum(float(c.rejected_amount or 0) for c in ins_rejected_rows)
+            ins_claims_period = session.query(func.count(InsuranceClaim.id)).filter(
+                InsuranceClaim.created_at >= start, InsuranceClaim.created_at < end).scalar() or 0
+
             return {
                 "start_date": sd.isoformat(),
                 "end_date": ed.isoformat(),
+                "insurance": {
+                    "sales_count": int(ins_claims_period),
+                    "covered_period": round(insurance_part, 2),
+                    "payments_period": round(ins_payments_total, 2),
+                    "payments_count": ins_payments_count,
+                    "payments_by_method": {k: round(v, 2) for k, v in ins_payments_by_method.items()},
+                    "payments_items": ins_payments_items,
+                    "rejected_period": round(ins_rejected_total, 2),
+                    "rejected_count": len(ins_rejected_rows),
+                    "statements_created": statements_created,
+                    "outstanding": round(ins_outstanding, 2),
+                },
                 "sales": {
                     "count": len(sales),
                     "gross_revenue": round(gross, 2),
@@ -564,7 +608,7 @@ if DATABASE_TYPE == "postgresql":
                     "by_method": {k: round(v, 2) for k, v in debt_payments_by_method.items()},
                 },
                 "net_collected": round(net_sales - returns_total, 2),
-                "cash_collected": round(net_sales - credit_part - insurance_part + debt_payments_total - returns_total, 2),
+                "cash_collected": round(net_sales - credit_part - insurance_part + debt_payments_total + ins_payments_total - returns_total, 2),
                 "net_result": round(net_sales - returns_total - write_offs_total, 2),
                 "losses": {
                     "validated_count": len(losses),
@@ -584,7 +628,7 @@ if DATABASE_TYPE == "postgresql":
                     "write_offs_count": len(sup_write_offs_items),
                     "write_offs_items": sup_write_offs_items,
                 },
-                "net_cash_flow": round(net_sales - credit_part - insurance_part + debt_payments_total - returns_total - sup_payments_total, 2),
+                "net_cash_flow": round(net_sales - credit_part - insurance_part + debt_payments_total + ins_payments_total - returns_total - sup_payments_total, 2),
             }
 
     @router.get("/accounting-summary")
@@ -625,7 +669,20 @@ if DATABASE_TYPE == "postgresql":
         rows.append(("", f"Remboursements de dettes clients encaissés ({data['debt_payments']['count']})", f"+ {fmt(data['debt_payments']['total'])}"))
         for m, v in data['debt_payments']['by_method'].items():
             rows.append(("", f"    {PAYMENT_LABELS.get(m, m)}", fmt(v)))
+        ins = data.get('insurance') or {}
+        rows.append(("", f"Part assurance des ventes de la période (créances assureurs, non encaissée) ({ins.get('sales_count', 0)})", f"- {fmt(data['insurance_sales'])}"))
+        rows.append(("", f"Règlements assureurs encaissés ({ins.get('payments_count', 0)})", f"+ {fmt(ins.get('payments_period', 0))}"))
+        for m, v in (ins.get('payments_by_method') or {}).items():
+            rows.append(("", f"    {PAYMENT_LABELS.get(m, m)}", fmt(v)))
         rows.append(("", "TOTAL RÉELLEMENT ENCAISSÉ", fmt(data['cash_collected'])))
+        rows.append(("ASSURANCES — SUIVI DES CRÉANCES", "", ""))
+        rows.append(("", f"Ventes avec prise en charge ({ins.get('sales_count', 0)})", fmt(data['insurance_sales'])))
+        rows.append(("", f"Bordereaux émis sur la période", str(ins.get('statements_created', 0))))
+        rows.append(("", f"Rejets assureurs ({ins.get('rejected_count', 0)}) — reportés en dettes clients", f"- {fmt(ins.get('rejected_period', 0))}"))
+        rows.append(("", "Solde dû par les assureurs (toutes périodes)", fmt(ins.get('outstanding', 0))))
+        for w in ins.get('payments_items') or []:
+            ref = f" · {w['reference']}" if w['reference'] else ""
+            rows.append(("", f"    {str(w['date'])[:10]} · {w['insurer_name']} · {w['statement_number']}{ref}", f"+ {fmt(w['amount'])}"))
         if data['write_offs']['items']:
             rows.append(("DÉTAIL DES CRÉANCES ABANDONNÉES", "", ""))
             for w in data['write_offs']['items']:

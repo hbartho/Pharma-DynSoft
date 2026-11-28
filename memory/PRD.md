@@ -962,3 +962,8 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 
 ## 2026-07 — Nettoyage
 - Supprimés : test_reports/ (pytest assurance + rapport), auth_testing.md, caches __pycache__/*.pyc, 90 fichiers `.emergent/testing/browser_runs/*` retirés du dépôt ; .gitignore étendu (browser_runs, auth_testing.md). Dépôt : 329 fichiers suivis.
+
+## 2026-07 — Assurances dans la comptabilité
+- `_accounting_data` : bloc `insurance` (ventes avec prise en charge, part assurance de la période, règlements assureurs encaissés par mode + détail, rejets, bordereaux émis, solde dû) ; `cash_collected` / `net_cash_flow` intègrent désormais les règlements assureurs (+) et excluent la part assurance (−). Export PDF/Excel : section « ASSURANCES — SUIVI DES CRÉANCES ».
+- `today-sales-by-payment` : la part assurance d'une vente est ventilée sous « Part assurance (créance assureur) » au lieu d'être comptée dans le mode de paiement du client.
+- Frontend : AccountingSummary et DailyCashCard affichent ces lignes.

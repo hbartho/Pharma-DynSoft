@@ -50,6 +50,8 @@ export const DailyCashCard = ({ date, formatAmount }) => {
             <Line label="CA net encaissé" value={formatAmount(data.net_collected)} />
             <Line label="Ventes à crédit (non encaissées)" value={formatAmount(data.credit_sales)} sign="-" />
             <Line label={`Remboursements dettes clients (${data.debt_payments.count})`} value={formatAmount(data.debt_payments.total)} sign="+" />
+            {data.insurance_sales > 0 && <Line label="Part assurance (créances assureurs)" value={formatAmount(data.insurance_sales)} sign="-" />}
+            {data.insurance?.payments_period > 0 && <Line label={`Règlements assureurs (${data.insurance.payments_count})`} value={formatAmount(data.insurance.payments_period)} sign="+" />}
             <Line label="Total réellement encaissé" value={formatAmount(data.cash_collected)} bold />
             <Line label={`Paiements fournisseurs (${data.suppliers.payments_count})`} value={formatAmount(data.suppliers.payments_period)} sign="-" />
             <Line label="Flux net de trésorerie" value={formatAmount(data.net_cash_flow)} bold />

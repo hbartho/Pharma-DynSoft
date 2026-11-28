@@ -144,7 +144,30 @@ export const AccountingSummary = ({ formatAmount, range }) => {
             {Object.entries(data.debt_payments?.by_method || {}).map(([m, v]) => (
               <Row key={m} indent label={PAYMENT_LABELS[m] || m} value={formatAmount(v)} />
             ))}
+            <Row label="Part assurance des ventes (créances assureurs, non encaissée)" value={formatAmount(data.insurance_sales)} negative badge={`${data.insurance?.sales_count ?? 0}`} />
+            <Row label="Règlements assureurs encaissés" value={formatAmount(data.insurance?.payments_period)} badge={`${data.insurance?.payments_count ?? 0}`} />
+            {Object.entries(data.insurance?.payments_by_method || {}).map(([m, v]) => (
+              <Row key={`ins-${m}`} indent label={PAYMENT_LABELS[m] || m} value={formatAmount(v)} />
+            ))}
             <Row label="Total réellement encaissé" value={formatAmount(data.cash_collected)} bold />
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1 mt-4">Assurances — suivi des créances</p>
+            <Row label="Ventes avec prise en charge" value={formatAmount(data.insurance_sales)} badge={`${data.insurance?.sales_count ?? 0}`} />
+            <Row label="Bordereaux émis sur la période" value={`${data.insurance?.statements_created ?? 0}`} />
+            <Row label="Rejets assureurs (reportés en dettes clients)" value={formatAmount(data.insurance?.rejected_period)} negative badge={`${data.insurance?.rejected_count ?? 0}`} />
+            <Row label="Solde dû par les assureurs" value={formatAmount(data.insurance?.outstanding)} bold />
+            {(data.insurance?.payments_items?.length || 0) > 0 && (
+              <details className="mt-1" data-testid="insurance-payments-details">
+                <summary className="text-xs text-slate-500 cursor-pointer hover:text-slate-700">Détail des règlements assureurs</summary>
+                <ul className="mt-1 space-y-1">
+                  {data.insurance.payments_items.map((w, i) => (
+                    <li key={w.statement_number + i} className="flex justify-between gap-2 text-xs text-slate-600">
+                      <span className="truncate">{new Date(w.date).toLocaleDateString('fr-FR')} · {w.insurer_name} · {w.statement_number}{w.reference ? ` · ${w.reference}` : ''} <span className="text-slate-400">({PAYMENT_LABELS[w.method] || w.method})</span></span>
+                      <span className="text-emerald-700 whitespace-nowrap">{formatAmount(w.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1 mt-4">Fournisseurs — mouvements de la période</p>
             <Row label="Paiements fournisseurs décaissés" value={formatAmount(data.suppliers.payments_period)} negative badge={`${data.suppliers.payments_count ?? 0}`} />
             {Object.entries(data.suppliers.payments_by_method || {}).map(([m, v]) => (
