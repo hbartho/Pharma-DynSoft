@@ -15,6 +15,7 @@ import {
 import { toast } from 'sonner';
 import {
   Building2, Plus, Users, LogOut, Trash2, ShieldCheck, KeyRound, Loader2, Store, TrendingUp, CloudUpload, Copy, RotateCcw, Search, Clock, MapPin, UserRound, Database, Eye, EyeOff, X, Save,
+  Wallet,
 } from 'lucide-react';
 import { PharmacyResetDialog } from '../components/PharmacyResetDialog';
 import { SubscriptionsPanel } from '../components/platform/SubscriptionsPanel';
@@ -44,6 +45,7 @@ export default function PlatformAdmin() {
   const [savingHours, setSavingHours] = useState(false);
   const [resetForm, setResetForm] = useState({ email: '', new_password: '' });
   const [showOwnPassword, setShowOwnPassword] = useState(false);
+  const [tab, setTab] = useState('pharmacies');
   const [showAdminPw, setShowAdminPw] = useState(false);
   const [ownPwForm, setOwnPwForm] = useState({ current_password: '', new_password: '' });
   const [stats, setStats] = useState(null);
@@ -266,8 +268,21 @@ export default function PlatformAdmin() {
           </div>
         </div>
 
+        {/* Classeurs */}
+        <div>
+        <div className="flex gap-1 border-b border-slate-200" data-testid="platform-tabs">
+          {[['pharmacies', 'Pharmacies', Store], ['subscriptions', 'Mensualités', Wallet]].map(([k, l, Icon]) => (
+            <button key={k} type="button" onClick={() => setTab(k)} data-testid={`platform-tab-${k}`}
+              className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-t-lg border border-b-0 -mb-px transition-colors ${tab === k ? 'bg-white border-slate-200 text-teal-800' : 'bg-transparent border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-100'}`}>
+              <Icon className="w-4 h-4" strokeWidth={1.5} /> {l}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'subscriptions' && <SubscriptionsPanel />}
+
         {/* Liste */}
-        <div className="bg-white rounded-xl border border-slate-200">
+        <div className={`bg-white rounded-xl rounded-tl-none border border-slate-200 ${tab === 'pharmacies' ? '' : 'hidden'}`}>
           <div className="p-5 border-b border-slate-100 flex items-center justify-between">
             <h2 className="text-lg font-semibold text-slate-900" style={{ fontFamily: 'Manrope, sans-serif' }}>
               Pharmacies
@@ -368,8 +383,7 @@ export default function PlatformAdmin() {
             </div>
           )}
         </div>
-
-        <SubscriptionsPanel />
+        </div>
       </main>
 
       {/* Dialog synchronisation locale → cloud */}

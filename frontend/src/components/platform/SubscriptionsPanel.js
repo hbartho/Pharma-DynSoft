@@ -103,7 +103,7 @@ export const SubscriptionsPanel = () => {
   const refreshTarget = async () => { const r = await api.get('/platform/subscriptions'); setData(r.data); if (paying) setPaying(r.data.items.find((i) => i.slug === paying.slug) || null); };
   if (!data) return null;
   return (
-    <section className="bg-white rounded-xl border border-slate-200" data-testid="subscriptions-panel">
+    <section className="bg-white rounded-xl rounded-tl-none border border-slate-200" data-testid="subscriptions-panel">
       <div className="px-5 py-4 border-b flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-amber-100 rounded-lg"><Wallet className="w-5 h-5 text-amber-700" strokeWidth={1.5} /></div>

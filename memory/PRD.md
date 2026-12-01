@@ -972,3 +972,6 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Table master `subscription_payments` (slug, période AAAA-MM, montant, mode, référence, date, enregistré par) ; paramétrage par pharmacie dans `tenants.settings.subscription = {monthly_fee, start_month}`.
 - API super admin `routes/platform_subscriptions.py` : `GET /platform/subscriptions` (statut par pharmacie : overdue / due / ok / unconfigured, mois impayés, mois en retard = mois précédents impayés, montant en retard, dernier paiement, totaux), `PUT /{slug}` (tarif + premier mois), `GET/POST /{slug}/payments`, `DELETE /{slug}/payments/{id}`.
 - Frontend `components/platform/SubscriptionsPanel.js` (bas de /platform) : tableau avec retards en rouge, dialogue paramétrage, dialogue paiement (mois impayé prérempli, historique, suppression). Vérifié en preview (API + écran).
+
+## 2026-07 — /platform en classeurs
+- Onglets « Pharmacies » / « Mensualités » (data-testid platform-tab-*) au-dessus de la liste ; la liste des pharmacies reste montée (hidden) pour conserver son état.
