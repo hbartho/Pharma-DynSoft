@@ -125,9 +125,11 @@ export function useCreateBulkSchedules() {
       queryClient.invalidateQueries({ queryKey: ['shift-schedules'] });
       queryClient.invalidateQueries({ queryKey: ['shift-schedules-calendar'] });
       queryClient.invalidateQueries({ queryKey: ['shift-schedules-week'] });
-      toast.success(data.message, {
-        description: data.skipped?.length > 0 
-          ? `${data.skipped.length} date(s) ignorée(s) (déjà planifiées)`
+      const skipped = (data.errors?.length || 0) + (data.skipped?.length || 0);
+      const toastFn = data.created?.length === 0 && skipped > 0 ? toast.warning : toast.success;
+      toastFn(data.message, {
+        description: skipped > 0
+          ? `${skipped} date(s) ignorée(s) : ${(data.errors || []).map((e) => e.error).slice(0, 3).join(' ; ') || 'déjà planifiées'}`
           : undefined
       });
     },

@@ -975,3 +975,8 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 
 ## 2026-07 — /platform en classeurs
 - Onglets « Pharmacies » / « Mensualités » (data-testid platform-tab-*) au-dessus de la liste ; la liste des pharmacies reste montée (hidden) pour conserver son état.
+
+## 2026-07 — Correctif Planification rapide (shift-schedules)
+- Bug (prod + preview) : le frontend envoyait `{user_id, schedules:[{scheduled_date,…}]}` à `POST /shift-schedules/bulk` qui n'acceptait qu'une liste `[{user_code, scheduled_date}]` → 422, aucune planification créée. Le backend accepte désormais les deux formats (résolution `user_id` → `employee_code`).
+- Toast : avertissement avec les dates ignorées (doublons) quand rien n'est créé.
+- Ajout de `GET /shift-schedules/week?start_date=` (vue semaine) qui répondait 405.

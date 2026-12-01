@@ -1,8 +1,8 @@
 """
 Routes - PostgreSQL Implementation
 """
-from fastapi import APIRouter, HTTPException, Depends, Query
-from typing import List, Optional
+from fastapi import APIRouter, HTTPException, Depends, Query, Body
+from typing import List, Optional, Union
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 import uuid
@@ -132,6 +132,33 @@ if DATABASE_TYPE == "postgresql":
                 "users": users
             }
     
+    @router.get("/week")
+    def get_week_view(
+        start_date: str,
+        current_user: dict = Depends(require_role(["admin"]))
+    ):
+        """Vue semaine pour l'admin : planifications par utilisateur, indexées par date."""
+        from datetime import date as date_type
+        try:
+            start = date_type.fromisoformat(start_date)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="start_date invalide (AAAA-MM-JJ)")
+        end = start + timedelta(days=7)
+        with get_session() as session:
+            schedules = session.query(ShiftScheduleModel).filter(
+                and_(ShiftScheduleModel.schedule_date >= start, ShiftScheduleModel.schedule_date < end)
+            ).order_by(ShiftScheduleModel.schedule_date).all()
+            by_user = {}
+            for s in schedules:
+                entry = by_user.setdefault(str(s.user_id), {"user_id": str(s.user_id), "user_code": s.user_code, "user_name": s.user_name, "schedules": {}})
+                entry["schedules"][s.schedule_date.isoformat()] = schedule_to_dict(s)
+            return {
+                "start_date": start.isoformat(),
+                "end_date": (end - timedelta(days=1)).isoformat(),
+                "days": [(start + timedelta(days=i)).isoformat() for i in range(7)],
+                "schedules_by_user": list(by_user.values()),
+            }
+
     @router.get("/check-eligibility")
     def check_shift_eligibility(
         current_user: dict = Depends(get_current_user)
@@ -290,10 +317,13 @@ if DATABASE_TYPE == "postgresql":
     
     @router.post("/bulk")
     def create_bulk_shift_schedules(
-        schedules: List[dict],
+        payload: Union[List[dict], dict] = Body(...),
         current_user: dict = Depends(require_role(["admin"]))
     ):
-        """Créer plusieurs planifications en une seule requête"""
+        """Créer plusieurs planifications en une seule requête.
+
+        Accepte soit une liste [{user_code, scheduled_date, ...}], soit {user_id, schedules: [{scheduled_date, ...}]}
+        (format de la « Planification rapide »)."""
         from datetime import datetime as dt
         created = []
         errors = []
@@ -302,11 +332,22 @@ if DATABASE_TYPE == "postgresql":
             # Charger les utilisateurs pour mapper user_code -> user_id
             users = session.query(User).all()
             user_map = {u.employee_code: u for u in users}
+            users_by_id = {str(u.id): u for u in users}
+
+            if isinstance(payload, dict):
+                base_user = users_by_id.get(str(payload.get("user_id") or ""))
+                if not base_user:
+                    raise HTTPException(status_code=404, detail="Utilisateur non trouvé")
+                schedules = [{**item, "user_code": base_user.employee_code} for item in (payload.get("schedules") or [])]
+            else:
+                schedules = payload
+            if not schedules:
+                raise HTTPException(status_code=400, detail="Aucune date sélectionnée")
             
             for idx, schedule_data in enumerate(schedules):
                 try:
                     user_code = schedule_data.get("user_code")
-                    scheduled_date = schedule_data.get("scheduled_date")
+                    scheduled_date = schedule_data.get("scheduled_date") or schedule_data.get("schedule_date")
                     
                     if not user_code or not scheduled_date:
                         errors.append({"index": idx, "error": "user_code et scheduled_date requis"})
