@@ -286,7 +286,7 @@ const Settings = () => {
 
         <CloudSyncCard />
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="lg:columns-2 gap-6 [&>div]:break-inside-avoid [&>div]:mb-6" data-testid="settings-cards">
           {/* Paramètres généraux */}
           <div className="p-6 rounded-xl bg-white border border-slate-100">
             <div className="flex items-center gap-3 mb-6">

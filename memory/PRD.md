@@ -995,3 +995,6 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 ## 2026-12 — Résultats recherche pharmacie : nouveau design statut + Détails
 - `PublicSearchResults.js` : pour les pharmacies, statut en pastille « Ouverte / Fermée / De garde » + ligne horloge (« Ferme à 20h00 », « Ouvre à 08h00 ») ; bouton « Détails » déplie sous la ligne un panneau vert foncé « Horaires d ouverture : » avec pastilles groupées (Lun – Ven : 08h00 – 20h00 | Dim : Fermé en rouge). Modale supprimée. Résultats produits inchangés.
 - Ajustement : bouton « Détails » supprimé ; la 3e colonne affiche directement « Horaires d ouverture : » + pastilles sur fond blanc.
+
+## 2026-12 — Paramètres : mise en page compacte
+- Les cartes de /settings sont disposées en 2 colonnes « masonry » (CSS columns, break-inside-avoid) au lieu d une grille à lignes alignées : plus d espaces vides sous les cartes courtes (Politique de retours, etc.).
