@@ -92,6 +92,7 @@ def cloud_license(slug: str, x_sync_token: str = Header(default="")):
     """Statut d'activation de la pharmacie, consulté par son serveur local (jeton valide même si désactivée)."""
     tenant = _tenant_by_token(slug, x_sync_token, require_active=False)
     return {"slug": slug, "name": tenant.name, "is_active": bool(tenant.is_active),
+            "schema": tenant.database_name or tenant_schema_name(slug),
             "message": None if tenant.is_active else "Cette pharmacie est désactivée sur le cloud DynSoft. Contactez DynSoft."}
 
 

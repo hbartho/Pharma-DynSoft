@@ -84,7 +84,7 @@ echo API non joignable apres 10 min >> "%LOG%"
 docker compose logs --no-color --tail 40 backend >> "%LOG%" 2>&1
 if /i "%MODE%"=="install" (
   docker compose stop backend frontend >nul 2>&1
-  echo Installation abandonnee : l'import des donnees depuis le cloud a echoue ^(jeton invalide, pharmacie inconnue ou pas d'Internet^). Verifiez deploy\local\.env puis relancez l'installation. Detail dans "Journal du serveur". > "%STATUS%"
+  echo Installation abandonnee : la verification du jeton sur le cloud ou l'import des donnees a echoue ^(jeton invalide, CLOUD_SYNC_SLUG / TENANT_SCHEMA ne correspondant pas a la pharmacie, ou pas d'Internet^). Verifiez deploy\local\.env puis relancez l'installation. Detail dans "Journal du serveur". > "%STATUS%"
 ) else (
   echo Le serveur ne repond pas apres 10 min : consultez "Journal du serveur". > "%STATUS%"
 )

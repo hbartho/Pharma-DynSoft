@@ -79,13 +79,16 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
   présence d'un dossier ou d'un fichier qui décide : base joignable et installée → **mise à jour**,
   sinon → **première installation**.
 - Une première installation exige `CLOUD_IMPORT_ON_START=1` ainsi que `TENANT_SCHEMA`, `CLOUD_SYNC_URL`,
-  `CLOUD_SYNC_SLUG` et `CLOUD_SYNC_TOKEN` : les données de la pharmacie sont importées depuis le cloud.
-  Si l'import échoue (jeton, pharmacie, Internet), **l'installation est abandonnée** : corrigez le `.env`
-  et relancez.
+  `CLOUD_SYNC_SLUG` et `CLOUD_SYNC_TOKEN`. Avant tout import, le serveur **vérifie sur le cloud** que le
+  jeton est accepté, qu'il appartient bien à la pharmacie `CLOUD_SYNC_SLUG` et que `TENANT_SCHEMA`
+  est le schéma de cette pharmacie ; sinon (ou si l'import échoue : Internet, pharmacie désactivée),
+  **l'installation est abandonnée** : corrigez le `.env` et relancez.
 - Une fois l'installation finalisée, tous les paramètres sensibles (clé JWT, jeton cloud, identifiants
   Orange SMS, 2FA, téléphone du super admin…) sont **enregistrés dans la base** et **retirés du `.env`**,
   qui ne conserve que ce dont Docker a besoin pour démarrer : `POSTGRES_*`, `APP_PORT`, `UVICORN_WORKERS`,
   `TENANT_SCHEMA`, `GITHUB_REPO`. Aux démarrages suivants, le serveur lit ses paramètres en base.
+- Lors d'une **mise à jour**, une clé absente du `.env` ou laissée vide **ne modifie pas** la valeur
+  déjà enregistrée en base ; seules les clés renseignées (non vides) la remplacent.
 - Pour **modifier un paramètre** plus tard (ex. activer la 2FA) : ajoutez la ligne dans `.env`
   (`TWO_FACTOR_SMS=1`), relancez `install.bat` / `./install.sh` : la valeur est enregistrée en base puis
   de nouveau retirée du fichier.

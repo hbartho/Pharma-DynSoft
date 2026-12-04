@@ -77,7 +77,7 @@ done
 
 if [ -z "$(installed_at)" ]; then
   echo
-  echo "ECHEC : l'installation n'a pas pu être finalisée (import cloud impossible : jeton, pharmacie ou connexion Internet)."
+  echo "ECHEC : l'installation n'a pas pu être finalisée (jeton refusé par le cloud, CLOUD_SYNC_SLUG / TENANT_SCHEMA ne correspondant pas à la pharmacie, ou pas d'Internet)."
   echo "Dernières lignes du journal backend :"
   docker compose logs --no-color --tail 30 backend
   docker compose stop backend frontend >/dev/null 2>&1 || true

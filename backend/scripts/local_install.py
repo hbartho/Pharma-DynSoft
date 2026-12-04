@@ -45,12 +45,46 @@ def preflight() -> int:
     for key in ("CLOUD_SYNC_URL", "CLOUD_SYNC_SLUG", "CLOUD_SYNC_TOKEN"):
         if not (os.environ.get(key) or "").strip():
             problems.append(f"{key} manquant dans le .env")
+    if not problems:
+        problems.extend(_check_cloud_access())
     if problems:
         print("ABANDON DE L'INSTALLATION :")
         for p in problems:
             print(f"  - {p}")
         return 2
     return 0
+
+
+def _check_cloud_access() -> list:
+    """Vérifie sur le cloud que le jeton est valide et correspond bien au slug et au schéma saisis."""
+    import requests
+    url = (os.environ.get("CLOUD_SYNC_URL") or "").strip().rstrip("/")
+    slug = (os.environ.get("CLOUD_SYNC_SLUG") or "").strip().lower()
+    token = (os.environ.get("CLOUD_SYNC_TOKEN") or "").strip()
+    try:
+        r = requests.get(f"{url}/api/cloud-sync/{slug}/license", headers={"X-Sync-Token": token}, timeout=20)
+    except requests.RequestException as e:
+        return [f"Cloud injoignable ({url}) : {e.__class__.__name__}. Vérifiez CLOUD_SYNC_URL et la connexion Internet"]
+    if r.status_code == 401:
+        return [f"CLOUD_SYNC_TOKEN refusé par le cloud pour la pharmacie '{slug}' (jeton invalide)"]
+    if r.status_code == 404:
+        return [f"CLOUD_SYNC_SLUG '{slug}' inconnu sur le cloud"]
+    if r.status_code == 403:
+        return [f"Synchronisation non activée sur le cloud pour la pharmacie '{slug}' (mode miroir / jeton non générés)"]
+    if r.status_code != 200:
+        return [f"Réponse inattendue du cloud ({r.status_code}) lors de la vérification du jeton"]
+    data = r.json()
+    cloud_schema = (data.get("schema") or "").strip().lower()
+    problems = []
+    if (data.get("slug") or slug).lower() != slug:
+        problems.append(f"Le jeton correspond à la pharmacie '{data.get('slug')}' et non à CLOUD_SYNC_SLUG '{slug}'")
+    if cloud_schema and cloud_schema != FORCED_SCHEMA:
+        problems.append(f"TENANT_SCHEMA '{FORCED_SCHEMA}' ne correspond pas au schéma de la pharmacie '{slug}' sur le cloud ('{cloud_schema}')")
+    if not data.get("is_active", True):
+        problems.append(f"La pharmacie '{slug}' est désactivée sur le cloud DynSoft")
+    if not problems:
+        print(f"Jeton validé sur le cloud : pharmacie '{data.get('name') or slug}' ({slug} → {FORCED_SCHEMA})")
+    return problems
 
 
 def finalize() -> int:
