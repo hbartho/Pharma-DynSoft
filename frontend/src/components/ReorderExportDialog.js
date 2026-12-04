@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
+import { Checkbox } from './ui/checkbox';
 import { Search, Trash2, Download, AlertTriangle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../services/api';
@@ -67,12 +68,13 @@ export const ReorderExportDialog = ({ open, onOpenChange }) => {
   const [searching, setSearching] = useState(false);
   const [lines, setLines] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
+  const [onlyFilled, setOnlyFilled] = useState(false);
   const qtyRefs = useRef({});
   const linesRef = useRef(lines);
   linesRef.current = lines;
 
   useEffect(() => {
-    if (!open) { setSearch(''); setResults([]); setLines([]); setSelectedId(null); }
+    if (!open) { setSearch(''); setResults([]); setLines([]); setSelectedId(null); setOnlyFilled(false); }
   }, [open]);
 
   useEffect(() => {
@@ -122,7 +124,7 @@ export const ReorderExportDialog = ({ open, onOpenChange }) => {
   const exportCsv = () => {
     const valid = lines.filter(l => l.barcode && Number(l.qty) > 0);
     if (valid.length === 0) { toast.error('Aucune ligne valide (CIP et quantité > 0 requis)'); return; }
-    const csv = ['CIP;Quantite', ...valid.map(l => `${l.barcode};${Math.round(Number(l.qty))}`)].join('\r\n');
+    const csv = ['CIP,Quantite', ...valid.map(l => `${l.barcode},${Math.round(Number(l.qty))}`)].join('\r\n');
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -133,13 +135,14 @@ export const ReorderExportDialog = ({ open, onOpenChange }) => {
   };
 
   const validCount = lines.filter(l => l.barcode && Number(l.qty) > 0).length;
+  const visibleLines = onlyFilled ? lines.filter(l => Number(l.qty) > 0 || l.id === selectedId) : lines;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col" data-testid="reorder-export-dialog">
         <DialogHeader>
-          <DialogTitle>Commande fournisseur (export CSV)</DialogTitle>
-          <DialogDescription>Recherchez un produit : il est ajouté à la liste, ou sélectionné s'il y figure déjà, pour saisir sa quantité. Puis générez le CSV (CIP ; Quantité).</DialogDescription>
+          <DialogTitle>Réappro CSV — commande fournisseur</DialogTitle>
+          <DialogDescription>Recherchez un produit : il est ajouté à la liste, ou sélectionné s'il y figure déjà, pour saisir sa quantité. Puis générez le CSV (CIP, Quantité).</DialogDescription>
         </DialogHeader>
 
         <div className="relative">
@@ -180,7 +183,13 @@ export const ReorderExportDialog = ({ open, onOpenChange }) => {
         </div>
 
         <div className="flex justify-between items-center text-sm">
-          <span className="text-slate-600">{lines.length} produit(s) • {validCount} ligne(s) exportable(s)</span>
+          <div className="flex items-center gap-3">
+            <span className="text-slate-600">{lines.length} produit(s) • {validCount} ligne(s) exportable(s)</span>
+            <label className="flex items-center gap-2 text-slate-700 cursor-pointer select-none">
+              <Checkbox checked={onlyFilled} onCheckedChange={(v) => setOnlyFilled(!!v)} data-testid="reorder-only-filled" />
+              Quantité &gt; 0 seulement
+            </label>
+          </div>
           <div className="flex gap-2">
             {lines.length > 0 && (
               <Button type="button" variant="ghost" size="sm" className="rounded-full text-slate-600" onClick={() => setLines([])} data-testid="reorder-clear">
@@ -198,7 +207,7 @@ export const ReorderExportDialog = ({ open, onOpenChange }) => {
           {lines.length === 0 ? (
             <div className="h-full flex items-center justify-center text-sm text-slate-400 py-10">Aucun produit sélectionné</div>
           ) : (
-            <ReorderLines lines={lines} selectedId={selectedId} onQty={setQty} onRemove={removeLine} qtyRefs={qtyRefs} />
+            <ReorderLines lines={visibleLines} selectedId={selectedId} onQty={setQty} onRemove={removeLine} qtyRefs={qtyRefs} />
           )}
         </div>
 

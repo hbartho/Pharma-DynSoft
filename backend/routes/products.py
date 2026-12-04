@@ -112,8 +112,16 @@ if DATABASE_TYPE == "postgresql":
             # Compter le total
             total = query.count()
             
-            # Appliquer tri - par défaut nom pour une pagination simple
-            query = query.order_by(ProductModel.name.asc())
+            # Appliquer tri - les noms commençant par le terme recherché en tête
+            if search:
+                from sqlalchemy import case
+                prefix = f"{search.strip()}%"
+                query = query.order_by(
+                    case((ProductModel.name.ilike(prefix), 0), (ProductModel.barcode.ilike(prefix), 1), else_=2),
+                    ProductModel.name.asc(),
+                )
+            else:
+                query = query.order_by(ProductModel.name.asc())
             
             # Pagination
             offset = (page - 1) * limit

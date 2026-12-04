@@ -592,7 +592,7 @@ const Products = () => {
               data-testid="export-reorder-button"
             >
               <FileSpreadsheet className="w-4 h-4 sm:mr-2" strokeWidth={1.5} />
-              <span className="hidden sm:inline">Exporter CSV</span>
+              <span className="hidden sm:inline">Réappro CSV</span>
             </Button>
             <ReorderExportDialog open={showReorderExport} onOpenChange={setShowReorderExport} />
             {/* Bouton Gérer les unités */}
