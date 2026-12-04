@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import {
   Search, Pill, Store, Info, UserRound, ArrowLeft, Pencil, MapPin, Phone, CheckCircle2, Clock,
-  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronDown, Loader2, CalendarDays, Moon, X,
+  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronDown, Loader2, CalendarDays, Moon,
 } from 'lucide-react';
 import { PharmacyFinder } from '../components/PharmacyFinder';
 
@@ -75,6 +75,61 @@ const StatusBadge = ({ ph }) => {
     </div>
   );
 };
+
+// Statut pharmacie (design) : pastille « Ouverte / Fermée / De garde » + ligne horloge « Ferme à 20h00 »
+const PharmacyStatus = ({ ph }) => {
+  if (ph.is_open_now == null) {
+    return <span className="text-sm text-slate-500 italic" data-testid="result-no-hours">Horaires non renseignés</span>;
+  }
+  const duty = ph.on_duty;
+  const isOpen = ph.is_open_now;
+  const pill = duty
+    ? 'bg-amber-100 text-amber-800'
+    : isOpen ? 'bg-green-100 text-green-800' : 'bg-rose-100 text-rose-700';
+  return (
+    <div className="flex flex-col items-start gap-1.5" data-testid="result-status">
+      <span className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-base font-bold ${pill}`} data-testid="result-status-pill">
+        {duty ? <Moon className="w-4 h-4" /> : isOpen ? <CheckCircle2 className="w-5 h-5 fill-green-700 text-green-100" /> : <span className="w-3.5 h-3.5 rounded-full bg-rose-600" />}
+        {duty ? 'De garde' : isOpen ? 'Ouverte' : 'Fermée'}
+      </span>
+      {ph.status_label && (
+        <span className="inline-flex items-center gap-2 text-sm text-slate-700 pl-1" data-testid="result-status-detail">
+          <Clock className="w-4 h-4 text-slate-500" /> {ph.status_label}
+        </span>
+      )}
+    </div>
+  );
+};
+
+// Panneau « Détails » (design) : horaires d'ouverture en pastilles sur fond vert foncé
+const HoursPanel = ({ ph }) => (
+  <div className="md:col-span-3 -mx-4 -mb-4 mt-1 px-5 py-4 rounded-b-2xl bg-gradient-to-r from-teal-900 to-emerald-900 text-white" data-testid="results-details-panel">
+    <p className="flex items-center gap-2 text-lg font-bold" style={{ fontFamily: 'Manrope, sans-serif' }}>
+      <Clock className="w-5 h-5" /> Horaires d'ouverture :
+    </p>
+    {ph.hours_groups?.length > 0 ? (
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <CalendarDays className="w-6 h-6 text-white/90 shrink-0" />
+        {ph.hours_groups.map((g, i) => (
+          <React.Fragment key={i}>
+            {i > 0 && <span className="h-7 w-px bg-white/60" aria-hidden="true" />}
+            <span
+              className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full border text-base font-semibold ${
+                g.hours === 'Fermé' ? 'bg-rose-700/70 border-rose-300 text-white' : 'bg-white/10 border-white/80 text-white'
+              }`}
+              data-testid={`results-hours-group-${i}`}
+            >
+              {g.days} : {g.hours}
+            </span>
+          </React.Fragment>
+        ))}
+      </div>
+    ) : (
+      <p className="mt-2 text-sm text-white/80 italic">Horaires non renseignés par la pharmacie.</p>
+    )}
+    {ph.on_duty && <p className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-amber-200"><Moon className="w-4 h-4" /> Pharmacie de garde — ouverte 24h/24</p>}
+  </div>
+);
 
 const Identity = ({ ph, icon }) => (
   <div className="flex items-start gap-3 min-w-0">
@@ -263,8 +318,10 @@ export default function PublicSearchResults() {
                     <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-teal-700" /></div>
                   ) : (
                     <div className="space-y-3">
-                      {(data?.pharmacies || []).map((ph, i) => (
-                        <div key={i} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm grid grid-cols-1 md:grid-cols-[1.2fr_1fr_1fr] md:divide-x divide-slate-200 gap-4" data-testid="results-row">
+                      {(data?.pharmacies || []).map((ph, i) => {
+                        const expanded = details === i;
+                        return (
+                        <div key={i} className={`rounded-2xl border bg-white p-4 shadow-sm grid grid-cols-1 md:grid-cols-[1.2fr_1fr_1fr] md:divide-x divide-slate-200 gap-4 transition-colors ${expanded ? 'border-teal-700' : 'border-slate-200'}`} data-testid="results-row">
                           <Identity ph={ph} icon={type === 'pharmacy'} />
                           {type === 'product' ? (
                             <div className="md:px-5" data-testid="results-row-stock">
@@ -275,19 +332,27 @@ export default function PublicSearchResults() {
                               {ph.total_matches > 1 && <p className="text-sm text-slate-600">+{ph.total_matches - 1} autre{ph.total_matches > 2 ? 's' : ''} produit{ph.total_matches > 2 ? 's' : ''} correspondant{ph.total_matches > 2 ? 's' : ''}</p>}
                             </div>
                           ) : (
-                            <div className="md:px-5 flex items-center"><StatusBadge ph={ph} /></div>
+                            <div className="md:px-5 flex items-center"><PharmacyStatus ph={ph} /></div>
                           )}
                           {type === 'product' ? (
                             <div className="md:px-5 flex items-center"><StatusBadge ph={ph} /></div>
                           ) : (
                             <div className="md:px-5 flex items-center justify-end">
-                              <button type="button" onClick={() => setDetails(ph)} className="inline-flex items-center gap-2 h-10 px-5 rounded-full border-2 border-teal-700 text-teal-800 text-sm font-semibold hover:bg-teal-50" data-testid="results-details-btn">
+                              <button
+                                type="button"
+                                onClick={() => setDetails(expanded ? null : i)}
+                                aria-expanded={expanded}
+                                className={`inline-flex items-center gap-2 h-10 px-5 rounded-full border-2 border-teal-700 text-sm font-semibold transition-colors ${expanded ? 'bg-teal-700 text-white' : 'text-teal-800 hover:bg-teal-50'}`}
+                                data-testid="results-details-btn"
+                              >
                                 <Info className="w-4 h-4" /> Détails
                               </button>
                             </div>
                           )}
+                          {expanded && type === 'pharmacy' && <HoursPanel ph={ph} />}
                         </div>
-                      ))}
+                        );
+                      })}
                       {data && total === 0 && (
                         <p className="text-center text-slate-600 py-10" data-testid="results-empty">
                           {type === 'product' ? `Aucune pharmacie n'a « ${q} » en stock${location ? ` à ${location}` : ''}.` : `Aucune pharmacie trouvée${location ? ` à ${location}` : ''}.`}
@@ -308,30 +373,6 @@ export default function PublicSearchResults() {
           )}
         </div>
       </main>
-
-      {/* Détails d'une pharmacie */}
-      {details && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setDetails(null)} data-testid="results-details-dialog">
-          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg p-6" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-start justify-between gap-3">
-              <Identity ph={details} icon />
-              <button type="button" onClick={() => setDetails(null)} className="text-slate-500 hover:text-slate-800" aria-label="Fermer"><X className="w-5 h-5" /></button>
-            </div>
-            <div className="mt-4"><StatusBadge ph={details} /></div>
-            {details.on_duty && <p className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-amber-800 bg-amber-50 px-3 py-1 rounded-full"><Moon className="w-4 h-4" /> Pharmacie de garde — ouverte 24h/24</p>}
-            {details.hours_groups?.length > 0 && (
-              <div className="mt-4">
-                <p className="flex items-center gap-2 text-sm font-semibold text-slate-800"><CalendarDays className="w-4 h-4 text-teal-700" /> Horaires d'ouverture</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {details.hours_groups.map((g, i) => (
-                    <span key={i} className={`text-sm px-3 py-1 rounded-lg border ${g.hours === 'Fermé' ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-teal-50 border-teal-200 text-teal-800'}`}>{g.days} : {g.hours}</span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

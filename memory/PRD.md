@@ -991,3 +991,6 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 ## 2026-12 — Installation locale : vérification du jeton cloud + conservation des paramètres en mise à jour
 - `scripts/local_install.py preflight` (1re installation) appelle `GET /api/cloud-sync/{slug}/license` avec le jeton : abandon si jeton refusé (401), slug inconnu (404), synchro non activée (403), cloud injoignable, pharmacie désactivée, ou si `TENANT_SCHEMA` ≠ schéma de la pharmacie sur le cloud (`schema` ajouté à la réponse /license).
 - Mise à jour : `deploy/local/docker-compose.yml` ne fournit plus de valeurs par défaut pour les clés gérées (TWO_FACTOR_*, ORANGE_SMS_*, CLOUD_SYNC_HOUR) → une clé absente/vide du .env laisse la valeur en base (priorité env non vide > base > défaut code). Guide mis à jour.
+
+## 2026-12 — Résultats recherche pharmacie : nouveau design statut + Détails
+- `PublicSearchResults.js` : pour les pharmacies, statut en pastille « Ouverte / Fermée / De garde » + ligne horloge (« Ferme à 20h00 », « Ouvre à 08h00 ») ; bouton « Détails » déplie sous la ligne un panneau vert foncé « Horaires d ouverture : » avec pastilles groupées (Lun – Ven : 08h00 – 20h00 | Dim : Fermé en rouge). Modale supprimée. Résultats produits inchangés.
