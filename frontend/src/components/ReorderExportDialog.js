@@ -1,0 +1,179 @@
+import React, { useEffect, useState } from 'react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from './ui/dialog';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Search, Plus, Trash2, Download, AlertTriangle, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+import api from '../services/api';
+
+const suggestedQty = (p) => Math.max((p.min_stock || 0) - (p.stock || 0), 1);
+
+export const ReorderExportDialog = ({ open, onOpenChange }) => {
+  const [search, setSearch] = useState('');
+  const [results, setResults] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [lines, setLines] = useState([]);
+
+  useEffect(() => {
+    if (!open) { setSearch(''); setResults([]); setLines([]); }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || search.trim().length < 2) { setResults([]); return; }
+    const t = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await api.get(`/products/paginated?page=1&limit=15&status=active&search=${encodeURIComponent(search.trim())}`);
+        setResults(res.data?.items || []);
+      } catch { setResults([]); }
+      finally { setSearching(false); }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [search, open]);
+
+  const addLine = (p) => {
+    if (lines.some(l => l.id === p.id)) { toast.info('Produit déjà dans la commande'); return; }
+    if (!p.barcode) toast.warning(`${p.name} n'a pas de code CIP (code-barres)`);
+    setLines(prev => [...prev, { id: p.id, name: p.name, barcode: p.barcode || '', stock: p.stock || 0, min_stock: p.min_stock || 0, qty: suggestedQty(p) }]);
+    setSearch(''); setResults([]);
+  };
+
+  const addLowStock = async () => {
+    try {
+      const res = await api.get('/products/alerts');
+      const prods = res.data?.low_stock?.products || [];
+      const newOnes = prods.filter(p => !lines.some(l => l.id === p.id));
+      if (newOnes.length === 0) { toast.info('Aucun nouveau produit sous le seuil'); return; }
+      setLines(prev => [...prev, ...newOnes.map(p => ({ id: p.id, name: p.name, barcode: p.barcode || '', stock: p.stock || 0, min_stock: p.min_stock || 0, qty: suggestedQty(p) }))]);
+      toast.success(`${newOnes.length} produit(s) sous le seuil ajouté(s)`);
+    } catch { toast.error('Impossible de charger les produits sous le seuil'); }
+  };
+
+  const setQty = (id, qty) => setLines(prev => prev.map(l => l.id === id ? { ...l, qty } : l));
+  const removeLine = (id) => setLines(prev => prev.filter(l => l.id !== id));
+
+  const exportCsv = () => {
+    const valid = lines.filter(l => l.barcode && Number(l.qty) > 0);
+    if (valid.length === 0) { toast.error('Aucune ligne valide (CIP et quantité > 0 requis)'); return; }
+    const csv = ['CIP;Quantite', ...valid.map(l => `${l.barcode};${Math.round(Number(l.qty))}`)].join('\r\n');
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `commande_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`Fichier généré : ${valid.length} ligne(s)`);
+    if (valid.length < lines.length) toast.warning(`${lines.length - valid.length} ligne(s) ignorée(s) sans CIP ou quantité`);
+  };
+
+  const validCount = lines.filter(l => l.barcode && Number(l.qty) > 0).length;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col" data-testid="reorder-export-dialog">
+        <DialogHeader>
+          <DialogTitle>Commande fournisseur (export CSV)</DialogTitle>
+          <DialogDescription>Recherchez les produits à réapprovisionner, saisissez les quantités puis générez un fichier CSV (colonnes CIP ; Quantité).</DialogDescription>
+        </DialogHeader>
+
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Rechercher un produit (nom, CIP, référence)…"
+            className="pl-9"
+            autoFocus
+            data-testid="reorder-search-input"
+          />
+          {searching && <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-slate-400" />}
+          {results.length > 0 && (
+            <div className="absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg max-h-64 overflow-auto" data-testid="reorder-search-results">
+              {results.map(p => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => addLine(p)}
+                  className="w-full flex items-center justify-between px-3 py-2 text-left hover:bg-teal-50 text-sm"
+                  data-testid={`reorder-result-${p.id}`}
+                >
+                  <span>
+                    <span className="font-medium text-slate-800">{p.name}</span>
+                    <span className="ml-2 text-xs text-slate-500">CIP: {p.barcode || '—'}</span>
+                  </span>
+                  <span className="text-xs text-slate-500 whitespace-nowrap">Stock {p.stock ?? 0} / min {p.min_stock ?? 0}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-between items-center text-sm">
+          <span className="text-slate-600">{lines.length} produit(s) • {validCount} ligne(s) exportable(s)</span>
+          <div className="flex gap-2">
+            {lines.length > 0 && (
+              <Button type="button" variant="ghost" size="sm" className="rounded-full text-slate-600" onClick={() => setLines([])} data-testid="reorder-clear">
+                Vider
+              </Button>
+            )}
+            <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={addLowStock} data-testid="reorder-add-low-stock">
+              <AlertTriangle className="w-4 h-4 mr-2 text-amber-600" strokeWidth={1.5} />
+              Ajouter les produits sous le seuil
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-auto border border-slate-200 rounded-lg min-h-[160px]">
+          {lines.length === 0 ? (
+            <div className="h-full flex items-center justify-center text-sm text-slate-400 py-10">Aucun produit sélectionné</div>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 sticky top-0">
+                <tr className="text-left text-xs text-slate-500 uppercase">
+                  <th className="px-3 py-2">Produit</th>
+                  <th className="px-3 py-2">CIP</th>
+                  <th className="px-3 py-2 text-right">Stock</th>
+                  <th className="px-3 py-2 text-right w-28">Quantité</th>
+                  <th className="px-2 py-2 w-10"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map(l => (
+                  <tr key={l.id} className="border-t border-slate-100" data-testid={`reorder-line-${l.id}`}>
+                    <td className="px-3 py-2 text-slate-800">{l.name}</td>
+                    <td className="px-3 py-2 font-mono text-xs">
+                      {l.barcode || <span className="text-red-600 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> sans CIP</span>}
+                    </td>
+                    <td className="px-3 py-2 text-right text-slate-600">{l.stock} <span className="text-xs text-slate-400">/ {l.min_stock}</span></td>
+                    <td className="px-3 py-2 text-right">
+                      <Input
+                        type="number"
+                        min="1"
+                        value={l.qty}
+                        onChange={(e) => setQty(l.id, e.target.value)}
+                        className="h-8 text-right"
+                        data-testid={`reorder-qty-${l.id}`}
+                      />
+                    </td>
+                    <td className="px-2 py-2">
+                      <Button type="button" variant="ghost" size="sm" onClick={() => removeLine(l.id)} className="text-red-600 h-8 w-8 p-0" data-testid={`reorder-remove-${l.id}`}>
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Fermer</Button>
+          <Button type="button" className="bg-teal-700 hover:bg-teal-800" onClick={exportCsv} disabled={validCount === 0} data-testid="reorder-export-button">
+            <Download className="w-4 h-4 mr-2" strokeWidth={1.5} />
+            Exporter CSV ({validCount})
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};

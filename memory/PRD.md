@@ -980,3 +980,8 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Bug (prod + preview) : le frontend envoyait `{user_id, schedules:[{scheduled_date,…}]}` à `POST /shift-schedules/bulk` qui n'acceptait qu'une liste `[{user_code, scheduled_date}]` → 422, aucune planification créée. Le backend accepte désormais les deux formats (résolution `user_id` → `employee_code`).
 - Toast : avertissement avec les dates ignorées (doublons) quand rien n'est créé.
 - Ajout de `GET /shift-schedules/week?start_date=` (vue semaine) qui répondait 405.
+
+## 2026-12 — Export CSV commande fournisseur (Produits)
+- Bouton « Exporter CSV » dans l en-tête de /products (à côté de Unités/Catégories), style du bouton « Importer CSV / Excel » des approvisionnements.
+- Dialogue `components/ReorderExportDialog.js` : recherche produit (nom/CIP/référence via /products/paginated), ajout avec quantité suggérée (min_stock - stock), bouton « Ajouter les produits sous le seuil » (/products/alerts, barcode ajouté à la réponse low_stock), bouton Vider, export CSV `CIP;Quantite` (séparateur `;`, BOM UTF-8, fichier commande_YYYY-MM-DD.csv). Lignes sans CIP ou quantité 0 ignorées avec avertissement.
+- Testé en preview : export de 3349 lignes OK.

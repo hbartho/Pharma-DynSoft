@@ -289,7 +289,7 @@ if DATABASE_TYPE == "postgresql":
             "low_stock": {
                 "count": len(low_stock_products),
                 "threshold": low_stock_threshold,
-                "products": [{"id": p['id'], "name": p['name'], "stock": p['stock'], "min_stock": p['min_stock']} for p in low_stock_products]
+                "products": [{"id": p['id'], "name": p['name'], "barcode": p.get('barcode'), "stock": p['stock'], "min_stock": p['min_stock']} for p in low_stock_products]
             },
             "near_expiration": {
                 "count": len(near_exp),

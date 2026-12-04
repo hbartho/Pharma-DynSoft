@@ -7,7 +7,8 @@ import { Label } from '../components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../components/ui/alert-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
-import { Plus, Search, Edit, Trash2, Package, Tag, Settings, Power, PowerOff, AlertTriangle, Calculator, TrendingUp, Box, Hash, Calendar, Clock, Loader2, CloudOff, Timer } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Package, Tag, Settings, Power, PowerOff, AlertTriangle, Calculator, TrendingUp, Box, Hash, Calendar, Clock, Loader2, CloudOff, Timer, FileSpreadsheet } from 'lucide-react';
+import { ReorderExportDialog } from '../components/ReorderExportDialog';
 import { getDB } from '../services/indexedDB';
 import { useOffline } from '../contexts/OfflineContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -135,6 +136,7 @@ const Products = () => {
 
   // Local state
   const [showDialog, setShowDialog] = useState(false);
+  const [showReorderExport, setShowReorderExport] = useState(false);
   const [showCategoryDialog, setShowCategoryDialog] = useState(false);
   const [showUnitDialog, setShowUnitDialog] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
@@ -580,6 +582,19 @@ const Products = () => {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-full border-teal-200 text-teal-800 hover:bg-teal-50"
+              disabled={!isWithinScheduledHours}
+              title={!isWithinScheduledHours ? 'Accès restreint - Hors horaires de travail' : 'Préparer une commande fournisseur et exporter en CSV'}
+              onClick={() => setShowReorderExport(true)}
+              data-testid="export-reorder-button"
+            >
+              <FileSpreadsheet className="w-4 h-4 sm:mr-2" strokeWidth={1.5} />
+              <span className="hidden sm:inline">Exporter CSV</span>
+            </Button>
+            <ReorderExportDialog open={showReorderExport} onOpenChange={setShowReorderExport} />
             {/* Bouton Gérer les unités */}
             <Dialog open={showUnitDialog} onOpenChange={(open) => { 
               setShowUnitDialog(open); 
