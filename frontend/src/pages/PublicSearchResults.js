@@ -101,21 +101,21 @@ const PharmacyStatus = ({ ph }) => {
   );
 };
 
-// Panneau « Détails » (design) : horaires d'ouverture en pastilles sur fond vert foncé
+// Colonne horaires (design) : « Horaires d'ouverture : » + pastilles groupées, sur fond blanc
 const HoursPanel = ({ ph }) => (
-  <div className="md:col-span-3 -mx-4 -mb-4 mt-1 px-5 py-4 rounded-b-2xl bg-gradient-to-r from-teal-900 to-emerald-900 text-white" data-testid="results-details-panel">
-    <p className="flex items-center gap-2 text-lg font-bold" style={{ fontFamily: 'Manrope, sans-serif' }}>
-      <Clock className="w-5 h-5" /> Horaires d'ouverture :
+  <div className="md:px-5 flex flex-col justify-center gap-2" data-testid="results-hours">
+    <p className="flex items-center gap-2 text-base font-bold text-slate-900" style={{ fontFamily: 'Manrope, sans-serif' }}>
+      <Clock className="w-5 h-5 text-teal-700" /> Horaires d'ouverture :
     </p>
     {ph.hours_groups?.length > 0 ? (
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <CalendarDays className="w-6 h-6 text-white/90 shrink-0" />
+      <div className="flex flex-wrap items-center gap-2">
+        <CalendarDays className="w-5 h-5 text-teal-700 shrink-0" />
         {ph.hours_groups.map((g, i) => (
           <React.Fragment key={i}>
-            {i > 0 && <span className="h-7 w-px bg-white/60" aria-hidden="true" />}
+            {i > 0 && <span className="h-6 w-px bg-slate-300" aria-hidden="true" />}
             <span
-              className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full border text-base font-semibold ${
-                g.hours === 'Fermé' ? 'bg-rose-700/70 border-rose-300 text-white' : 'bg-white/10 border-white/80 text-white'
+              className={`inline-flex items-center px-3 py-1 rounded-full border text-sm font-semibold ${
+                g.hours === 'Fermé' ? 'bg-rose-50 border-rose-300 text-rose-700' : 'bg-teal-50 border-teal-600 text-teal-900'
               }`}
               data-testid={`results-hours-group-${i}`}
             >
@@ -125,9 +125,9 @@ const HoursPanel = ({ ph }) => (
         ))}
       </div>
     ) : (
-      <p className="mt-2 text-sm text-white/80 italic">Horaires non renseignés par la pharmacie.</p>
+      <p className="text-sm text-slate-500 italic">Horaires non renseignés.</p>
     )}
-    {ph.on_duty && <p className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-amber-200"><Moon className="w-4 h-4" /> Pharmacie de garde — ouverte 24h/24</p>}
+    {ph.on_duty && <p className="inline-flex items-center gap-2 text-sm font-semibold text-amber-800"><Moon className="w-4 h-4" /> Pharmacie de garde — ouverte 24h/24</p>}
   </div>
 );
 
@@ -193,7 +193,6 @@ export default function PublicSearchResults() {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(!hasQuery);
   const [about, setAbout] = useState(false);
-  const [details, setDetails] = useState(null);
 
   useEffect(() => {
     if (!hasQuery) { setData(null); setEditing(true); return; }
@@ -318,10 +317,8 @@ export default function PublicSearchResults() {
                     <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-teal-700" /></div>
                   ) : (
                     <div className="space-y-3">
-                      {(data?.pharmacies || []).map((ph, i) => {
-                        const expanded = details === i;
-                        return (
-                        <div key={i} className={`rounded-2xl border bg-white p-4 shadow-sm grid grid-cols-1 md:grid-cols-[1.2fr_1fr_1fr] md:divide-x divide-slate-200 gap-4 transition-colors ${expanded ? 'border-teal-700' : 'border-slate-200'}`} data-testid="results-row">
+                      {(data?.pharmacies || []).map((ph, i) => (
+                        <div key={i} className={`rounded-2xl border border-slate-200 bg-white p-4 shadow-sm grid grid-cols-1 gap-4 md:divide-x divide-slate-200 ${type === 'product' ? 'md:grid-cols-[1.2fr_1fr_1fr]' : 'md:grid-cols-[1fr_0.7fr_1.5fr]'}`} data-testid="results-row">
                           <Identity ph={ph} icon={type === 'pharmacy'} />
                           {type === 'product' ? (
                             <div className="md:px-5" data-testid="results-row-stock">
@@ -337,22 +334,10 @@ export default function PublicSearchResults() {
                           {type === 'product' ? (
                             <div className="md:px-5 flex items-center"><StatusBadge ph={ph} /></div>
                           ) : (
-                            <div className="md:px-5 flex items-center justify-end">
-                              <button
-                                type="button"
-                                onClick={() => setDetails(expanded ? null : i)}
-                                aria-expanded={expanded}
-                                className={`inline-flex items-center gap-2 h-10 px-5 rounded-full border-2 border-teal-700 text-sm font-semibold transition-colors ${expanded ? 'bg-teal-700 text-white' : 'text-teal-800 hover:bg-teal-50'}`}
-                                data-testid="results-details-btn"
-                              >
-                                <Info className="w-4 h-4" /> Détails
-                              </button>
-                            </div>
+                            <HoursPanel ph={ph} />
                           )}
-                          {expanded && type === 'pharmacy' && <HoursPanel ph={ph} />}
                         </div>
-                        );
-                      })}
+                      ))}
                       {data && total === 0 && (
                         <p className="text-center text-slate-600 py-10" data-testid="results-empty">
                           {type === 'product' ? `Aucune pharmacie n'a « ${q} » en stock${location ? ` à ${location}` : ''}.` : `Aucune pharmacie trouvée${location ? ` à ${location}` : ''}.`}
