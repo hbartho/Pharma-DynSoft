@@ -26,14 +26,14 @@ PG_USER=$(envval POSTGRES_USER); PG_USER=${PG_USER:-dynpharma}
 PG_DB=$(envval POSTGRES_DB); PG_DB=${PG_DB:-dynpharma}
 TENANT=$(envval TENANT_SCHEMA)
 
-# Secrets Docker hors .env : mot de passe PostgreSQL (généré, jamais affiché) et clé maître de chiffrement
+# Secrets Docker hors .env : mot de passe PostgreSQL (celui saisi dans .env, déplacé dans un fichier protégé) et clé maître de chiffrement
 randtoken() { openssl rand -hex "$1" 2>/dev/null || head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 mkdir -p secrets && chmod 700 secrets
 if [ ! -s secrets/db_password ]; then
   PW=$(envval POSTGRES_PASSWORD)
   [ -z "$PW" ] && PW=$(randtoken 24)
   printf '%s' "$PW" > secrets/db_password
-  echo "Mot de passe PostgreSQL enregistré dans secrets/db_password."
+  echo "Mot de passe PostgreSQL enregistré dans secrets/db_password (fichier protégé)."
 fi
 if [ ! -s secrets/master_key ]; then
   printf '%s' "$(randtoken 32)" > secrets/master_key

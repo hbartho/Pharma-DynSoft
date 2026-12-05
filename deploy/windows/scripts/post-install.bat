@@ -41,7 +41,7 @@ for /f "usebackq tokens=1,* delims==" %%a in (".env") do (
 )
 if "%APP_PORT%"=="" set APP_PORT=80
 
-REM Secrets Docker hors .env : mot de passe PostgreSQL (genere, jamais affiche) et cle maitre de chiffrement
+REM Secrets Docker hors .env : mot de passe PostgreSQL (celui saisi dans .env, deplace dans un fichier protege) et cle maitre de chiffrement
 if not exist secrets mkdir secrets
 if not exist secrets\db_password (
   if "!PG_PASS!"=="" for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')"`) do set PG_PASS=%%i

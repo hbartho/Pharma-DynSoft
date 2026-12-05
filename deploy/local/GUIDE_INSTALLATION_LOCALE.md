@@ -60,14 +60,15 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
 
    | Variable | Rôle |
    |---|---|
+   | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Accès à la base PostgreSQL locale, choisis par vous (ex. `postgres` / `postgres` / `postgres`). Le mot de passe est ensuite déplacé dans `secrets/db_password` et retiré du `.env` |
    | `SUPERADMIN_EMAIL` | Email du super admin DynSoft créé au premier démarrage |
    | `SUPERADMIN_PASSWORD` | Son mot de passe (8 caractères minimum) |
    | `APP_PORT` | Port d'accès (80 par défaut → `http://IP` sans préciser de port) |
    | `TWO_FACTOR_SMS` | Double authentification par SMS des admins : `1` = actif, `0` = désactivé (voir § Double authentification) |
 
    Le super admin n'est créé que si la base est vide (pas de compte super admin existant).
-   Le mot de passe de la base et la clé secrète des sessions ne se saisissent plus : ils sont **générés
-   automatiquement** (voir § Secrets et chiffrement).
+   La clé secrète des sessions (`JWT_SECRET_KEY`) n'est plus à saisir : elle est **générée automatiquement**
+   (voir § Secrets et chiffrement).
 4. Relancer `install.bat` / `./install.sh`. La première construction prend 5 à 15 minutes
    (téléchargement des images Docker : Internet nécessaire **une seule fois**).
 5. Ouvrir `http://localhost` sur le PC serveur : la page de connexion s'affiche.
@@ -97,7 +98,8 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
 
 - À l'installation, `install.bat` / `install.sh` créent le dossier **`deploy/local/secrets/`** (droits
   restreints à l'utilisateur, SYSTEM et Administrateurs) avec deux fichiers, **jamais affichés** :
-  - `db_password` : mot de passe PostgreSQL, généré aléatoirement (ou déplacé depuis un ancien `.env`) ;
+  - `db_password` : le mot de passe PostgreSQL que vous avez choisi dans le `.env` (ou l'assistant Windows),
+    déplacé ici puis **effacé du `.env`** ; généré aléatoirement seulement s'il n'a pas été renseigné ;
   - `master_key` : clé maître de chiffrement, propre à ce PC.
   Docker les monte en *secrets* (`/run/secrets/...`) ; ils ne transitent ni par le `.env`, ni par les
   variables d'environnement.

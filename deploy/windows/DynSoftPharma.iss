@@ -73,6 +73,7 @@ var
   AdminPage: TInputQueryWizardPage;
   CloudPage: TInputQueryWizardPage;
   PortPage: TInputQueryWizardPage;
+  DbPage: TInputQueryWizardPage;
   HasDocker: Boolean;
 
 function DockerAvailable: Boolean;
@@ -163,7 +164,17 @@ begin
   CloudPage.Values[0] := '{#AppURL}';
   CloudPage.Values[2] := '2';
 
-  PortPage := CreateInputQueryPage(CloudPage.ID, 'Accès réseau',
+  DbPage := CreateInputQueryPage(CloudPage.ID, 'Base de données locale',
+    'Accès PostgreSQL (Docker) de ce serveur',
+    'Ces identifiants servent uniquement à la base de données locale. Après l''installation, le mot de passe est ' +
+    'déplacé dans un fichier secret protégé (deploy\local\secrets\db_password) et n''apparaît plus dans le fichier .env.');
+  DbPage.Add('Utilisateur PostgreSQL :', False);
+  DbPage.Add('Mot de passe PostgreSQL :', True);
+  DbPage.Add('Nom de la base :', False);
+  DbPage.Values[0] := 'postgres';
+  DbPage.Values[2] := 'postgres';
+
+  PortPage := CreateInputQueryPage(DbPage.ID, 'Accès réseau',
     'Port d''accès à l''application',
     'Laissez 80 pour ouvrir http://localhost (et http://ADRESSE_IP_DU_PC depuis les autres postes). ' +
     'Choisissez un autre port (ex. 8080) uniquement si le 80 est déjà utilisé.');
@@ -174,7 +185,7 @@ end;
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   { Mise à jour : configuration conservée, pages de saisie ignorées }
-  Result := IsUpdate and ((PageID = PharmacyPage.ID) or (PageID = AdminPage.ID) or (PageID = CloudPage.ID) or (PageID = PortPage.ID));
+  Result := IsUpdate and ((PageID = PharmacyPage.ID) or (PageID = AdminPage.ID) or (PageID = CloudPage.ID) or (PageID = DbPage.ID) or (PageID = PortPage.ID));
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -221,6 +232,11 @@ begin
       MsgBox('Heure invalide (0 à 23).', mbError, MB_OK); Result := False;
     end;
   end
+  else if CurPageID = DbPage.ID then begin
+    if Trim(DbPage.Values[0]) = '' then begin MsgBox('Indiquez l''utilisateur PostgreSQL.', mbError, MB_OK); Result := False; end
+    else if Trim(DbPage.Values[1]) = '' then begin MsgBox('Indiquez le mot de passe PostgreSQL.', mbError, MB_OK); Result := False; end
+    else if Trim(DbPage.Values[2]) = '' then begin MsgBox('Indiquez le nom de la base.', mbError, MB_OK); Result := False; end;
+  end
   else if CurPageID = PortPage.ID then begin
     Port := StrToIntDef(Trim(PortPage.Values[0]), 0);
     if (Port < 1) or (Port > 65535) then begin MsgBox('Port invalide.', mbError, MB_OK); Result := False; end;
@@ -235,6 +251,7 @@ begin
     Result := 'Opération : PREMIÈRE INSTALLATION' + NewLine +
               Space + 'Pharmacie : ' + PharmacyPage.Values[0] + ' (t_' + PharmacyPage.Values[1] + ')' + NewLine +
               Space + 'Import des données depuis ' + CloudPage.Values[0] + ' au premier démarrage' + NewLine +
+              Space + 'Base PostgreSQL : ' + DbPage.Values[2] + ' (utilisateur ' + DbPage.Values[0] + ')' + NewLine +
               Space + 'Port : ' + PortPage.Values[0] + NewLine + NewLine;
   Result := Result + MemoDirInfo;
 end;
@@ -247,8 +264,9 @@ begin
   Slug := PharmacyPage.Values[1];
   L := TStringList.Create;
   try
-    L.Add('POSTGRES_USER=dynpharma');
-    L.Add('POSTGRES_DB=dynpharma');
+    L.Add('POSTGRES_USER=' + Trim(DbPage.Values[0]));
+    L.Add('POSTGRES_PASSWORD=' + Trim(DbPage.Values[1]));
+    L.Add('POSTGRES_DB=' + Trim(DbPage.Values[2]));
     L.Add('SUPERADMIN_EMAIL=' + Trim(AdminPage.Values[0]));
     L.Add('SUPERADMIN_PASSWORD=' + AdminPage.Values[1]);
     L.Add('APP_PORT=' + Trim(PortPage.Values[0]));
