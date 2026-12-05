@@ -87,11 +87,11 @@ def compute_coverage(session, member: InsuredMember, rate: float, items: List[Di
             eligible += line
     ratio = (sale_total / gross_after_item_discount) if gross_after_item_discount > 0 else 0.0
     eligible = round(min(eligible * ratio, sale_total), 2)
-    covered = round(eligible * rate / 100.0, 2)
+    covered = float(round(eligible * rate / 100.0))  # part assureur en unités entières (GNF) : pas de centimes sur les bordereaux
     remaining = remaining_ceiling(session, member)
     ceiling_applied = False
     if remaining is not None and covered > remaining:
-        covered = round(remaining, 2)
+        covered = float(round(remaining))
         ceiling_applied = True
     patient = round(sale_total - covered, 2)
     return {"eligible_amount": eligible, "covered_amount": covered, "patient_amount": patient,

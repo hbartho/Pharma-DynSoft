@@ -67,7 +67,7 @@ def _statement_dict(s: InsuranceStatement, with_claims: bool = False) -> dict:
         "id": str(s.id), "insurer_id": str(s.insurer_id), "insurer_name": s.insurer.name if s.insurer else None,
         "statement_number": s.statement_number, "period_start": s.period_start.isoformat(),
         "period_end": s.period_end.isoformat(), "total_amount": float(s.total_amount or 0),
-        "paid_amount": float(s.paid_amount or 0), "remaining_amount": round(float(s.total_amount or 0) - float(s.paid_amount or 0), 2),
+        "paid_amount": float(s.paid_amount or 0), "remaining_amount": 0.0 if s.status == "paid" else round(float(s.total_amount or 0) - float(s.paid_amount or 0), 2),
         "status": s.status, "payments": s.payments or [], "sent_at": s.sent_at.isoformat() if s.sent_at else None,
         "notes": s.notes, "created_by": s.created_by, "claims_count": len(s.claims),
         "created_at": s.created_at.isoformat() if s.created_at else None,
@@ -77,12 +77,15 @@ def _statement_dict(s: InsuranceStatement, with_claims: bool = False) -> dict:
     return d
 
 
+ROUNDING_TOLERANCE = 0.5  # reste inférieur à une unité monétaire (centimes issus du taux) = soldé
+
+
 def _refresh_statement_status(s: InsuranceStatement):
     total = round(float(s.total_amount or 0), 2)
     paid = round(float(s.paid_amount or 0), 2)
     if s.status == "draft":
         return
-    if total <= 0 or paid >= total - 0.01:
+    if total <= 0 or paid >= total - ROUNDING_TOLERANCE:
         s.status = "paid"
         for c in s.claims:
             if c.status not in ("rejected", "cancelled"):
@@ -415,7 +418,12 @@ def list_statements(insurer_id: Optional[str] = None, status: Optional[str] = No
             q = q.filter(InsuranceStatement.insurer_id == _uuid(insurer_id))
         if status and status != "all":
             q = q.filter(InsuranceStatement.status == status)
-        return [_statement_dict(s) for s in q.order_by(InsuranceStatement.created_at.desc()).limit(300).all()]
+        rows = q.order_by(InsuranceStatement.created_at.desc()).limit(300).all()
+        for st in rows:  # auto-correction des bordereaux soldés à quelques centimes près (anciens arrondis)
+            if st.status in ("sent", "partial") and float(st.paid_amount or 0) > 0 and float(st.total_amount or 0) - float(st.paid_amount or 0) < ROUNDING_TOLERANCE:
+                _refresh_statement_status(st)
+        session.flush()
+        return [_statement_dict(s) for s in rows]
 
 
 @router.get("/statements/{statement_id}")
@@ -474,7 +482,7 @@ def add_statement_payment(statement_id: str, data: StatementPaymentIn, current_u
         remaining = round(float(s.total_amount or 0) - float(s.paid_amount or 0), 2)
         if s.status == "paid" or remaining <= 0:
             raise HTTPException(status_code=400, detail="Ce bordereau est déjà soldé")
-        if data.amount > remaining + 0.01:
+        if data.amount > remaining + ROUNDING_TOLERANCE:
             raise HTTPException(status_code=400, detail=f"Le montant dépasse le reste dû ({remaining:,.0f})")
         payment = {
             "id": str(uuid.uuid4()), "amount": round(float(data.amount), 2), "method": data.method,
