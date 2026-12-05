@@ -998,3 +998,8 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 
 ## 2026-12 — Paramètres : mise en page compacte
 - Les cartes de /settings sont disposées en 2 colonnes « masonry » (CSS columns, break-inside-avoid) au lieu d une grille à lignes alignées : plus d espaces vides sous les cartes courtes (Politique de retours, etc.).
+
+## 2026-12 — Sécurité installation locale : secrets hors .env + chiffrement en base
+- `deploy/local/secrets/` (gitignoré, droits restreints) : `db_password` (mot de passe PostgreSQL généré aléatoirement, jamais affiché ; un ancien POSTGRES_PASSWORD du .env y est déplacé) et `master_key` (clé maître). Montés en secrets Docker (`POSTGRES_PASSWORD_FILE`, `MASTER_KEY_FILE`). Le .env final ne contient plus que POSTGRES_USER/DB, APP_PORT, UVICORN_WORKERS, TENANT_SCHEMA, GITHUB_REPO. env.example sans POSTGRES_PASSWORD ni JWT_SECRET_KEY (générés).
+- `services/secret_box.py` (Fernet, clé dérivée SHA-256 de master_key) ; `local_settings` chiffre SENSITIVE_KEYS (JWT_SECRET_KEY, CLOUD_SYNC_TOKEN, ORANGE_SMS_CLIENT_ID/SECRET, SUPER_ADMIN_PHONE) au format `enc:v1:` ; `encrypt_existing()` au finalize chiffre les anciennes valeurs en clair ; clé perdue → valeurs vides + erreur explicite → réinstallation depuis le cloud. Sans clé (cloud/preview) : clair, inchangé.
+- Entrypoint : lit POSTGRES_PASSWORD_FILE ; exige master_key quand TENANT_SCHEMA est défini. Pepper 2FA = SECRET_KEY de config (plus de constante). Installateurs sh/bat/post-install/.iss et guide mis à jour. Non chiffré : `users.phone` (synchronisé avec le cloud, clé différente).

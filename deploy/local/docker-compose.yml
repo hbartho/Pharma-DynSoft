@@ -1,14 +1,23 @@
 name: dynpharma
 
+# Secrets hors .env : générés par install.sh / install.bat dans deploy/local/secrets/ (droits restreints)
+secrets:
+  db_password:
+    file: ./secrets/db_password
+  master_key:
+    file: ./secrets/master_key
+
 services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-dynpharma}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
       POSTGRES_DB: ${POSTGRES_DB:-dynpharma}
       TZ: Africa/Conakry
+    secrets:
+      - db_password
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./backups:/backups
@@ -24,16 +33,16 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-dynpharma}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      MASTER_KEY_FILE: /run/secrets/master_key
       POSTGRES_DB: ${POSTGRES_DB:-dynpharma}
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       DATABASE_TYPE: postgresql
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      SECRET_KEY: ${JWT_SECRET_KEY}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
       CORS_ORIGINS: "*"
-      SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL}
-      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD}
+      SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-}
+      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
       TENANT_SCHEMA: ${TENANT_SCHEMA:-}
       CLOUD_SYNC_URL: ${CLOUD_SYNC_URL:-}
       CLOUD_SYNC_SLUG: ${CLOUD_SYNC_SLUG:-}
@@ -49,6 +58,9 @@ services:
       ORANGE_SMS_SENDER: ${ORANGE_SMS_SENDER:-}
       SUPER_ADMIN_PHONE: ${SUPER_ADMIN_PHONE:-}
       TZ: Africa/Conakry
+    secrets:
+      - db_password
+      - master_key
     depends_on:
       db:
         condition: service_healthy

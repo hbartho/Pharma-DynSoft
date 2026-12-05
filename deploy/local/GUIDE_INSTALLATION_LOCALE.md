@@ -60,14 +60,14 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
 
    | Variable | Rôle |
    |---|---|
-   | `POSTGRES_PASSWORD` | Mot de passe de la base locale (évitez `#`, `@`, `/`, `:` et `%`) |
-   | `JWT_SECRET_KEY` | Clé secrète des sessions (longue et aléatoire, 32 caractères et plus) |
    | `SUPERADMIN_EMAIL` | Email du super admin DynSoft créé au premier démarrage |
    | `SUPERADMIN_PASSWORD` | Son mot de passe (8 caractères minimum) |
    | `APP_PORT` | Port d'accès (80 par défaut → `http://IP` sans préciser de port) |
    | `TWO_FACTOR_SMS` | Double authentification par SMS des admins : `1` = actif, `0` = désactivé (voir § Double authentification) |
 
    Le super admin n'est créé que si la base est vide (pas de compte super admin existant).
+   Le mot de passe de la base et la clé secrète des sessions ne se saisissent plus : ils sont **générés
+   automatiquement** (voir § Secrets et chiffrement).
 4. Relancer `install.bat` / `./install.sh`. La première construction prend 5 à 15 minutes
    (téléchargement des images Docker : Internet nécessaire **une seule fois**).
 5. Ouvrir `http://localhost` sur le PC serveur : la page de connexion s'affiche.
@@ -84,14 +84,32 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
   est le schéma de cette pharmacie ; sinon (ou si l'import échoue : Internet, pharmacie désactivée),
   **l'installation est abandonnée** : corrigez le `.env` et relancez.
 - Une fois l'installation finalisée, tous les paramètres sensibles (clé JWT, jeton cloud, identifiants
-  Orange SMS, 2FA, téléphone du super admin…) sont **enregistrés dans la base** et **retirés du `.env`**,
-  qui ne conserve que ce dont Docker a besoin pour démarrer : `POSTGRES_*`, `APP_PORT`, `UVICORN_WORKERS`,
-  `TENANT_SCHEMA`, `GITHUB_REPO`. Aux démarrages suivants, le serveur lit ses paramètres en base.
+  Orange SMS, 2FA, téléphone du super admin…) sont **enregistrés dans la base, chiffrés**, et **retirés du
+  `.env`**, qui ne conserve que des valeurs non secrètes : `POSTGRES_USER`, `POSTGRES_DB`, `APP_PORT`,
+  `UVICORN_WORKERS`, `TENANT_SCHEMA`, `GITHUB_REPO`. Aux démarrages suivants, le serveur lit ses paramètres en base.
 - Lors d'une **mise à jour**, une clé absente du `.env` ou laissée vide **ne modifie pas** la valeur
   déjà enregistrée en base ; seules les clés renseignées (non vides) la remplacent.
 - Pour **modifier un paramètre** plus tard (ex. activer la 2FA) : ajoutez la ligne dans `.env`
   (`TWO_FACTOR_SMS=1`), relancez `install.bat` / `./install.sh` : la valeur est enregistrée en base puis
   de nouveau retirée du fichier.
+
+### Secrets et chiffrement (le `.env` ne contient plus aucun secret)
+
+- À l'installation, `install.bat` / `install.sh` créent le dossier **`deploy/local/secrets/`** (droits
+  restreints à l'utilisateur, SYSTEM et Administrateurs) avec deux fichiers, **jamais affichés** :
+  - `db_password` : mot de passe PostgreSQL, généré aléatoirement (ou déplacé depuis un ancien `.env`) ;
+  - `master_key` : clé maître de chiffrement, propre à ce PC.
+  Docker les monte en *secrets* (`/run/secrets/...`) ; ils ne transitent ni par le `.env`, ni par les
+  variables d'environnement.
+- En base, les paramètres sensibles (`JWT_SECRET_KEY`, `CLOUD_SYNC_TOKEN`, identifiants Orange SMS,
+  téléphone du super admin) sont **chiffrés** (AES, clé dérivée de `master_key`) : un export ou une copie
+  de la base ne les révèle pas. Les codes OTP ne sont jamais stockés en clair (empreinte HMAC) et les
+  jetons « appareil de confiance » sont signés, non stockés. Les anciennes installations sont chiffrées
+  automatiquement à la première mise à jour.
+- **Sauvegardez le dossier `secrets/`** avec vos sauvegardes : si `master_key` est perdu (disque changé,
+  dossier supprimé), les paramètres chiffrés deviennent illisibles et le serveur refuse de démarrer ;
+  la solution est alors une **réinstallation « Première installation »** (les données reviennent du cloud).
+  Si `db_password` est perdu, la base locale n'est plus accessible : même réinstallation.
 
 ## 6. Créer la pharmacie
 

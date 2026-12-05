@@ -31,6 +31,7 @@ if not errorlevel 1 (
 
 set PG_USER=dynpharma
 set PG_DB=dynpharma
+set PG_PASS=
 set CLOUD_IMPORT_ON_START=
 set TENANT_SCHEMA=
 set CLOUD_SYNC_URL=
@@ -40,6 +41,7 @@ set APP_PORT=
 for /f "usebackq tokens=1,* delims==" %%a in (".env") do (
   if /i "%%a"=="POSTGRES_USER" set PG_USER=%%b
   if /i "%%a"=="POSTGRES_DB" set PG_DB=%%b
+  if /i "%%a"=="POSTGRES_PASSWORD" set PG_PASS=%%b
   if /i "%%a"=="CLOUD_IMPORT_ON_START" set CLOUD_IMPORT_ON_START=%%b
   if /i "%%a"=="TENANT_SCHEMA" set TENANT_SCHEMA=%%b
   if /i "%%a"=="CLOUD_SYNC_URL" set CLOUD_SYNC_URL=%%b
@@ -48,6 +50,26 @@ for /f "usebackq tokens=1,* delims==" %%a in (".env") do (
   if /i "%%a"=="APP_PORT" set APP_PORT=%%b
 )
 if "%APP_PORT%"=="" set APP_PORT=80
+
+REM Secrets Docker hors .env : mot de passe PostgreSQL (genere, jamais affiche) et cle maitre de chiffrement
+if not exist secrets mkdir secrets
+if not exist secrets\db_password (
+  if "!PG_PASS!"=="" for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')"`) do set PG_PASS=%%i
+  <nul set /p =!PG_PASS!> secrets\db_password
+  echo Mot de passe PostgreSQL enregistre dans secrets\db_password.
+)
+if not exist secrets\master_key (
+  for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')"`) do set MK=%%i
+  <nul set /p =!MK!> secrets\master_key
+  echo Cle de chiffrement generee dans secrets\master_key ^(ne la perdez pas : sans elle, reinstallation depuis le cloud^).
+)
+icacls secrets /inheritance:r /grant:r "%USERNAME%":(OI)(CI)F /grant:r *S-1-5-18:(OI)(CI)F /grant:r *S-1-5-32-544:(OI)(CI)F >nul 2>&1
+findstr /B /C:"POSTGRES_PASSWORD=" .env >nul 2>&1
+if not errorlevel 1 (
+  findstr /V /B /C:"POSTGRES_PASSWORD=" .env > .env.tmp
+  move /y .env.tmp .env >nul
+  echo POSTGRES_PASSWORD retire de .env ^(desormais dans secrets\db_password^).
+)
 
 if not exist backups mkdir backups
 echo Demarrage de la base de donnees...
@@ -62,7 +84,7 @@ set /a N=0
 docker compose exec -T db pg_isready -U %PG_USER% -d %PG_DB% >nul 2>&1 && goto dbok
 set /a N+=1
 if %N% GEQ 30 (
-  echo La base de donnees ne repond pas ^(mot de passe POSTGRES_PASSWORD change apres une premiere installation ?^).
+  echo La base de donnees ne repond pas ^(fichier secrets\db_password modifie apres une premiere installation ?^).
   pause
   exit /b 1
 )
@@ -126,12 +148,12 @@ if "%INSTALLED%"=="" (
   exit /b 1
 )
 
-REM Les parametres sont en base : on ne garde dans .env que ce dont Docker a besoin pour demarrer
-findstr /B /C:"JWT_SECRET_KEY=" /C:"CLOUD_SYNC_TOKEN=" /C:"ORANGE_SMS_CLIENT_SECRET=" /C:"SUPERADMIN_PASSWORD=" .env >nul 2>&1
+REM Les parametres sont en base (chiffres) : on ne garde dans .env que ce dont Docker a besoin pour demarrer
+findstr /B /C:"JWT_SECRET_KEY=" /C:"CLOUD_SYNC_TOKEN=" /C:"ORANGE_SMS_CLIENT_SECRET=" /C:"SUPERADMIN_PASSWORD=" /C:"SUPER_ADMIN_PHONE=" /C:"ORANGE_SMS_CLIENT_ID=" .env >nul 2>&1
 if not errorlevel 1 (
-  findstr /B /C:"POSTGRES_USER=" /C:"POSTGRES_PASSWORD=" /C:"POSTGRES_DB=" /C:"APP_PORT=" /C:"UVICORN_WORKERS=" /C:"TENANT_SCHEMA=" /C:"GITHUB_REPO=" .env > .env.tmp
+  findstr /B /C:"POSTGRES_USER=" /C:"POSTGRES_DB=" /C:"APP_PORT=" /C:"UVICORN_WORKERS=" /C:"TENANT_SCHEMA=" /C:"GITHUB_REPO=" .env > .env.tmp
   move /y .env.tmp .env >nul
-  echo Parametres sensibles enregistres en base et retires de .env ^(il ne contient plus que les acces PostgreSQL et le port^).
+  echo Parametres sensibles enregistres en base ^(chiffres^) et retires de .env ^(il ne contient plus que le port, le schema et le nom de la base^).
 )
 
 echo.

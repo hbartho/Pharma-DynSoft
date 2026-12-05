@@ -3,7 +3,6 @@
 Activation au déploiement : TWO_FACTOR_ENABLED=true|false.
 TWO_FACTOR_SMS_PROVIDER=orange (défaut) | console (le code est journalisé côté serveur — tests / preview uniquement).
 """
-import os
 import hmac
 import hashlib
 import logging
@@ -39,7 +38,8 @@ def required_for(role: str) -> bool:
 
 
 def _pepper() -> bytes:
-    return (os.environ.get("JWT_SECRET") or os.environ.get("SECRET_KEY") or "dynsoft-2fa").encode()
+    from config import SECRET_KEY
+    return SECRET_KEY.encode()
 
 
 def _digest(challenge_id: str, code: str) -> str:

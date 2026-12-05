@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
-from services import local_settings  # noqa: E402
+from services import local_settings, secret_box  # noqa: E402
 from database.tenant_context import FORCED_SCHEMA  # noqa: E402
 
 
@@ -91,7 +91,13 @@ def finalize() -> int:
     n = local_settings.persist_from_env()
     if not local_settings.is_installed():
         local_settings.mark_installed()
-    print(f"Paramètres enregistrés en base : {n} clé(s). Installation finalisée — le .env peut être réduit aux accès PostgreSQL.")
+    n_enc = local_settings.encrypt_existing()
+    st = local_settings.encryption_status()
+    if secret_box.available():
+        crypto = f"chiffrement actif ({st['encrypted']}/{st['sensitive']} paramètres sensibles chiffrés, {n_enc} nouvellement)"
+    else:
+        crypto = "chiffrement inactif (aucune clé maître : secrets/master_key)"
+    print(f"Paramètres enregistrés en base : {n} clé(s) ; {crypto}. Installation finalisée — le .env peut être réduit.")
     return 0
 
 

@@ -36,7 +36,7 @@ UsePreviousAppDir=yes
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 
 [Files]
-Source: "{#RepoRoot}\deploy\local\*"; DestDir: "{app}\deploy\local"; Excludes: ".env,backups\*,*.pdf"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#RepoRoot}\deploy\local\*"; DestDir: "{app}\deploy\local"; Excludes: ".env,backups\*,secrets\*,*.pdf"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoRoot}\deploy\local\GUIDE_INSTALLATION_LOCALE.pdf"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#RepoRoot}\backend\*"; DestDir: "{app}\backend"; Excludes: ".env,__pycache__,*.pyc,venv,.venv,tests,*.log"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoRoot}\frontend\*"; DestDir: "{app}\frontend"; Excludes: ".env,node_modules,build,.cache"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -93,17 +93,6 @@ end;
 function EnvPath: String;
 begin
   Result := ExpandConstant('{app}\deploy\local\.env');
-end;
-
-function RandomToken(Len: Integer): String;
-var
-  Chars: String;
-  I: Integer;
-begin
-  Chars := 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  Result := '';
-  for I := 1 to Len do
-    Result := Result + Chars[Random(Length(Chars)) + 1];
 end;
 
 function IsValidSlug(S: String): Boolean;
@@ -259,9 +248,7 @@ begin
   L := TStringList.Create;
   try
     L.Add('POSTGRES_USER=dynpharma');
-    L.Add('POSTGRES_PASSWORD=' + RandomToken(28));
     L.Add('POSTGRES_DB=dynpharma');
-    L.Add('JWT_SECRET_KEY=' + RandomToken(64));
     L.Add('SUPERADMIN_EMAIL=' + Trim(AdminPage.Values[0]));
     L.Add('SUPERADMIN_PASSWORD=' + AdminPage.Values[1]);
     L.Add('APP_PORT=' + Trim(PortPage.Values[0]));

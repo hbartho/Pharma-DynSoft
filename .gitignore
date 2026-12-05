@@ -300,3 +300,4 @@ deploy/local/backups/
 .emergent/testing/browser_runs/
 /auth_testing.md
 .ruff_cache/
+deploy/local/secrets/

@@ -25,6 +25,25 @@ envval() { grep -E "^$1=" .env | head -1 | cut -d= -f2- | tr -d '\r'; }
 PG_USER=$(envval POSTGRES_USER); PG_USER=${PG_USER:-dynpharma}
 PG_DB=$(envval POSTGRES_DB); PG_DB=${PG_DB:-dynpharma}
 TENANT=$(envval TENANT_SCHEMA)
+
+# Secrets Docker hors .env : mot de passe PostgreSQL (généré, jamais affiché) et clé maître de chiffrement
+randtoken() { openssl rand -hex "$1" 2>/dev/null || head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+mkdir -p secrets && chmod 700 secrets
+if [ ! -s secrets/db_password ]; then
+  PW=$(envval POSTGRES_PASSWORD)
+  [ -z "$PW" ] && PW=$(randtoken 24)
+  printf '%s' "$PW" > secrets/db_password
+  echo "Mot de passe PostgreSQL enregistré dans secrets/db_password."
+fi
+if [ ! -s secrets/master_key ]; then
+  printf '%s' "$(randtoken 32)" > secrets/master_key
+  echo "Clé de chiffrement générée dans secrets/master_key (ne la perdez pas : sans elle, réinstallation depuis le cloud)."
+fi
+chmod 600 secrets/db_password secrets/master_key
+if grep -q '^POSTGRES_PASSWORD=' .env; then
+  grep -v '^POSTGRES_PASSWORD=' .env > .env.tmp && mv .env.tmp .env
+  echo "POSTGRES_PASSWORD retiré de .env (désormais dans secrets/db_password)."
+fi
 installed_at() {
   local v
   v=$(docker compose exec -T db psql -U "$PG_USER" -d "$PG_DB" -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2>/dev/null | tr -d '[:space:]')
@@ -43,7 +62,7 @@ for i in $(seq 1 30); do
   sleep 2
 done
 if ! docker compose exec -T db pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2>&1; then
-  echo "La base de données ne répond pas (mot de passe POSTGRES_PASSWORD changé après une première installation ?)."
+  echo "La base de données ne répond pas (fichier secrets/db_password modifié après une première installation ?)."
   exit 1
 fi
 
@@ -85,11 +104,11 @@ if [ -z "$(installed_at)" ]; then
   exit 1
 fi
 
-# Les paramètres sont désormais en base : on ne conserve dans .env que ce dont Docker a besoin pour démarrer
-if grep -qE '^(JWT_SECRET_KEY|CLOUD_SYNC_TOKEN|ORANGE_SMS_CLIENT_SECRET|SUPERADMIN_PASSWORD)=.+' .env; then
-  grep -E '^(POSTGRES_USER|POSTGRES_PASSWORD|POSTGRES_DB|APP_PORT|UVICORN_WORKERS|TENANT_SCHEMA|GITHUB_REPO)=' .env > .env.tmp
+# Les paramètres sont désormais en base (chiffrés) : on ne conserve dans .env que ce dont Docker a besoin pour démarrer
+if grep -qE '^(JWT_SECRET_KEY|CLOUD_SYNC_TOKEN|ORANGE_SMS_CLIENT_SECRET|SUPERADMIN_PASSWORD|SUPER_ADMIN_PHONE|ORANGE_SMS_CLIENT_ID)=.+' .env; then
+  grep -E '^(POSTGRES_USER|POSTGRES_DB|APP_PORT|UVICORN_WORKERS|TENANT_SCHEMA|GITHUB_REPO)=' .env > .env.tmp
   mv .env.tmp .env
-  echo "Paramètres sensibles enregistrés en base et retirés de .env (il ne contient plus que les accès PostgreSQL et le port)."
+  echo "Paramètres sensibles enregistrés en base (chiffrés) et retirés de .env (il ne contient plus que le port, le schéma et le nom de la base)."
 fi
 
 PORT=$(envval APP_PORT)
