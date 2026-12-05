@@ -320,24 +320,47 @@ class CloudSyncClient:
 _lock = threading.Lock()
 _run_now = threading.Event()
 _last_fail_at: Optional[datetime] = None
-_attempts: Dict[str, Any] = {"date": None, "count": 0}   # tentatives automatiques de la nuit en cours
 RETRY_AFTER = timedelta(minutes=15)
+ADVISORY_LOCK_KEY = 7342901  # verrou PostgreSQL : une seule synchro à la fois, tous workers confondus
+ATTEMPTS_KEY = "SYNC_ATTEMPTS"  # local_settings : "AAAA-MM-JJ:n" (compteur partagé entre workers)
+
+
+def _attempts_today() -> int:
+    from services import local_settings
+    local_settings.refresh()
+    raw = local_settings.get(ATTEMPTS_KEY)
+    day, _, count = raw.partition(":")
+    return int(count or 0) if day == datetime.now().date().isoformat() else 0
+
+
+def _bump_attempts() -> int:
+    from services import local_settings
+    n = _attempts_today() + 1
+    local_settings.set_value(ATTEMPTS_KEY, f"{datetime.now().date().isoformat()}:{n}")
+    return n
 
 
 def attempts_status() -> Dict[str, Any]:
-    today = datetime.now().date()
-    count = _attempts["count"] if _attempts["date"] == today else 0
+    count = _attempts_today()
     return {"attempts_today": count, "max_attempts": MAX_ATTEMPTS_PER_NIGHT, "gave_up_today": count >= MAX_ATTEMPTS_PER_NIGHT}
 
 
 def run_sync(force_full: bool = False) -> Dict[str, Any]:
     from database.tenant_context import tenant_schema_name
+    from database.config import db_manager
     if not LOCAL_ENABLED:
         return {"ok": False, "error": "Synchronisation cloud non configurée (CLOUD_SYNC_URL / CLOUD_SYNC_TOKEN / CLOUD_SYNC_SLUG)"}
     if not _lock.acquire(blocking=False):
         return {"ok": False, "error": "Une synchronisation est déjà en cours"}
     try:
-        return CloudSyncClient(tenant_schema_name(CLOUD_SYNC_SLUG)).run(force_full=force_full)
+        # Verrou inter-processus : une connexion dédiée garde le verrou consultatif pendant toute la synchro
+        with db_manager.get_master_engine().connect() as lock_conn:
+            if not lock_conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": ADVISORY_LOCK_KEY}).scalar():
+                return {"ok": False, "error": "Une synchronisation est déjà en cours (autre processus)"}
+            try:
+                return CloudSyncClient(tenant_schema_name(CLOUD_SYNC_SLUG)).run(force_full=force_full)
+            finally:
+                lock_conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": ADVISORY_LOCK_KEY})
     finally:
         _lock.release()
 
@@ -347,15 +370,12 @@ def trigger_sync():
 
 
 def _due(state: Dict[str, Any]) -> bool:
-    global _last_fail_at
     now = datetime.now()  # heure locale du serveur (TZ du conteneur)
     last_ok = state.get("last_success_at")
     synced_today = bool(last_ok) and datetime.fromisoformat(last_ok).astimezone().date() == now.date()
     if synced_today or now.hour < CLOUD_SYNC_HOUR:
         return False
-    if _attempts["date"] != now.date():
-        _attempts["date"], _attempts["count"] = now.date(), 0
-    if _attempts["count"] >= MAX_ATTEMPTS_PER_NIGHT:
+    if _attempts_today() >= MAX_ATTEMPTS_PER_NIGHT:
         return False  # 3 échecs cette nuit : on réessaiera la nuit prochaine
     if _last_fail_at and datetime.now(timezone.utc) - _last_fail_at < RETRY_AFTER:
         return False  # Internet absent : nouvelle tentative dans 15 min
@@ -375,11 +395,10 @@ def _loop():
                 cloud_license.check_remote_status()
                 next_license_check = time.time() + cloud_license.CHECK_EVERY_SECONDS
             if forced or _due(get_state(CLOUD_SYNC_SLUG)):
-                if not forced:
-                    _attempts["count"] += 1
+                attempts = _bump_attempts() if not forced else 0
                 result = run_sync()
                 _last_fail_at = None if result.get("ok") else datetime.now(timezone.utc)
-                if not result.get("ok") and not forced and _attempts["count"] >= MAX_ATTEMPTS_PER_NIGHT:
+                if not result.get("ok") and not forced and attempts >= MAX_ATTEMPTS_PER_NIGHT:
                     logger.warning(f"Synchro cloud : {MAX_ATTEMPTS_PER_NIGHT} tentatives échouées, prochaine tentative la nuit prochaine")
         except Exception as e:
             logger.warning(f"Scheduler synchro : {e}")

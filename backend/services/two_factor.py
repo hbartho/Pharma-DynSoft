@@ -7,7 +7,6 @@ import hmac
 import hashlib
 import logging
 import secrets
-import threading
 import time
 from typing import Any, Dict, Optional
 
@@ -21,8 +20,12 @@ MAX_ATTEMPTS = 5
 RESEND_COOLDOWN = 45
 ROLES_WITH_2FA = {"admin", "super_admin"}
 
-_challenges: Dict[str, Dict[str, Any]] = {}
-_lock = threading.Lock()
+from datetime import datetime, timedelta, timezone
+
+
+def _session():
+    from database.config import db_manager
+    return db_manager.get_master_session()
 
 
 def is_enabled() -> bool:
@@ -46,10 +49,9 @@ def _digest(challenge_id: str, code: str) -> str:
     return hmac.new(_pepper(), f"{challenge_id}:{code}".encode(), hashlib.sha256).hexdigest()
 
 
-def _purge():
-    now = time.time()
-    for cid in [c for c, ch in _challenges.items() if ch["expires_at"] <= now]:
-        _challenges.pop(cid, None)
+def _purge(session):
+    from database.models_master import TwoFactorChallenge
+    session.query(TwoFactorChallenge).filter(TwoFactorChallenge.expires_at <= datetime.now(timezone.utc)).delete(synchronize_session=False)
 
 
 def _deliver(phone: str, code: str):
@@ -66,35 +68,40 @@ def phone_hint(phone: str) -> str:
 
 def start_challenge(payload: Dict[str, Any], phone_raw: str) -> Dict[str, Any]:
     """Crée un défi (payload = données à restituer après vérification) et envoie le code. ValueError / SmsError possibles."""
+    from database.models_master import TwoFactorChallenge
     phone = sms_orange.normalize_phone(phone_raw)
     code = f"{secrets.randbelow(1_000_000):06d}"
     challenge_id = secrets.token_urlsafe(24)
-    with _lock:
-        _purge()
-        _challenges[challenge_id] = {
-            "digest": _digest(challenge_id, code), "payload": payload, "phone": phone,
-            "attempts": 0, "expires_at": time.time() + TTL_SECONDS, "sent_at": time.time(),
-        }
+    now = datetime.now(timezone.utc)
+    with _session() as session:
+        _purge(session)
+        session.add(TwoFactorChallenge(
+            id=challenge_id, digest=_digest(challenge_id, code), payload=payload, phone=phone,
+            attempts=0, sent_at=now, expires_at=now + timedelta(seconds=TTL_SECONDS),
+        ))
     try:
         _deliver(phone, code)
     except Exception:
-        with _lock:
-            _challenges.pop(challenge_id, None)
+        with _session() as session:
+            session.query(TwoFactorChallenge).filter(TwoFactorChallenge.id == challenge_id).delete(synchronize_session=False)
         raise
     return {"challenge_id": challenge_id, "phone_hint": phone_hint(phone), "expires_in": TTL_SECONDS}
 
 
 def resend(challenge_id: str) -> Dict[str, Any]:
-    with _lock:
-        _purge()
-        ch = _challenges.get(challenge_id)
+    from database.models_master import TwoFactorChallenge
+    now = datetime.now(timezone.utc)
+    with _session() as session:
+        _purge(session)
+        ch = session.query(TwoFactorChallenge).filter(TwoFactorChallenge.id == challenge_id).with_for_update().first()
         if not ch:
             raise LookupError("Session de vérification expirée, reconnectez-vous")
-        if time.time() - ch["sent_at"] < RESEND_COOLDOWN:
-            raise PermissionError(f"Patientez {int(RESEND_COOLDOWN - (time.time() - ch['sent_at']))} s avant un nouvel envoi")
+        elapsed = (now - ch.sent_at).total_seconds()
+        if elapsed < RESEND_COOLDOWN:
+            raise PermissionError(f"Patientez {int(RESEND_COOLDOWN - elapsed)} s avant un nouvel envoi")
         code = f"{secrets.randbelow(1_000_000):06d}"
-        ch.update(digest=_digest(challenge_id, code), attempts=0, sent_at=time.time(), expires_at=time.time() + TTL_SECONDS)
-        phone = ch["phone"]
+        ch.digest, ch.attempts, ch.sent_at, ch.expires_at = _digest(challenge_id, code), 0, now, now + timedelta(seconds=TTL_SECONDS)
+        phone = ch.phone
     _deliver(phone, code)
     return {"challenge_id": challenge_id, "phone_hint": phone_hint(phone), "expires_in": TTL_SECONDS}
 
@@ -138,16 +145,20 @@ def device_trusted(token: Optional[str], user_id: str, phone: str) -> bool:
 
 def verify(challenge_id: str, code: str) -> Optional[Dict[str, Any]]:
     """Retourne le payload si le code est bon ; LookupError (expiré), PermissionError (trop d'essais), ValueError (code faux)."""
-    with _lock:
-        _purge()
-        ch = _challenges.get(challenge_id)
+    from database.models_master import TwoFactorChallenge
+    with _session() as session:
+        _purge(session)
+        ch = session.query(TwoFactorChallenge).filter(TwoFactorChallenge.id == challenge_id).with_for_update().first()
         if not ch:
             raise LookupError("Code expiré, reconnectez-vous")
-        if ch["attempts"] >= MAX_ATTEMPTS:
-            _challenges.pop(challenge_id, None)
+        if ch.attempts >= MAX_ATTEMPTS:
+            session.delete(ch)
+            session.commit()
             raise PermissionError("Trop de tentatives, reconnectez-vous")
-        ch["attempts"] += 1
-        if not hmac.compare_digest(ch["digest"], _digest(challenge_id, code.strip())):
+        ch.attempts += 1
+        if not hmac.compare_digest(ch.digest, _digest(challenge_id, code.strip())):
+            session.commit()  # l'essai raté est compté même si l'appel lève une erreur
             raise ValueError("Code incorrect")
-        _challenges.pop(challenge_id, None)
-        return {**ch["payload"], "phone": ch["phone"]}
+        payload, phone = dict(ch.payload or {}), ch.phone
+        session.delete(ch)
+        return {**payload, "phone": phone}

@@ -4,7 +4,7 @@ Modèles Master (schéma public) - Gestion des pharmacies (tenants) et annuaire 
 
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, Boolean, Text, JSON, DateTime, Float, Date
+from sqlalchemy import Column, String, Boolean, Text, JSON, DateTime, Float, Date, Integer
 from sqlalchemy.dialects.postgresql import UUID
 from database.base import Base, UUIDMixin, TimestampMixin
 
@@ -77,6 +77,31 @@ class LocalSetting(Base):
     key = Column(String(100), primary_key=True)
     value = Column(Text, nullable=True)
     updated_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class TwoFactorChallenge(Base):
+    """Défi OTP en cours (partagé entre les workers du serveur)."""
+
+    __tablename__ = "two_factor_challenges"
+
+    id = Column(String(64), primary_key=True)
+    digest = Column(String(64), nullable=False)
+    payload = Column(JSON, default=dict, nullable=False)
+    phone = Column(String(30), nullable=False)
+    attempts = Column(Integer, default=0, nullable=False)
+    sent_at = Column(DateTime(timezone=True), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+
+
+class LoginFailure(Base):
+    """Échecs de connexion récents par couple IP + email (verrouillage partagé entre workers)."""
+
+    __tablename__ = "login_failures"
+
+    key = Column(String(300), primary_key=True)
+    count = Column(Integer, default=0, nullable=False)
+    first_at = Column(DateTime(timezone=True), nullable=False)
+    last_at = Column(DateTime(timezone=True), nullable=False)
 
 
 class SubscriptionPayment(Base):

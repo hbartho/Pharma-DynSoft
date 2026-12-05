@@ -16,40 +16,61 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 security = HTTPBearer()
 
 # ==================== Protection anti-brute force (login) ====================
-from collections import defaultdict
-import time as _time
 
 MAX_LOGIN_ATTEMPTS = 5
 LOCKOUT_WINDOW_SECONDS = 15 * 60
 
-_failed_logins: dict = defaultdict(list)
 
 
 def _login_key(ip: str, email: str) -> str:
-    return f"{ip}:{email}"
+    return f"{ip}:{email}"[:300]
+
+
+def _login_session():
+    from database.config import db_manager
+    return db_manager.get_master_session()
 
 
 def check_login_lockout(ip: str, email: str):
-    """Lève 429 si trop de tentatives échouées récentes pour ce couple IP+email."""
-    key = _login_key(ip, email)
-    now = _time.time()
-    attempts = [t for t in _failed_logins.get(key, []) if now - t < LOCKOUT_WINDOW_SECONDS]
-    _failed_logins[key] = attempts
-    if len(attempts) >= MAX_LOGIN_ATTEMPTS:
-        from fastapi import HTTPException
-        remaining = int((LOCKOUT_WINDOW_SECONDS - (now - attempts[0])) / 60) + 1
-        raise HTTPException(
-            status_code=429,
-            detail=f"Trop de tentatives échouées. Réessayez dans {remaining} minute(s)."
-        )
+    """Lève 429 si trop de tentatives échouées récentes pour ce couple IP+email (état partagé entre workers)."""
+    from database.models_master import LoginFailure
+    now = datetime.now(timezone.utc)
+    with _login_session() as session:
+        row = session.query(LoginFailure).filter(LoginFailure.key == _login_key(ip, email)).first()
+        if not row:
+            return
+        if (now - row.first_at).total_seconds() >= LOCKOUT_WINDOW_SECONDS:
+            session.delete(row)
+            return
+        if row.count >= MAX_LOGIN_ATTEMPTS:
+            remaining = int((LOCKOUT_WINDOW_SECONDS - (now - row.first_at).total_seconds()) / 60) + 1
+            raise HTTPException(
+                status_code=429,
+                detail=f"Trop de tentatives échouées. Réessayez dans {remaining} minute(s)."
+            )
 
 
 def record_failed_login(ip: str, email: str):
-    _failed_logins[_login_key(ip, email)].append(_time.time())
+    from database.models_master import LoginFailure
+    now = datetime.now(timezone.utc)
+    key = _login_key(ip, email)
+    with _login_session() as session:
+        row = session.query(LoginFailure).filter(LoginFailure.key == key).with_for_update().first()
+        if row and (now - row.first_at).total_seconds() < LOCKOUT_WINDOW_SECONDS:
+            row.count += 1
+            row.last_at = now
+        elif row:
+            row.count, row.first_at, row.last_at = 1, now, now
+        else:
+            session.add(LoginFailure(key=key, count=1, first_at=now, last_at=now))
+        # nettoyage opportuniste des entrées expirées
+        session.query(LoginFailure).filter(LoginFailure.last_at < now - timedelta(seconds=LOCKOUT_WINDOW_SECONDS)).delete(synchronize_session=False)
 
 
 def clear_login_attempts(ip: str, email: str):
-    _failed_logins.pop(_login_key(ip, email), None)
+    from database.models_master import LoginFailure
+    with _login_session() as session:
+        session.query(LoginFailure).filter(LoginFailure.key == _login_key(ip, email)).delete(synchronize_session=False)
 
 # Role hierarchy for RBAC
 ROLE_HIERARCHY = {

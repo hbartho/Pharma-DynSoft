@@ -261,6 +261,10 @@ class DatabaseManager:
         translated = base_engine.execution_options(schema_translate_map={None: schema})
         Base.metadata.create_all(translated, tables=tenant_tables, checkfirst=True)
 
+    def get_master_engine(self):
+        """Engine de base (public), sans translation de schéma."""
+        return self._engines["supabase"] if USE_SUPABASE else self._engines["master"]
+
     def schema_engine(self, schema: str):
         """Engine lié à un schéma (schema_translate_map)."""
         base_engine = self._engines["supabase"] if USE_SUPABASE else self._engines["master"]
