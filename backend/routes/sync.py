@@ -7,7 +7,7 @@ from typing import Optional
 from datetime import datetime, timezone
 import os
 
-from auth import get_current_user
+from auth import get_current_user, require_role
 from models.sync import SyncData
 
 router = APIRouter(prefix="/sync", tags=["Synchronization"])
@@ -26,11 +26,19 @@ if DATABASE_TYPE == "postgresql":
             return db_manager.get_tenant_session(get_current_tenant())
         return db_manager.get_tenant_session(get_current_tenant())
     
+    PRODUCT_SYNC_FIELDS = {"name", "description", "price", "stock", "min_stock", "barcode", "reference", "category_id"}
+    CUSTOMER_SYNC_FIELDS = {"name", "phone", "email", "address"}
+
     @router.post("/push")
     def sync_push(sync_data: SyncData, current_user: dict = Depends(get_current_user)):
-        """Push changes to server (PostgreSQL)"""
+        """Push changes to server (PostgreSQL). Produits : admin / pharmacien uniquement ; champs modifiables limités."""
         from database.models_tenant import Product, Customer, Sale
         import uuid
+        from fastapi import HTTPException
+
+        role = current_user.get("role")
+        if any(c.get("type") == "product" for c in sync_data.changes) and role not in ("admin", "pharmacien"):
+            raise HTTPException(status_code=403, detail="Seuls les admins et pharmaciens peuvent synchroniser des produits")
         
         synced_count = 0
         
@@ -55,7 +63,7 @@ if DATABASE_TYPE == "postgresql":
                             product = session.query(Product).filter(Product.id == uuid.UUID(payload['id'])).first()
                             if product:
                                 for key, value in payload.items():
-                                    if key != 'id' and hasattr(product, key):
+                                    if key in PRODUCT_SYNC_FIELDS:
                                         setattr(product, key, value)
                         elif action == 'delete':
                             product = session.query(Product).filter(Product.id == uuid.UUID(payload['id'])).first()
@@ -75,7 +83,7 @@ if DATABASE_TYPE == "postgresql":
                             customer = session.query(Customer).filter(Customer.id == uuid.UUID(payload['id'])).first()
                             if customer:
                                 for key, value in payload.items():
-                                    if key != 'id' and hasattr(customer, key):
+                                    if key in CUSTOMER_SYNC_FIELDS:
                                         setattr(customer, key, value)
                     
                     elif change_type == 'sale':

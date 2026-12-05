@@ -1,5 +1,6 @@
 """Synchronisation cloud : réception (côté DynSoft cloud) et pilotage local (côté pharmacie)."""
 import hashlib
+import hmac
 import logging
 from typing import List, Dict, Any, Optional
 
@@ -77,7 +78,7 @@ def _tenant_by_token(slug: str, x_sync_token: str, require_active: bool) -> Tena
         expected = settings.get("sync_token_hash")
         if settings.get("sync_mode") != "mirror" or not expected:
             raise HTTPException(status_code=403, detail="Synchronisation non activée pour cette pharmacie")
-        if hashlib.sha256(x_sync_token.encode()).hexdigest() != expected:
+        if not hmac.compare_digest(hashlib.sha256(x_sync_token.encode()).hexdigest(), str(expected)):
             raise HTTPException(status_code=401, detail="Jeton de synchronisation invalide")
         session.expunge(tenant)
         return tenant

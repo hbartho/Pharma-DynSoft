@@ -1,6 +1,6 @@
 import JsBarcode from 'jsbarcode';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const PAYMENT_LABELS = {
   cash: 'Espèces', card: 'Carte', orange_money: 'Orange Money', mtn_money: 'MTN Money',
@@ -75,10 +75,10 @@ export const buildReceiptHtml = ({ sale, settings = {}, agentCode, customerName,
   let payment;
   let paymentRefs = '';
   if (sale.is_split_payment && sale.split_payments?.length) {
-    payment = sale.split_payments.map((p) => `${PAYMENT_LABELS[p.method] || p.method} ${fmt(p.amount)}`).join('<br/>');
+    payment = sale.split_payments.map((p) => `${esc(PAYMENT_LABELS[p.method] || p.method)} ${fmt(p.amount)}`).join('<br/>');
     paymentRefs = sale.split_payments.map((p) => detailRows(p.details)).join('');
   } else {
-    payment = PAYMENT_LABELS[sale.payment_method] || sale.payment_method || '';
+    payment = esc(PAYMENT_LABELS[sale.payment_method] || sale.payment_method || '');
     paymentRefs = detailRows(sale.payment_details);
   }
 

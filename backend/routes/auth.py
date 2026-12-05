@@ -132,8 +132,9 @@ if DATABASE_TYPE == "postgresql":
     def login(credentials: UserLogin, request: Request):
         """Login and get access token (multi-pharmacies: le tenant est détecté via l'email)"""
         email = credentials.email.strip().lower()
+        # IP vue par le proxy (dernière entrée, ajoutée par l'ingress) : non falsifiable par le client contrairement à la première
         forwarded = request.headers.get("x-forwarded-for", "")
-        client_ip = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "unknown")
+        client_ip = forwarded.split(",")[-1].strip() if forwarded else (request.client.host if request.client else "unknown")
         check_login_lockout(client_ip, email)
         directory_entry = get_directory_entry(email)
         

@@ -16,4 +16,4 @@ ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24 hours
 
 # CORS configuration
-CORS_ORIGINS = os.environ.get('CORS_ORIGINS', '*').split(',')
+CORS_ORIGINS = [o.strip() for o in os.environ.get('CORS_ORIGINS', '').split(',') if o.strip() and o.strip() != '*']

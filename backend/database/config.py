@@ -24,8 +24,8 @@ logger = logging.getLogger(__name__)
 # Configuration PostgreSQL - Supabase (cloud) ou PostgreSQL local via DATABASE_URL
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "") or DATABASE_URL
-POSTGRES_USER = os.environ.get("POSTGRES_USER", "pharmaflow_admin")
-POSTGRES_PASSWORD = os.environ.get("POSTGRES_PASSWORD", "PharmaFlow2024!Secure")
+POSTGRES_USER = os.environ.get("POSTGRES_USER", "")
+POSTGRES_PASSWORD = os.environ.get("POSTGRES_PASSWORD", "")
 POSTGRES_HOST = os.environ.get("POSTGRES_HOST", "localhost")
 POSTGRES_PORT = os.environ.get("POSTGRES_PORT", "5432")
 

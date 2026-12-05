@@ -17,6 +17,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { useCategories } from '../hooks/useCategories';
 import { useConfirm } from '../components/ConfirmDialog';
+import { esc } from '../lib/receipt';
 
 // Hook pour l'inventaire avec rafraîchissement intelligent
 const useCurrentInventory = (options = {}) => {
@@ -356,7 +357,7 @@ const Inventory = () => {
       <body>
         <div class="header">
           <h1>FICHE D'INVENTAIRE PHYSIQUE</h1>
-          <p><strong>Session:</strong> ${currentSession?.name || 'Inventaire du ' + sessionDate}</p>
+          <p><strong>Session:</strong> ${esc(currentSession?.name || 'Inventaire du ' + sessionDate)}</p>
           <p><strong>Date:</strong> ${sessionDate}</p>
           <p><strong>Total produits:</strong> ${currentSession?.items?.length || 0}</p>
         </div>
@@ -366,7 +367,7 @@ const Inventory = () => {
     Object.keys(itemsByCategory).sort().forEach(categoryName => {
       const items = itemsByCategory[categoryName];
       html += `
-        <h2>${categoryName} (${items.length} produits)</h2>
+        <h2>${esc(categoryName)} (${items.length} produits)</h2>
         <table>
           <thead>
             <tr>
@@ -381,7 +382,7 @@ const Inventory = () => {
       items.forEach(item => {
         html += `
           <tr>
-            <td class="col-product">${item.product_name}</td>
+            <td class="col-product">${esc(item.product_name)}</td>
             <td class="col-actual actual-input"></td>
             <td class="col-verified actual-input"></td>
           </tr>

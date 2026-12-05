@@ -28,7 +28,7 @@ import { SkeletonSalesPage } from '../components/ui/skeleton-shimmer';
 import { useAuth } from '../contexts/AuthContext';
 import { ReceiptPromptDialog } from '../components/ReceiptPromptDialog';
 import { CreditLimitAlert } from '../components/CreditLimitAlert';
-import { printReceipt, receiptLogoSrc } from '../lib/receipt';
+import { printReceipt, receiptLogoSrc, esc } from '../lib/receipt';
 import { useConfirm } from '../components/ConfirmDialog';
 import { searchProducts } from '../lib/productSearch';
 import { SaleInsuranceBlock } from '../components/insurance/SaleInsuranceBlock';
@@ -1223,8 +1223,8 @@ const Sales = () => {
         <div class="debt-section">
           <h3>Prise en charge assurance</h3>
           <div class="debt-grid">
-            <div><label>Assureur</label><span>${sale.insurance.insurer_name || ''} (${sale.insurance.card_number || ''})</span></div>
-            <div><label>Bénéficiaire</label><span>${sale.insurance.beneficiary_name || ''}</span></div>
+            <div><label>Assureur</label><span>${esc(sale.insurance.insurer_name)} (${esc(sale.insurance.card_number)})</span></div>
+            <div><label>Bénéficiaire</label><span>${esc(sale.insurance.beneficiary_name)}</span></div>
             <div><label>Part assurance (${sale.insurance.coverage_rate}%)</label><span>${formatAmount(sale.insurance.covered_amount)}</span></div>
             <div><label>Part client</label><span class="debt-amount">${formatAmount(sale.insurance.patient_amount)}</span></div>
           </div>
@@ -1391,9 +1391,9 @@ const Sales = () => {
         <div class="header">
           <img src="${receiptLogoSrc(appSettings)}" alt="Logo" />
           <div class="ht">
-            <h1>${appSettings?.pharmacy_name || 'DynSoft Pharma'}</h1>
-            ${appSettings?.pharmacy_address ? `<p class="sub">${appSettings.pharmacy_address}</p>` : ''}
-            ${appSettings?.pharmacy_phone ? `<p class="sub">Tél : ${appSettings.pharmacy_phone}</p>` : ''}
+            <h1>${esc(appSettings?.pharmacy_name || 'DynSoft Pharma')}</h1>
+            ${appSettings?.pharmacy_address ? `<p class="sub">${esc(appSettings.pharmacy_address)}</p>` : ''}
+            ${appSettings?.pharmacy_phone ? `<p class="sub">Tél : ${esc(appSettings.pharmacy_phone)}</p>` : ''}
           </div>
           <div class="doc">Reçu de vente</div>
         </div>
@@ -1405,19 +1405,19 @@ const Sales = () => {
           </div>
           <div class="info-item">
             <label>Client</label>
-            <span>${customerName}</span>
+            <span>${esc(customerName)}</span>
           </div>
           <div class="info-item ${sale.is_split_payment ? 'full-width' : ''}">
             <label>Mode de paiement</label>
-            <span>${paymentLabel}</span>
+            <span>${esc(paymentLabel)}</span>
           </div>
           <div class="info-item">
             <label>Référence</label>
-            <span>${sale.sale_number || sale.id?.substring(0, 8).toUpperCase() || 'N/A'}</span>
+            <span>${esc(sale.sale_number || sale.id?.substring(0, 8).toUpperCase() || 'N/A')}</span>
           </div>
           <div class="info-item">
             <label>Agent</label>
-            <span>${sale.employee_code || user?.employee_code || '-'}</span>
+            <span>${esc(sale.employee_code || user?.employee_code || '-')}</span>
           </div>
         </div>
         
@@ -1440,9 +1440,9 @@ const Sales = () => {
                 const itemPrice = item.unit_price || item.price || 0;
                 return `
                 <tr>
-                  <td>${itemName}</td>
+                  <td>${esc(itemName)}</td>
                   <td>${formatAmount(itemPrice)}</td>
-                  <td>${item.quantity}</td>
+                  <td>${esc(item.quantity)}</td>
                   <td>${formatAmount(itemPrice * item.quantity)}</td>
                 </tr>
               `}).join('') || ''}
@@ -1465,7 +1465,7 @@ const Sales = () => {
         </div>
         
         <div class="footer">
-          <p>${appSettings?.receipt_footer || 'Merci de votre visite'}</p>
+          <p>${esc(appSettings?.receipt_footer || 'Merci de votre visite')}</p>
           <p style="margin-top: 5px;">Document généré le ${new Date().toLocaleString('fr-FR')}</p>
           <p class="powered">Produit par DynSoft Pharma</p>
         </div>
