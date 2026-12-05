@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import {
   Search, Pill, Store, Info, UserRound, ArrowLeft, Pencil, MapPin, Phone, CheckCircle2, Clock,
-  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronDown, Loader2, CalendarDays, Moon,
+  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2, CalendarDays, Moon,
 } from 'lucide-react';
 import { PharmacyFinder } from '../components/PharmacyFinder';
 
@@ -24,58 +24,6 @@ const NAV = [
 ];
 
 // Pastille de statut « Fermé – Ouvre à 08:00 ⌄ » ; un clic ouvre la bulle « Nos horaires d'ouverture » au-dessus (design)
-const StatusBadge = ({ ph }) => {
-  const [open, setOpen] = useState(false);
-  const ref = React.useRef(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDoc = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
-  }, [open]);
-
-  if (ph.is_open_now == null) {
-    return <span className="text-sm text-slate-500 italic" data-testid="result-no-hours">Horaires non renseignés</span>;
-  }
-  const isOpen = ph.is_open_now;
-  const label = ph.on_duty ? 'De garde' : isOpen ? 'Ouvert' : 'Fermé';
-  const detail = (ph.status_label || '').replace(/(\d{2})h(\d{2})/g, '$1:$2');
-  const hasWeek = ph.hours_week?.length > 0;
-
-  return (
-    <div className="relative inline-block" ref={ref} data-testid="result-status">
-      <button
-        type="button"
-        onClick={() => hasWeek && setOpen((o) => !o)}
-        aria-expanded={open}
-        title={hasWeek ? "Voir nos horaires d'ouverture" : undefined}
-        className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-lg border text-sm transition-colors ${
-          isOpen ? 'bg-green-50 border-green-200 text-green-800 hover:bg-green-100' : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
-        } ${hasWeek ? 'cursor-pointer' : 'cursor-default'}`}
-        data-testid="result-status-toggle"
-      >
-        <span className="font-bold">{label}</span>
-        {detail && <span className="italic text-xs opacity-90">- {detail}</span>}
-        {hasWeek && <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />}
-      </button>
-
-      {open && hasWeek && (
-        <div className="absolute z-30 bottom-full mb-2 left-0 w-72 bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden" data-testid="result-hours-popover">
-          <p className="px-4 py-3 text-sm font-semibold text-slate-800 bg-slate-50 border-b border-slate-200">Nos horaires d'ouverture</p>
-          <ul className="divide-y divide-slate-100">
-            {ph.hours_week.map((d) => (
-              <li key={d.day} className={`flex items-center justify-between px-4 py-2.5 text-sm ${d.today ? 'font-bold text-slate-900' : 'text-slate-700'}`} data-testid={`result-hours-${d.day}`}>
-                <span>{d.day}</span>
-                <span className={d.hours === 'Fermé' ? 'text-rose-600' : ''}>{d.hours}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-};
-
 // Statut pharmacie (design) : pastille « Ouverte / Fermée / De garde » + ligne horloge « Ferme à 20h00 »
 const PharmacyStatus = ({ ph }) => {
   if (ph.is_open_now == null) {
@@ -318,9 +266,9 @@ export default function PublicSearchResults() {
                   ) : (
                     <div className="space-y-3">
                       {(data?.pharmacies || []).map((ph, i) => (
-                        <div key={i} className={`rounded-2xl border border-slate-200 bg-white p-4 shadow-sm grid grid-cols-1 gap-4 md:divide-x divide-slate-200 ${type === 'product' ? 'md:grid-cols-[1.2fr_1fr_1fr]' : 'md:grid-cols-[1fr_0.7fr_1.5fr]'}`} data-testid="results-row">
+                        <div key={i} className={`rounded-2xl border border-slate-200 bg-white p-4 shadow-sm grid grid-cols-1 gap-4 md:divide-x divide-slate-200 ${type === 'product' ? 'md:grid-cols-[1fr_0.9fr_0.7fr_1.4fr]' : 'md:grid-cols-[1fr_0.7fr_1.5fr]'}`} data-testid="results-row">
                           <Identity ph={ph} icon={type === 'pharmacy'} />
-                          {type === 'product' ? (
+                          {type === 'product' && (
                             <div className="md:px-5" data-testid="results-row-stock">
                               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-green-100 text-green-800 text-sm font-bold">
                                 <CheckCircle2 className="w-4 h-4" /> En stock
@@ -328,14 +276,9 @@ export default function PublicSearchResults() {
                               <p className="mt-2 font-bold text-slate-900 uppercase">{ph.products?.[0]}</p>
                               {ph.total_matches > 1 && <p className="text-sm text-slate-600">+{ph.total_matches - 1} autre{ph.total_matches > 2 ? 's' : ''} produit{ph.total_matches > 2 ? 's' : ''} correspondant{ph.total_matches > 2 ? 's' : ''}</p>}
                             </div>
-                          ) : (
-                            <div className="md:px-5 flex items-center"><PharmacyStatus ph={ph} /></div>
                           )}
-                          {type === 'product' ? (
-                            <div className="md:px-5 flex items-center"><StatusBadge ph={ph} /></div>
-                          ) : (
-                            <HoursPanel ph={ph} />
-                          )}
+                          <div className="md:px-5 flex items-center"><PharmacyStatus ph={ph} /></div>
+                          <HoursPanel ph={ph} />
                         </div>
                       ))}
                       {data && total === 0 && (
