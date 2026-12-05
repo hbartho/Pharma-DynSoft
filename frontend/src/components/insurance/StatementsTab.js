@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Eye, Trash2, Banknote } from 'lucide-react';
+import { Plus, Eye, Trash2, Banknote, FileDown } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../../services/api';
 import { Button } from '../ui/button';
@@ -52,6 +52,18 @@ const CreateStatementDialog = ({ insurers, onClose }) => {
   );
 };
 
+const downloadStatementPdf = async (s) => {
+  try {
+    const res = await api.get(`/insurance/statements/${s.id}/pdf`, { responseType: 'blob' });
+    const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+    const link = document.createElement('a');
+    link.href = url; link.download = `bordereau_${s.statement_number}.pdf`;
+    document.body.appendChild(link); link.click(); link.remove();
+    window.URL.revokeObjectURL(url);
+    toast.success('Bordereau PDF téléchargé');
+  } catch { toast.error('Impossible de générer le PDF du bordereau'); }
+};
+
 const StatementDetail = ({ id, onClose }) => {
   const qc = useQueryClient();
   const [pay, setPay] = useState({ amount: '', method: 'transfer', reference: '', date: today() });
@@ -65,7 +77,11 @@ const StatementDetail = ({ id, onClose }) => {
   return (
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader><DialogTitle className="flex items-center gap-3">{s.statement_number} <StatusBadge map={STATEMENT_STATUS} status={s.status} /></DialogTitle></DialogHeader>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-3 pr-8">{s.statement_number} <StatusBadge map={STATEMENT_STATUS} status={s.status} />
+            <Button size="sm" variant="outline" className="ml-auto rounded-full" onClick={() => downloadStatementPdf(s)} data-testid="statement-pdf-button"><FileDown className="w-4 h-4 mr-2" /> PDF à envoyer à l'assureur</Button>
+          </DialogTitle>
+        </DialogHeader>
         <div className="space-y-4" data-testid="statement-detail">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
             <div className="rounded-lg bg-slate-50 p-3"><p className="text-slate-500">Assureur</p><p className="font-semibold">{s.insurer_name}</p></div>
@@ -152,6 +168,7 @@ export const StatementsTab = ({ insurers }) => {
                   <td className="px-4 py-3 text-right text-amber-700 font-semibold">{formatGNF(s.remaining_amount)}</td>
                   <td className="px-4 py-3"><StatusBadge map={STATEMENT_STATUS} status={s.status} /></td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <Button variant="ghost" size="sm" onClick={() => downloadStatementPdf(s)} title="Télécharger le bordereau PDF" data-testid={`pdf-statement-${s.id}`}><FileDown className="w-4 h-4" /></Button>
                     <Button variant="ghost" size="sm" onClick={() => setViewing(s.id)} data-testid={`view-statement-${s.id}`}><Eye className="w-4 h-4" /></Button>
                     {s.paid_amount === 0 && <Button variant="ghost" size="sm" className="text-red-600" onClick={() => window.confirm('Annuler ce bordereau ?') && remove.mutate(s.id)} data-testid={`delete-statement-${s.id}`}><Trash2 className="w-4 h-4" /></Button>}
                   </td>

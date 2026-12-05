@@ -1016,3 +1016,7 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 ## 2026-12 — Bordereau assurance « Partiellement réglé » alors que soldé
 - Cause : part assurance calculée avec centimes (80% × montant → 4155,20) alors que l assureur règle en GNF entiers (4155) → reste 0,20 jamais soldé. Correctifs : part assurance arrondie à l unité (services/insurance.py) ; tolérance 0,5 pour considérer un bordereau soldé et pour le contrôle du montant payé ; auto-correction des bordereaux existants au chargement de la liste (statut → réglé, créances → payées) ; reste affiché 0 si réglé.
 - Compte test ajouté : testpharma@testpharma.com / Test#2026 (t_test).
+
+## 2026-12 — Bordereau assurance imprimable (PDF)
+- `GET /api/insurance/statements/{id}/pdf` (admin) : PDF A4 paysage (reportlab) — en-tête pharmacie, destinataire assureur (contact, adresse, tél, email), n°/période/émission/statut, tableau des ventes (date, n° vente, bénéficiaire, assuré/carte, taux, montant vente, part assurance, rejeté, net dû) avec totaux, récapitulatif réglé/reste, règlements reçus, observations, zones de signature.
+- Frontend `StatementsTab.js` : icône téléchargement sur chaque ligne + bouton « PDF à envoyer à l assureur » dans le détail.

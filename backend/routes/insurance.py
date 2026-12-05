@@ -435,6 +435,111 @@ def get_statement(statement_id: str, current_user: dict = Depends(require_role(A
         return _statement_dict(s, with_claims=True)
 
 
+@router.get("/statements/{statement_id}/pdf")
+def statement_pdf(statement_id: str, current_user: dict = Depends(require_role(ADMIN))):
+    """Bordereau imprimable (PDF) à transmettre à l'assureur : ventes, bénéficiaires, montants, règlements."""
+    import io
+    from fastapi.responses import StreamingResponse
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.units import cm
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+    from database.repositories import SettingsRepository
+
+    settings = SettingsRepository().get_all()
+    pharmacy = {k: (settings.get(k) or "").strip() for k in ("pharmacy_name", "pharmacy_address", "pharmacy_phone", "pharmacy_email")}
+    pharmacy["pharmacy_name"] = pharmacy["pharmacy_name"] or "DynSoft Pharma"
+
+    def gnf(v) -> str:
+        return f"{float(v or 0):,.0f}".replace(",", " ") + " GNF"
+
+    def d(v) -> str:
+        if not v:
+            return ""
+        return (datetime.fromisoformat(v) if isinstance(v, str) else v).strftime("%d/%m/%Y")
+
+    with _session() as session:
+        s = session.query(InsuranceStatement).filter(InsuranceStatement.id == _uuid(statement_id)).first()
+        if not s:
+            raise HTTPException(status_code=404, detail="Bordereau non trouvé")
+        st = _statement_dict(s, with_claims=True)
+        insurer = s.insurer
+        insurer_lines = [insurer.name if insurer else (st["insurer_name"] or "")]
+        if insurer:
+            insurer_lines += [x for x in (insurer.contact_name, insurer.address, insurer.phone, insurer.email) if x]
+
+    styles = getSampleStyleSheet()
+    h1 = ParagraphStyle("h1", parent=styles["Title"], fontSize=15, alignment=0, spaceAfter=2, textColor=colors.HexColor("#0f172a"))
+    small = ParagraphStyle("sm", parent=styles["Normal"], fontSize=8.5, leading=11, textColor=colors.HexColor("#334155"))
+    muted = ParagraphStyle("mu", parent=small, textColor=colors.HexColor("#64748b"))
+    bold = ParagraphStyle("b", parent=small, fontName="Helvetica-Bold", textColor=colors.HexColor("#0f172a"))
+    cell = ParagraphStyle("c", parent=styles["Normal"], fontSize=8, leading=10)
+    status_label = {"sent": "Envoyé — en attente de règlement", "partial": "Partiellement réglé", "paid": "Réglé", "draft": "Brouillon"}.get(st["status"], st["status"])
+
+    header = Table([[
+        [Paragraph(pharmacy["pharmacy_name"], h1)] + [Paragraph(v, muted) for v in (pharmacy["pharmacy_address"], pharmacy["pharmacy_phone"], pharmacy["pharmacy_email"]) if v],
+        [Paragraph("Destinataire", muted)] + [Paragraph(x, bold if i == 0 else small) for i, x in enumerate(insurer_lines)],
+    ]], colWidths=[14 * cm, 11 * cm])
+    header.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+
+    meta = Table([[
+        Paragraph(f"<b>BORDEREAU DE CRÉANCES N° {st['statement_number']}</b>", ParagraphStyle("t", parent=small, fontSize=11, leading=14)),
+        Paragraph(f"Période : <b>{d(st['period_start'])} → {d(st['period_end'])}</b>", small),
+        Paragraph(f"Émis le : <b>{d(st['sent_at'] or st['created_at'])}</b>", small),
+        Paragraph(f"Statut : <b>{status_label}</b>", small),
+    ]], colWidths=[9.5 * cm, 6 * cm, 4.5 * cm, 5 * cm])
+    meta.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f1f5f9")), ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+                              ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+
+    rows = [["Date", "N° vente", "Bénéficiaire", "Assuré / Carte", "Taux", "Montant vente", "Part assurance", "Rejeté", "Net dû"]]
+    tot_sale = tot_cov = tot_rej = tot_net = 0.0
+    for c in st["claims"]:
+        sale_total = float(c["covered_amount"]) + float(c["patient_amount"])
+        tot_sale += sale_total; tot_cov += float(c["covered_amount"]); tot_rej += float(c["rejected_amount"]); tot_net += float(c["net_amount"])
+        assured = " / ".join(x for x in (c.get("customer_name"), c.get("card_number")) if x)
+        rows.append([d(c["sale_date"]), c["sale_number"] or "", Paragraph(c["beneficiary_name"] or "", cell), Paragraph(assured, cell),
+                     f"{float(c['coverage_rate']):.0f} %", gnf(sale_total), gnf(c["covered_amount"]), gnf(c["rejected_amount"]) if c["rejected_amount"] else "—", gnf(c["net_amount"])])
+    rows.append(["", "", f"TOTAL ({len(st['claims'])} vente(s))", "", "", gnf(tot_sale), gnf(tot_cov), gnf(tot_rej) if tot_rej else "—", gnf(tot_net)])
+    table = Table(rows, colWidths=[1.9 * cm, 2.6 * cm, 4.6 * cm, 4.6 * cm, 1.3 * cm, 2.6 * cm, 2.6 * cm, 2.1 * cm, 2.7 * cm], repeatRows=1)
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f766e")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"), ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("ALIGN", (4, 1), (-1, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -2), [colors.white, colors.HexColor("#f8fafc")]),
+        ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd5e1")),
+        ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#ccfbf1")), ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
+        ("SPAN", (2, -1), (4, -1)),
+    ]))
+
+    summary_rows = [["Total du bordereau", gnf(st["total_amount"])], ["Réglé à ce jour", gnf(st["paid_amount"])], ["Reste à régler", gnf(st["remaining_amount"])]]
+    summary = Table(summary_rows, colWidths=[6 * cm, 4 * cm], hAlign="RIGHT")
+    summary.setStyle(TableStyle([("ALIGN", (1, 0), (1, -1), "RIGHT"), ("FONTSIZE", (0, 0), (-1, -1), 9), ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
+                                 ("LINEABOVE", (0, -1), (-1, -1), 0.8, colors.HexColor("#0f766e")), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
+
+    elements = [header, Spacer(1, 0.4 * cm), meta, Spacer(1, 0.4 * cm), table, Spacer(1, 0.3 * cm), summary]
+    if st["payments"]:
+        methods = {"transfer": "Virement", "check": "Chèque", "cash": "Espèces", "mobile_money": "Mobile Money", "card": "Carte"}
+        elements += [Spacer(1, 0.4 * cm), Paragraph("<b>Règlements reçus</b>", small)]
+        prow = [["Date", "Mode", "Référence", "Montant"]] + [[d(p.get("date")), methods.get(p.get("method"), p.get("method") or ""), p.get("reference") or "—", gnf(p.get("amount"))] for p in st["payments"]]
+        pt = Table(prow, colWidths=[3 * cm, 4 * cm, 8 * cm, 4 * cm], hAlign="LEFT")
+        pt.setStyle(TableStyle([("FONTSIZE", (0, 0), (-1, -1), 8), ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e2e8f0")), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd5e1")), ("ALIGN", (3, 1), (3, -1), "RIGHT")]))
+        elements.append(pt)
+    if st.get("notes"):
+        elements += [Spacer(1, 0.3 * cm), Paragraph(f"Observations : {st['notes']}", small)]
+    sig = Table([[Paragraph("Pour la pharmacie<br/><br/><br/><br/>Cachet et signature", small), Paragraph("Pour l'assureur<br/><br/><br/><br/>Date, cachet et signature", small)]], colWidths=[12 * cm, 12 * cm])
+    sig.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 10)]))
+    elements += [Spacer(1, 0.8 * cm), sig, Spacer(1, 0.3 * cm),
+                 Paragraph(f"Document généré le {datetime.now().strftime('%d/%m/%Y à %H:%M')} par {current_user.get('employee_code') or 'DynSoft Pharma'}", muted)]
+
+    buf = io.BytesIO()
+    SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=1.5 * cm, rightMargin=1.5 * cm, topMargin=1.2 * cm, bottomMargin=1.2 * cm,
+                      title=f"Bordereau {st['statement_number']}").build(elements)
+    buf.seek(0)
+    return StreamingResponse(buf, media_type="application/pdf",
+                             headers={"Content-Disposition": f'attachment; filename="bordereau_{st["statement_number"]}.pdf"'})
+
+
 @router.post("/statements")
 def create_statement(data: StatementIn, current_user: dict = Depends(require_role(ADMIN))):
     """Regroupe les créances en attente de l'assureur sur la période dans un bordereau (statut « envoyé »)."""
