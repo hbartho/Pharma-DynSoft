@@ -1030,3 +1030,7 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - `POST /api/insurance/credits/{id}/refund` {method, reference, date, notes} (admin) : avoir pending → refunded, détail dans colonne JSON `refund` (migration tenant 0008). Refus si déjà déduit/remboursé.
 - Comptabilité : `insurance.credit_refunds_period/count` (sortie de trésorerie à la date du remboursement, déduite du flux net) ; lignes dans résumé, exports et AccountingSummary.js (retours part assureur, avoirs créés, à déduire, remboursés, solde net).
 - Frontend `components/insurance/CreditsPanel.js` sur /insurance-claims : tableau des avoirs (statut À déduire / Déduit du bordereau / Remboursé + détail) et bouton « Rembourser » (date, mode, référence, notes). Testé E2E en preview.
+
+## 2026-12 — Relance assureur (bordereaux > 30 j sans règlement)
+- Backend : `days_outstanding` / `overdue` sur chaque bordereau (sent/partial, à partir de sent_at), `overdue_count/amount/days` dans /insurance/summary, `insurance_overdue` dans /reports/dashboard (OVERDUE_DAYS=30).
+- Frontend : bandeau rouge sur Soldes assureurs (lien vers l onglet Bordereaux), lignes en retard surlignées avec « En retard · N j sans règlement », badge « À relancer » dans le détail, carte rouge « Bordereaux assureurs à relancer » sur le tableau de bord.

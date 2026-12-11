@@ -207,6 +207,31 @@ const Dashboard = () => {
                 )}
               </div>
 
+              {stats.insurance_overdue?.count > 0 && (
+                <div
+                  className="flex items-center justify-between p-4 bg-red-50 rounded-lg cursor-pointer hover:bg-red-100 transition-colors"
+                  onClick={() => navigate('/insurance-claims')}
+                  data-testid="dashboard-insurance-overdue"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 bg-red-100 rounded-lg">
+                      <AlertTriangle className="w-5 h-5 text-red-700" strokeWidth={1.5} />
+                    </div>
+                    <div>
+                      <p className="text-sm text-slate-600" style={{ fontFamily: 'Inter, sans-serif' }}>
+                        Bordereaux assureurs à relancer (+{stats.insurance_overdue.days} j)
+                      </p>
+                      <p className="text-2xl font-bold text-slate-900" style={{ fontFamily: 'Manrope, sans-serif' }}>
+                        {stats.insurance_overdue.count}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-xs font-medium text-red-700 bg-red-200 px-2 py-1 rounded-full">
+                    {formatAmount(stats.insurance_overdue.amount)} dû
+                  </span>
+                </div>
+              )}
+
               <div 
                 className="flex items-center justify-between p-4 bg-amber-50 rounded-lg cursor-pointer hover:bg-amber-100 transition-colors"
                 onClick={() => navigate('/products')}

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Eye, Trash2, Banknote, FileDown } from 'lucide-react';
+import { Plus, Eye, Trash2, Banknote, FileDown, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../../services/api';
 import { Button } from '../ui/button';
@@ -79,6 +79,7 @@ const StatementDetail = ({ id, onClose }) => {
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3 pr-8">{s.statement_number} <StatusBadge map={STATEMENT_STATUS} status={s.status} />
+            {s.overdue && <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 bg-red-100 px-2 py-0.5 rounded-full"><AlertTriangle className="w-3 h-3" /> À relancer · {s.days_outstanding} j</span>}
             <Button size="sm" variant="outline" className="ml-auto rounded-full" onClick={() => downloadStatementPdf(s)} data-testid="statement-pdf-button"><FileDown className="w-4 h-4 mr-2" /> PDF à envoyer à l'assureur</Button>
           </DialogTitle>
         </DialogHeader>
@@ -166,8 +167,11 @@ export const StatementsTab = ({ insurers }) => {
             {isLoading ? <tr><td colSpan={9} className="px-4 py-8 text-center text-slate-500">Chargement…</td></tr>
               : rows.length === 0 ? <tr><td colSpan={9} className="px-4 py-8 text-center text-slate-500">Aucun bordereau</td></tr>
               : rows.map((s) => (
-                <tr key={s.id} className="hover:bg-slate-50" data-testid={`statement-row-${s.id}`}>
-                  <td className="px-4 py-3 font-mono text-xs">{s.statement_number}</td>
+                <tr key={s.id} className={`hover:bg-slate-50 ${s.overdue ? 'bg-red-50/60 border-l-4 border-l-red-500' : ''}`} data-testid={`statement-row-${s.id}`}>
+                  <td className="px-4 py-3 font-mono text-xs">
+                    {s.statement_number}
+                    {s.overdue && <span className="block mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-red-700" data-testid={`statement-overdue-${s.id}`}><AlertTriangle className="w-3 h-3" /> En retard · {s.days_outstanding} j sans règlement</span>}
+                  </td>
                   <td className="px-4 py-3">{s.insurer_name}</td>
                   <td className="px-4 py-3 hidden md:table-cell text-slate-600">{fmtDate(s.period_start)} → {fmtDate(s.period_end)}</td>
                   <td className="px-4 py-3 text-right">{s.claims_count}</td>

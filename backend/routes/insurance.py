@@ -74,6 +74,8 @@ def _statement_dict(s: InsuranceStatement, with_claims: bool = False) -> dict:
         "notes": s.notes, "created_by": s.created_by, "claims_count": len(s.claims),
         "created_at": s.created_at.isoformat() if s.created_at else None,
         "credits_amount": round(sum(float(c.amount or 0) for c in (s.credits or [])), 2),
+        "days_outstanding": _days_outstanding(s),
+        "overdue": (_days_outstanding(s) or 0) > OVERDUE_DAYS,
     }
     if with_claims:
         d["claims"] = [_claim_dict(c) for c in sorted(s.claims, key=lambda c: c.created_at or datetime.min.replace(tzinfo=timezone.utc))]
@@ -93,6 +95,14 @@ def _credit_dict(c: InsuranceCredit) -> dict:
 
 
 ROUNDING_TOLERANCE = 0.5  # reste inférieur à une unité monétaire (centimes issus du taux) = soldé
+OVERDUE_DAYS = 30  # bordereau envoyé sans règlement complet depuis plus de 30 jours = en retard
+
+
+def _days_outstanding(s: InsuranceStatement) -> Optional[int]:
+    if s.status not in ("sent", "partial"):
+        return None
+    ref = s.sent_at or s.created_at
+    return max(0, (datetime.now(timezone.utc) - ref).days) if ref else None
 
 
 def _refresh_statement_status(s: InsuranceStatement):
@@ -361,10 +371,28 @@ def summary(current_user: dict = Depends(require_role(ADMIN))):
         paid = float(session.query(func.coalesce(func.sum(InsuranceStatement.paid_amount), 0)).scalar() or 0)
         rejected = float(session.query(func.coalesce(func.sum(InsuranceClaim.rejected_amount), 0)).scalar() or 0)
         credits_pending = float(session.query(func.coalesce(func.sum(InsuranceCredit.amount), 0)).filter(InsuranceCredit.status == "pending").scalar() or 0)
+        overdue = _overdue_statements(session)
         return {"pending": round(pending, 2), "submitted": round(submitted, 2), "outstanding": round(pending + submitted - credits_pending, 2),
                 "credits_pending": round(credits_pending, 2),
+                "overdue_count": len(overdue), "overdue_amount": round(sum(float(x.total_amount or 0) - float(x.paid_amount or 0) for x in overdue), 2),
+                "overdue_days": OVERDUE_DAYS,
                 "paid": round(paid, 2), "rejected": round(rejected, 2),
                 "claims_count": session.query(func.count(InsuranceClaim.id)).scalar() or 0}
+
+
+def _overdue_statements(session):
+    limit = datetime.now(timezone.utc) - timedelta(days=OVERDUE_DAYS)
+    return session.query(InsuranceStatement).filter(
+        InsuranceStatement.status.in_(["sent", "partial"]),
+        func.coalesce(InsuranceStatement.sent_at, InsuranceStatement.created_at) < limit,
+    ).all()
+
+
+def overdue_summary() -> dict:
+    """Pour le tableau de bord : bordereaux en retard de règlement (> OVERDUE_DAYS jours)."""
+    with _session() as session:
+        rows = _overdue_statements(session)
+        return {"count": len(rows), "amount": round(sum(float(x.total_amount or 0) - float(x.paid_amount or 0) for x in rows), 2), "days": OVERDUE_DAYS}
 
 
 @router.get("/credits")

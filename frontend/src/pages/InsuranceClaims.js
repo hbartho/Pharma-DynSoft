@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Clock, FileText, CheckCircle2, Ban, Receipt } from 'lucide-react';
+import { Clock, FileText, CheckCircle2, Ban, Receipt, AlertTriangle } from 'lucide-react';
 import Layout from '../components/Layout';
 import api from '../services/api';
 import { ClaimsTab } from '../components/insurance/ClaimsTab';
@@ -35,6 +35,15 @@ export default function InsuranceClaims() {
           <Stat icon={CheckCircle2} label="Réglé par les assureurs" value={formatGNF(summary?.paid)} tone={{ bg: 'bg-emerald-100', fg: 'text-emerald-600' }} testId="summary-paid" />
           <Stat icon={Ban} label="Rejeté" value={formatGNF(summary?.rejected)} tone={{ bg: 'bg-red-100', fg: 'text-red-600' }} testId="summary-rejected" />
         </div>
+        {summary?.overdue_count > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-red-50 border border-red-200 rounded-lg px-4 py-3" data-testid="insurance-overdue-alert">
+            <p className="text-sm text-red-800 flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              <span><b>{summary.overdue_count} bordereau{summary.overdue_count > 1 ? 'x' : ''}</b> envoyé{summary.overdue_count > 1 ? 's' : ''} sans règlement depuis plus de {summary.overdue_days} jours — reste dû <b>{formatGNF(summary.overdue_amount)}</b>. Pensez à relancer {summary.overdue_count > 1 ? 'les assureurs' : "l'assureur"}.</span>
+            </p>
+            <button type="button" onClick={() => setTab('statements')} className="text-sm font-semibold text-red-800 underline underline-offset-2" data-testid="insurance-overdue-link">Voir les bordereaux</button>
+          </div>
+        )}
         {summary?.credits_pending > 0 && (
           <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2" data-testid="summary-credits-pending">
             Avoirs dus aux assureurs (retours sur ventes déjà réglées) : <b>{formatGNF(summary.credits_pending)}</b> — déduits automatiquement du prochain bordereau, ou remboursables directement ci-dessous.

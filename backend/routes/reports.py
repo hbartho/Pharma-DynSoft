@@ -4,6 +4,9 @@ Routes - PostgreSQL Implementation
 from fastapi import APIRouter, Depends
 from datetime import datetime, timezone, timedelta
 import os
+import logging
+
+logger = logging.getLogger(__name__)
 
 from auth import require_role, get_current_user
 from services.tz_service import get_pharmacy_tz, local_day_bounds, parse_local_date, to_local_day_str, now_local
@@ -103,10 +106,19 @@ if DATABASE_TYPE == "postgresql":
                 "total_products": len(products),
                 "low_stock_count": low_stock_count,
                 "pending_prescriptions": pending_prescriptions,
+                "insurance_overdue": _insurance_overdue(),
                 "total_stock_value": round(total_stock_value, 2),
                 "stock_valuation_method": method
             }
     
+    def _insurance_overdue():
+        try:
+            from routes.insurance import overdue_summary
+            return overdue_summary()
+        except Exception as e:
+            logger.warning(f"insurance overdue summary: {e}")
+            return {"count": 0, "amount": 0, "days": 30}
+
     @router.get("/today-sales-by-payment")
     def get_today_sales_by_payment(
         date: str = None,
