@@ -575,6 +575,12 @@ if DATABASE_TYPE == "postgresql":
             ins_rejected_total = sum(float(c.rejected_amount or 0) for c in ins_rejected_rows)
             ins_claims_period = session.query(func.count(InsuranceClaim.id)).filter(
                 InsuranceClaim.created_at >= start, InsuranceClaim.created_at < end).scalar() or 0
+            # Retours sur ventes assurées : part assureur déduite des créances / avoirs dus aux assureurs
+            from database.models_tenant import InsuranceCredit
+            ins_returns_total = sum(float(it.get("insurer_refund") or 0) for r in returns for it in (r.items or []))
+            ins_credits_period = session.query(InsuranceCredit).filter(InsuranceCredit.created_at >= start, InsuranceCredit.created_at < end).all()
+            ins_credits_total = sum(float(c.amount or 0) for c in ins_credits_period)
+            ins_credits_pending = float(session.query(func.coalesce(func.sum(InsuranceCredit.amount), 0)).filter(InsuranceCredit.status == "pending").scalar() or 0)
 
             return {
                 "start_date": sd.isoformat(),
@@ -589,7 +595,11 @@ if DATABASE_TYPE == "postgresql":
                     "rejected_period": round(ins_rejected_total, 2),
                     "rejected_count": len(ins_rejected_rows),
                     "statements_created": statements_created,
-                    "outstanding": round(ins_outstanding, 2),
+                    "outstanding": round(ins_outstanding - ins_credits_pending, 2),
+                    "returns_insurer_part": round(ins_returns_total, 2),
+                    "credits_period": round(ins_credits_total, 2),
+                    "credits_count": len(ins_credits_period),
+                    "credits_pending": round(ins_credits_pending, 2),
                 },
                 "sales": {
                     "count": len(sales),
@@ -679,7 +689,13 @@ if DATABASE_TYPE == "postgresql":
         rows.append(("", f"Ventes avec prise en charge ({ins.get('sales_count', 0)})", fmt(data['insurance_sales'])))
         rows.append(("", f"Bordereaux émis sur la période", str(ins.get('statements_created', 0))))
         rows.append(("", f"Rejets assureurs ({ins.get('rejected_count', 0)}) — reportés en dettes clients", f"- {fmt(ins.get('rejected_period', 0))}"))
-        rows.append(("", "Solde dû par les assureurs (toutes périodes)", fmt(ins.get('outstanding', 0))))
+        if ins.get('returns_insurer_part'):
+            rows.append(("", "Retours sur ventes assurées — part assureur (déduite des créances ou en avoir)", f"- {fmt(ins.get('returns_insurer_part', 0))}"))
+        if ins.get('credits_period'):
+            rows.append(("", f"Avoirs dus aux assureurs créés sur la période ({ins.get('credits_count', 0)})", fmt(ins.get('credits_period', 0))))
+        if ins.get('credits_pending'):
+            rows.append(("", "Avoirs à déduire des prochains bordereaux", fmt(ins.get('credits_pending', 0))))
+        rows.append(("", "Solde net dû par les assureurs (toutes périodes, avoirs déduits)", fmt(ins.get('outstanding', 0))))
         for w in ins.get('payments_items') or []:
             ref = f" · {w['reference']}" if w['reference'] else ""
             rows.append(("", f"    {str(w['date'])[:10]} · {w['insurer_name']} · {w['statement_number']}{ref}", f"+ {fmt(w['amount'])}"))

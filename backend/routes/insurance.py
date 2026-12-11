@@ -10,6 +10,7 @@ from auth import get_current_user, require_role
 from database.config import db_manager
 from database.tenant_context import get_current_tenant
 from database.models_tenant import (
+    InsuranceCredit,
     Insurer, Employer, InsuredMember, InsuredDependent, InsuranceClaim, InsuranceStatement,
     Customer, Debt, DebtStatus, Sale,
 )
@@ -71,10 +72,22 @@ def _statement_dict(s: InsuranceStatement, with_claims: bool = False) -> dict:
         "status": s.status, "payments": s.payments or [], "sent_at": s.sent_at.isoformat() if s.sent_at else None,
         "notes": s.notes, "created_by": s.created_by, "claims_count": len(s.claims),
         "created_at": s.created_at.isoformat() if s.created_at else None,
+        "credits_amount": round(sum(float(c.amount or 0) for c in (s.credits or [])), 2),
     }
     if with_claims:
         d["claims"] = [_claim_dict(c) for c in sorted(s.claims, key=lambda c: c.created_at or datetime.min.replace(tzinfo=timezone.utc))]
+        d["credits"] = [_credit_dict(c) for c in (s.credits or [])]
     return d
+
+
+def _credit_dict(c: InsuranceCredit) -> dict:
+    return {
+        "id": str(c.id), "insurer_id": str(c.insurer_id), "sale_number": c.sale_number, "return_number": c.return_number,
+        "beneficiary_name": c.beneficiary_name, "amount": float(c.amount or 0), "reason": c.reason, "status": c.status,
+        "statement_id": str(c.statement_id) if c.statement_id else None,
+        "created_at": c.created_at.isoformat() if c.created_at else None,
+        "applied_at": c.applied_at.isoformat() if c.applied_at else None,
+    }
 
 
 ROUNDING_TOLERANCE = 0.5  # reste inférieur à une unité monétaire (centimes issus du taux) = soldé
@@ -110,11 +123,14 @@ def list_insurers(include_inactive: bool = False, current_user: dict = Depends(g
         submitted = dict(session.query(InsuranceStatement.insurer_id, func.sum(InsuranceStatement.total_amount - InsuranceStatement.paid_amount))
                          .filter(InsuranceStatement.status.in_(["sent", "partial"])).group_by(InsuranceStatement.insurer_id).all())
         members = dict(session.query(InsuredMember.insurer_id, func.count(InsuredMember.id)).group_by(InsuredMember.insurer_id).all())
+        credits = dict(session.query(InsuranceCredit.insurer_id, func.sum(InsuranceCredit.amount))
+                       .filter(InsuranceCredit.status == "pending").group_by(InsuranceCredit.insurer_id).all())
         return [_party_dict(i, {
             "code": i.code, "members_count": int(members.get(i.id, 0)),
             "pending_amount": round(float(pending.get(i.id, 0) or 0), 2),
             "submitted_amount": round(float(submitted.get(i.id, 0) or 0), 2),
-            "outstanding_amount": round(float(pending.get(i.id, 0) or 0) + float(submitted.get(i.id, 0) or 0), 2),
+            "credits_pending": round(float(credits.get(i.id, 0) or 0), 2),
+            "outstanding_amount": round(float(pending.get(i.id, 0) or 0) + float(submitted.get(i.id, 0) or 0) - float(credits.get(i.id, 0) or 0), 2),
         }) for i in rows]
 
 
@@ -342,9 +358,23 @@ def summary(current_user: dict = Depends(require_role(ADMIN))):
                           .filter(InsuranceStatement.status.in_(["sent", "partial"])).scalar() or 0)
         paid = float(session.query(func.coalesce(func.sum(InsuranceStatement.paid_amount), 0)).scalar() or 0)
         rejected = float(session.query(func.coalesce(func.sum(InsuranceClaim.rejected_amount), 0)).scalar() or 0)
-        return {"pending": round(pending, 2), "submitted": round(submitted, 2), "outstanding": round(pending + submitted, 2),
+        credits_pending = float(session.query(func.coalesce(func.sum(InsuranceCredit.amount), 0)).filter(InsuranceCredit.status == "pending").scalar() or 0)
+        return {"pending": round(pending, 2), "submitted": round(submitted, 2), "outstanding": round(pending + submitted - credits_pending, 2),
+                "credits_pending": round(credits_pending, 2),
                 "paid": round(paid, 2), "rejected": round(rejected, 2),
                 "claims_count": session.query(func.count(InsuranceClaim.id)).scalar() or 0}
+
+
+@router.get("/credits")
+def list_credits(insurer_id: Optional[str] = None, status: Optional[str] = None, current_user: dict = Depends(require_role(ADMIN))):
+    """Avoirs dus aux assureurs (retours sur ventes déjà réglées)."""
+    with _session() as session:
+        q = session.query(InsuranceCredit)
+        if insurer_id:
+            q = q.filter(InsuranceCredit.insurer_id == _uuid(insurer_id, "Assureur"))
+        if status and status != "all":
+            q = q.filter(InsuranceCredit.status == status)
+        return [_credit_dict(c) for c in q.order_by(InsuranceCredit.created_at.desc()).limit(300).all()]
 
 
 @router.get("/claims")
@@ -512,12 +542,30 @@ def statement_pdf(statement_id: str, current_user: dict = Depends(require_role(A
         ("SPAN", (2, -1), (4, -1)),
     ]))
 
-    summary_rows = [["Total du bordereau", gnf(st["total_amount"])], ["Réglé à ce jour", gnf(st["paid_amount"])], ["Reste à régler", gnf(st["remaining_amount"])]]
+    if st.get("credits"):
+        elements_credits = [["Date", "Retour", "Vente d'origine", "Bénéficiaire", "Motif", "Avoir"]]
+        for cr in st["credits"]:
+            elements_credits.append([d(cr["created_at"]), cr["return_number"] or "", cr["sale_number"] or "", Paragraph(cr["beneficiary_name"] or "", cell), Paragraph(cr["reason"] or "", cell), f"- {gnf(cr['amount'])}"])
+        elements_credits.append(["", "", "", "", "TOTAL AVOIRS (déduits du bordereau)", f"- {gnf(st['credits_amount'])}"])
+    summary_rows = [["Total des créances", gnf(float(st["total_amount"]) + float(st.get("credits_amount") or 0))]]
+    if st.get("credits_amount"):
+        summary_rows.append(["Avoirs déduits (retours après règlement)", f"- {gnf(st['credits_amount'])}"])
+    summary_rows += [["Total du bordereau", gnf(st["total_amount"])], ["Réglé à ce jour", gnf(st["paid_amount"])], ["Reste à régler", gnf(st["remaining_amount"])]]
     summary = Table(summary_rows, colWidths=[6 * cm, 4 * cm], hAlign="RIGHT")
     summary.setStyle(TableStyle([("ALIGN", (1, 0), (1, -1), "RIGHT"), ("FONTSIZE", (0, 0), (-1, -1), 9), ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
                                  ("LINEABOVE", (0, -1), (-1, -1), 0.8, colors.HexColor("#0f766e")), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
 
-    elements = [header, Spacer(1, 0.4 * cm), meta, Spacer(1, 0.4 * cm), table, Spacer(1, 0.3 * cm), summary]
+    elements = [header, Spacer(1, 0.4 * cm), meta, Spacer(1, 0.4 * cm), table]
+    if st.get("credits"):
+        ct = Table(elements_credits, colWidths=[2 * cm, 2.8 * cm, 2.8 * cm, 4.5 * cm, 10.2 * cm, 2.7 * cm], repeatRows=1)
+        ct.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#b45309")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"), ("FONTSIZE", (0, 0), (-1, -1), 8), ("ALIGN", (5, 1), (5, -1), "RIGHT"),
+            ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd5e1")), ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#fef3c7")),
+            ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"), ("SPAN", (0, -1), (4, -1)), ("ALIGN", (0, -1), (4, -1), "RIGHT"),
+        ]))
+        elements += [Spacer(1, 0.3 * cm), Paragraph("<b>Avoirs — retours effectués sur des ventes déjà réglées</b>", small), Spacer(1, 0.1 * cm), ct]
+    elements += [Spacer(1, 0.3 * cm), summary]
     if st["payments"]:
         methods = {"transfer": "Virement", "check": "Chèque", "cash": "Espèces", "mobile_money": "Mobile Money", "card": "Carte"}
         elements += [Spacer(1, 0.4 * cm), Paragraph("<b>Règlements reçus</b>", small)]
@@ -558,19 +606,40 @@ def create_statement(data: StatementIn, current_user: dict = Depends(require_rol
         ).with_for_update().all()
         if not claims:
             raise HTTPException(status_code=400, detail="Aucune créance en attente sur cette période pour cet assureur")
+        # Avoirs en attente (retours après règlement) : déduits du bordereau
+        credits = session.query(InsuranceCredit).filter(
+            InsuranceCredit.insurer_id == insurer_id, InsuranceCredit.status == "pending", InsuranceCredit.created_at < end,
+        ).with_for_update().all()
+        gross = round(sum(float(c.covered_amount) - float(c.rejected_amount or 0) for c in claims), 2)
+        credits_total = round(sum(float(c.amount or 0) for c in credits), 2)
+        applied = []
+        if credits_total > gross:  # l'avoir dépasse le bordereau : on n'applique que ce qui peut être déduit
+            acc = 0.0
+            for c in credits:
+                if acc + float(c.amount) <= gross + 0.009:
+                    applied.append(c); acc += float(c.amount)
+            credits_total = round(acc, 2)
+        else:
+            applied = credits
         number = f"BRD-{datetime.now(timezone.utc).strftime('%Y%m')}-{uuid.uuid4().hex[:6].upper()}"
         s = InsuranceStatement(
             id=uuid.uuid4(), insurer_id=insurer_id, statement_number=number, period_start=data.period_start,
             period_end=data.period_end, status="sent", sent_at=datetime.now(timezone.utc), payments=[],
             notes=data.notes, created_by=current_user.get("employee_code"),
-            total_amount=round(sum(float(c.covered_amount) - float(c.rejected_amount or 0) for c in claims), 2),
+            total_amount=round(gross - credits_total, 2),
         )
         session.add(s)
         session.flush()
         for c in claims:
             c.statement_id = s.id
             c.status = "submitted"
+        for c in applied:
+            c.statement_id, c.status, c.applied_at = s.id, "applied", datetime.now(timezone.utc)
         session.flush()
+        if s.total_amount <= 0.009:
+            s.paid_amount = s.total_amount
+            _refresh_statement_status(s)
+            session.flush()
         session.refresh(s)
         return _statement_dict(s, with_claims=True)
 
@@ -615,5 +684,7 @@ def delete_statement(statement_id: str, current_user: dict = Depends(require_rol
             c.statement_id = None
             if c.status == "submitted":
                 c.status = "pending"
+        for c in list(s.credits or []):
+            c.statement_id, c.status, c.applied_at = None, "pending", None
         session.delete(s)
         return {"message": "Bordereau annulé"}

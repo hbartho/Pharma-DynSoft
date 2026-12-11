@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy import func
 
-from database.models_tenant import InsuredMember, InsuredDependent, InsuranceClaim, Product
+from database.models_tenant import InsuredMember, InsuredDependent, InsuranceClaim, InsuranceCredit, Product
 
 
 def period_start(period: Optional[str], today: Optional[date] = None) -> Optional[date]:
@@ -23,9 +23,12 @@ def used_in_period(session, member: InsuredMember) -> float:
         InsuranceClaim.member_id == member.id
     )
     start = period_start(member.ceiling_period)
+    credits = session.query(func.coalesce(func.sum(InsuranceCredit.amount), 0.0)).filter(InsuranceCredit.member_id == member.id)
     if start:
-        q = q.filter(InsuranceClaim.created_at >= datetime(start.year, start.month, start.day, tzinfo=timezone.utc))
-    return float(q.scalar() or 0)
+        since = datetime(start.year, start.month, start.day, tzinfo=timezone.utc)
+        q = q.filter(InsuranceClaim.created_at >= since)
+        credits = credits.filter(InsuranceCredit.created_at >= since)
+    return max(0.0, float(q.scalar() or 0) - float(credits.scalar() or 0))
 
 
 def remaining_ceiling(session, member: InsuredMember) -> Optional[float]:

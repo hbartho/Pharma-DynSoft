@@ -1047,6 +1047,29 @@ class InsuranceStatement(Base, UUIDMixin, TimestampMixin):
 
     insurer = relationship("Insurer")
     claims = relationship("InsuranceClaim", back_populates="statement")
+    credits = relationship("InsuranceCredit")
+
+
+class InsuranceCredit(Base, UUIDMixin, TimestampMixin):
+    """Avoir dû à l'assureur : part assurance d'un retour effectué après règlement (ou sur bordereau déjà partiellement réglé).
+    Déduit automatiquement du prochain bordereau de l'assureur."""
+
+    __tablename__ = "insurance_credits"
+
+    insurer_id = Column(UUID(as_uuid=True), ForeignKey("insurers.id"), nullable=False, index=True)
+    member_id = Column(UUID(as_uuid=True), ForeignKey("insured_members.id"), nullable=True, index=True)
+    claim_id = Column(UUID(as_uuid=True), ForeignKey("insurance_claims.id"), nullable=True)
+    sale_id = Column(UUID(as_uuid=True), ForeignKey("sales.id"), nullable=True)
+    sale_number = Column(String(50), nullable=True)
+    return_id = Column(UUID(as_uuid=True), nullable=True)
+    return_number = Column(String(50), nullable=True)
+    beneficiary_name = Column(String(255), nullable=True)
+    amount = Column(Float, nullable=False)
+    reason = Column(Text, nullable=True)
+    status = Column(String(20), default="pending", nullable=False)  # pending | applied
+    statement_id = Column(UUID(as_uuid=True), ForeignKey("insurance_statements.id"), nullable=True, index=True)
+    applied_at = Column(DateTime(timezone=True), nullable=True)
+    created_by = Column(String(50), nullable=True)
 
 
 class InsuranceClaim(Base, UUIDMixin, TimestampMixin):

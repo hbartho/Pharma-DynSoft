@@ -222,6 +222,7 @@ const Sales = () => {
   const [selectedSale, setSelectedSale] = useState(null);
   const [selectedReturnDetail, setSelectedReturnDetail] = useState(null);
   const [returnItems, setReturnItems] = useState([]);
+  const [returnSplit, setReturnSplit] = useState(null); // répartition client / assureur (vente assurée)
   const [returnReason, setReturnReason] = useState('');
   const [historyFilter, setHistoryFilter] = useState('all'); // all, sales, returns
   const [saleReturns, setSaleReturns] = useState({});
@@ -1548,6 +1549,20 @@ const Sales = () => {
   };
 
   // Calculer le total du remboursement
+  useEffect(() => {
+    if (!showReturnDialog || !selectedSale || !(selectedSale.insurance_amount > 0)) { setReturnSplit(null); return; }
+    const items = returnItems.filter(i => i.return_quantity > 0).map(i => ({ product_id: i.product_id, quantity: i.return_quantity }));
+    if (items.length === 0) { setReturnSplit(null); return; }
+    const t = setTimeout(async () => {
+      try {
+        const { data } = await api.post('/returns/preview', { sale_id: selectedSale.id, items, reason: returnReason || '-' });
+        setReturnSplit(data);
+      } catch { setReturnSplit(null); }
+    }, 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returnItems, showReturnDialog, selectedSale?.id]);
+
   const calculateRefundTotal = () => {
     return returnItems.reduce((sum, item) => sum + (item.price * item.return_quantity), 0);
   };
@@ -1576,7 +1591,10 @@ const Sales = () => {
         reason: returnReason.trim()
       },
       {
-        onSuccess: () => {
+        onSuccess: (res) => {
+          if (res?.insurer_refund > 0) {
+            toast.info(`Part assureur : ${formatAmount(res.insurer_refund)} ${res.insurer_credit > 0 ? 'enregistrée en avoir (déduite du prochain bordereau)' : 'déduite de la créance assureur'}`, { duration: 8000 });
+          }
           setShowReturnDialog(false);
           setSelectedSale(null);
         },
@@ -3032,11 +3050,26 @@ const Sales = () => {
                 )}
               </div>
 
-              <div className="flex justify-between items-center p-4 bg-amber-50 rounded-lg border border-amber-200">
-                <span className="text-lg font-semibold text-slate-900">Remboursement :</span>
-                <span className="text-2xl font-bold text-amber-700">
-                  {formatAmount(calculateRefundTotal())}
-                </span>
+              <div className="p-4 bg-amber-50 rounded-lg border border-amber-200 space-y-2" data-testid="return-refund-box">
+                <div className="flex justify-between items-center">
+                  <span className="text-lg font-semibold text-slate-900">{returnSplit ? 'Remboursement au client :' : 'Remboursement :'}</span>
+                  <span className="text-2xl font-bold text-amber-700" data-testid="return-client-refund">
+                    {formatAmount(returnSplit ? returnSplit.client_refund : calculateRefundTotal())}
+                  </span>
+                </div>
+                {returnSplit && returnSplit.insurer_refund > 0 && (
+                  <div className="flex justify-between items-start text-sm border-t border-amber-200 pt-2" data-testid="return-insurer-part">
+                    <span className="text-slate-700">
+                      Part assureur{returnSplit.insurer_name ? ` (${returnSplit.insurer_name})` : ''}
+                      <span className="block text-xs text-slate-500">
+                        {returnSplit.insurer_mode === 'credit'
+                          ? 'Vente déjà réglée par l\'assureur : un avoir sera déduit du prochain bordereau'
+                          : 'Déduite de la créance assureur (non remboursée en caisse)'}
+                      </span>
+                    </span>
+                    <span className="font-semibold text-teal-800 whitespace-nowrap">{formatAmount(returnSplit.insurer_refund)}</span>
+                  </div>
+                )}
               </div>
 
               <DialogFooter>

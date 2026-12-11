@@ -19,7 +19,8 @@ from database.tenant_context import get_current_tenant
 
 if DATABASE_TYPE == "postgresql":
     from database.config import db_manager, USE_SUPABASE
-    from database.models_tenant import SaleReturn as SaleReturnModel, Sale, StockMovement, Product, InsuranceClaim, InsuranceStatement
+    from database.models_tenant import SaleReturn as SaleReturnModel, Sale, StockMovement, Product, InsuranceClaim, InsuranceStatement, InsuranceCredit
+    from routes.insurance import _refresh_statement_status
     from database.models_tenant import StockMovementType, ReturnStatus
     from database.repositories_extended import SaleRepository
     from sqlalchemy import desc, text
@@ -186,19 +187,25 @@ if DATABASE_TYPE == "postgresql":
                     )
                     session.add(movement)
             
-            # Déduire la part assureur de la créance (et du bordereau si déjà facturée)
+            # Impact assurance : créance non réglée → déduite ; déjà réglée (ou bordereau partiellement payé) → avoir à déduire du prochain bordereau
+            insurer_deducted, insurer_credit = 0.0, 0.0
             if claim is not None and insurer_refund_total > 0:
-                if claim.status == "paid":
-                    claim.notes = ((claim.notes + " | ") if claim.notes else "") + f"Retour après règlement : {insurer_refund_total:,.0f} GNF à régulariser avec l'assureur"
+                stmt = None
+                if claim.statement_id:
+                    stmt = session.query(InsuranceStatement).filter(InsuranceStatement.id == claim.statement_id).with_for_update().first()
+                if claim.status == "paid" or (stmt is not None and float(stmt.paid_amount or 0) > 0):
+                    insurer_credit = insurer_refund_total
                 else:
+                    insurer_deducted = insurer_refund_total
                     claim.covered_amount = round(float(claim.covered_amount) - insurer_refund_total, 2)
-                    claim.notes = ((claim.notes + " | ") if claim.notes else "") + f"Retour {insurer_refund_total:,.0f} GNF déduit"
                     if claim.covered_amount - float(claim.rejected_amount or 0) <= 0.009:
                         claim.status = "cancelled"
-                    if claim.statement_id:
-                        stmt = session.query(InsuranceStatement).filter(InsuranceStatement.id == claim.statement_id).with_for_update().first()
-                        if stmt:
-                            stmt.total_amount = round(max(0.0, float(stmt.total_amount or 0) - insurer_refund_total), 2)
+                    if stmt is not None:
+                        stmt.total_amount = round(max(0.0, float(stmt.total_amount or 0) - insurer_refund_total), 2)
+                        _refresh_statement_status(stmt)
+                claim.notes = ((claim.notes + " | ") if claim.notes else "") + (
+                    f"Retour : avoir de {insurer_credit:,.0f} GNF dû à l'assureur (à déduire du prochain bordereau)" if insurer_credit
+                    else f"Retour : {insurer_deducted:,.0f} GNF déduit de la créance")
             
             # Créer le retour
             return_number = generate_return_number()
@@ -213,14 +220,58 @@ if DATABASE_TYPE == "postgresql":
                 agent_name=employee_name
             )
             session.add(new_return)
+            session.flush()
+            if insurer_credit > 0:
+                session.add(InsuranceCredit(
+                    insurer_id=claim.insurer_id, member_id=claim.member_id, claim_id=claim.id, sale_id=sale.id,
+                    sale_number=sale.sale_number, return_id=new_return.id, return_number=return_number,
+                    beneficiary_name=claim.beneficiary_name, amount=round(insurer_credit, 2),
+                    reason=f"Retour {return_number} sur vente {sale.sale_number} réglée — {return_data.reason}",
+                    status="pending", created_by=employee_code,
+                ))
             session.commit()
             session.refresh(new_return)
             
             result = return_to_dict(new_return)
             result["sale_number"] = sale.sale_number
             result["insurer_refund"] = round(insurer_refund_total, 2)
+            result["insurer_deducted"] = round(insurer_deducted, 2)
+            result["insurer_credit"] = round(insurer_credit, 2)
             return result
     
+    @router.post("/preview")
+    def preview_return(return_data: SaleReturnCreate, current_user: dict = Depends(get_current_user)):
+        """Répartition client / assureur d'un retour avant validation (aucune écriture)."""
+        with get_session() as session:
+            sale = session.query(Sale).filter(Sale.id == uuid.UUID(return_data.sale_id)).first()
+            if not sale:
+                raise HTTPException(status_code=404, detail="Vente non trouvée")
+            claim = None
+            if float(getattr(sale, 'insurance_amount', 0) or 0) > 0:
+                claim = session.query(InsuranceClaim).filter(InsuranceClaim.sale_id == sale.id).first()
+            mode = None
+            if claim is not None:
+                stmt = session.query(InsuranceStatement).filter(InsuranceStatement.id == claim.statement_id).first() if claim.statement_id else None
+                mode = "credit" if (claim.status == "paid" or (stmt is not None and float(stmt.paid_amount or 0) > 0)) else "deduct"
+            client_total, insurer_total = 0.0, 0.0
+            for item in return_data.items:
+                pid = item.get('product_id') if isinstance(item, dict) else item.product_id
+                qty = int(item.get('quantity') if isinstance(item, dict) else item.quantity)
+                original = next((si for si in (sale.items or []) if str(si.product_id) == pid), None)
+                if not original or qty <= 0:
+                    continue
+                item_refund = original.unit_price * qty
+                insurer_share = 0.0
+                if claim is not None:
+                    product = session.query(Product).filter(Product.id == uuid.UUID(pid)).first()
+                    if product is not None and not getattr(product, 'non_refundable', False):
+                        insurer_share = round(item_refund * float(claim.coverage_rate) / 100.0, 2)
+                        insurer_share = min(insurer_share, max(0.0, float(claim.covered_amount) - float(claim.rejected_amount or 0) - insurer_total))
+                insurer_total += insurer_share
+                client_total += item_refund - insurer_share
+            return {"client_refund": round(client_total, 2), "insurer_refund": round(insurer_total, 2), "insurer_mode": mode,
+                    "insurer_name": getattr(claim.insurer, 'name', None) if claim is not None and getattr(claim, 'insurer', None) else None}
+
     @router.get("", response_model=List[dict])
     def get_returns(
         sale_id: Optional[str] = None,

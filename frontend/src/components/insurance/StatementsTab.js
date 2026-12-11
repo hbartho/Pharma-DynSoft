@@ -100,6 +100,14 @@ const StatementDetail = ({ id, onClose }) => {
               </table>
             </div>
           </div>
+          {s.credits?.length > 0 && (
+            <div data-testid="statement-credits">
+              <p className="text-sm font-semibold text-slate-800 mb-2">Avoirs déduits — retours après règlement ({s.credits.length})</p>
+              <ul className="text-sm divide-y border rounded-lg border-amber-200">{s.credits.map((c) => (
+                <li key={c.id} className="flex justify-between px-3 py-2"><span>{fmtDate(c.created_at)} · {c.return_number} sur {c.sale_number}{c.beneficiary_name ? ` · ${c.beneficiary_name}` : ''}</span><span className="font-semibold text-amber-700">- {formatGNF(c.amount)}</span></li>
+              ))}</ul>
+            </div>
+          )}
           <div>
             <p className="text-sm font-semibold text-slate-800 mb-2">Règlements reçus ({s.payments.length})</p>
             {s.payments.length === 0 ? <p className="text-sm text-slate-500">Aucun règlement</p> : (

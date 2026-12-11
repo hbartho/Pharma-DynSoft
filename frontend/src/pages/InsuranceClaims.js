@@ -34,6 +34,11 @@ export default function InsuranceClaims() {
           <Stat icon={CheckCircle2} label="Réglé par les assureurs" value={formatGNF(summary?.paid)} tone={{ bg: 'bg-emerald-100', fg: 'text-emerald-600' }} testId="summary-paid" />
           <Stat icon={Ban} label="Rejeté" value={formatGNF(summary?.rejected)} tone={{ bg: 'bg-red-100', fg: 'text-red-600' }} testId="summary-rejected" />
         </div>
+        {summary?.credits_pending > 0 && (
+          <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2" data-testid="summary-credits-pending">
+            Avoirs dus aux assureurs (retours sur ventes déjà réglées) : <b>{formatGNF(summary.credits_pending)}</b> — déduits automatiquement du prochain bordereau de chaque assureur.
+          </p>
+        )}
         {insurers.some((i) => i.outstanding_amount > 0) && (
           <div className="bg-white rounded-xl border shadow-sm p-4" data-testid="insurer-balances">
             <p className="text-sm font-semibold text-slate-800 mb-2">Solde dû par assureur</p>
