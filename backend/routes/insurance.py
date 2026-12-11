@@ -682,7 +682,7 @@ def delete_statement(statement_id: str, current_user: dict = Depends(require_rol
             raise HTTPException(status_code=400, detail="Impossible d'annuler un bordereau ayant reçu un règlement")
         for c in s.claims:
             c.statement_id = None
-            if c.status == "submitted":
+            if c.status in ("submitted", "paid"):  # « paid » possible sans règlement si des avoirs ont soldé le bordereau
                 c.status = "pending"
         for c in list(s.credits or []):
             c.statement_id, c.status, c.applied_at = None, "pending", None

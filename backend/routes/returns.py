@@ -155,7 +155,7 @@ if DATABASE_TYPE == "postgresql":
                 
                 insurer_share = 0.0
                 if claim is not None and product is not None and not getattr(product, 'non_refundable', False):
-                    insurer_share = round(item_refund * float(claim.coverage_rate) / 100.0, 2)
+                    insurer_share = float(round(item_refund * float(claim.coverage_rate) / 100.0))  # GNF entiers, comme la part assurance
                     claim_remaining = max(0.0, float(claim.covered_amount) - float(claim.rejected_amount or 0) - insurer_refund_total)
                     insurer_share = min(insurer_share, claim_remaining)
                     insurer_refund_total += insurer_share
@@ -197,11 +197,15 @@ if DATABASE_TYPE == "postgresql":
                     insurer_credit = insurer_refund_total
                 else:
                     insurer_deducted = insurer_refund_total
+                    if stmt is not None and insurer_refund_total > float(stmt.total_amount or 0):
+                        # le bordereau a déjà absorbé des avoirs : on ne déduit que son solde, le reste devient un avoir
+                        insurer_deducted = round(float(stmt.total_amount or 0), 2)
+                        insurer_credit = round(insurer_refund_total - insurer_deducted, 2)
                     claim.covered_amount = round(float(claim.covered_amount) - insurer_refund_total, 2)
                     if claim.covered_amount - float(claim.rejected_amount or 0) <= 0.009:
                         claim.status = "cancelled"
                     if stmt is not None:
-                        stmt.total_amount = round(max(0.0, float(stmt.total_amount or 0) - insurer_refund_total), 2)
+                        stmt.total_amount = round(max(0.0, float(stmt.total_amount or 0) - insurer_deducted), 2)
                         _refresh_statement_status(stmt)
                 claim.notes = ((claim.notes + " | ") if claim.notes else "") + (
                     f"Retour : avoir de {insurer_credit:,.0f} GNF dû à l'assureur (à déduire du prochain bordereau)" if insurer_credit
@@ -265,7 +269,7 @@ if DATABASE_TYPE == "postgresql":
                 if claim is not None:
                     product = session.query(Product).filter(Product.id == uuid.UUID(pid)).first()
                     if product is not None and not getattr(product, 'non_refundable', False):
-                        insurer_share = round(item_refund * float(claim.coverage_rate) / 100.0, 2)
+                        insurer_share = float(round(item_refund * float(claim.coverage_rate) / 100.0))
                         insurer_share = min(insurer_share, max(0.0, float(claim.covered_amount) - float(claim.rejected_amount or 0) - insurer_total))
                 insurer_total += insurer_share
                 client_total += item_refund - insurer_share
