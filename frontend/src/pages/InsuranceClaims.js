@@ -6,6 +6,7 @@ import api from '../services/api';
 import { ClaimsTab } from '../components/insurance/ClaimsTab';
 import { StatementsTab } from '../components/insurance/StatementsTab';
 import { formatGNF } from '../components/insurance/common';
+import { CreditsPanel } from '../components/insurance/CreditsPanel';
 
 const Stat = ({ icon: Icon, label, value, tone, testId }) => (
   <div className="bg-white rounded-xl p-4 border shadow-sm">
@@ -36,9 +37,10 @@ export default function InsuranceClaims() {
         </div>
         {summary?.credits_pending > 0 && (
           <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2" data-testid="summary-credits-pending">
-            Avoirs dus aux assureurs (retours sur ventes déjà réglées) : <b>{formatGNF(summary.credits_pending)}</b> — déduits automatiquement du prochain bordereau de chaque assureur.
+            Avoirs dus aux assureurs (retours sur ventes déjà réglées) : <b>{formatGNF(summary.credits_pending)}</b> — déduits automatiquement du prochain bordereau, ou remboursables directement ci-dessous.
           </p>
         )}
+        <CreditsPanel insurers={insurers} />
         {insurers.some((i) => i.outstanding_amount > 0) && (
           <div className="bg-white rounded-xl border shadow-sm p-4" data-testid="insurer-balances">
             <p className="text-sm font-semibold text-slate-800 mb-2">Solde dû par assureur</p>

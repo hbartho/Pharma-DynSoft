@@ -154,7 +154,11 @@ export const AccountingSummary = ({ formatAmount, range }) => {
             <Row label="Ventes avec prise en charge" value={formatAmount(data.insurance_sales)} badge={`${data.insurance?.sales_count ?? 0}`} />
             <Row label="Bordereaux émis sur la période" value={`${data.insurance?.statements_created ?? 0}`} />
             <Row label="Rejets assureurs (reportés en dettes clients)" value={formatAmount(data.insurance?.rejected_period)} negative badge={`${data.insurance?.rejected_count ?? 0}`} />
-            <Row label="Solde dû par les assureurs" value={formatAmount(data.insurance?.outstanding)} bold />
+            {data.insurance?.returns_insurer_part > 0 && <Row label="Retours sur ventes assurées — part assureur" value={formatAmount(data.insurance.returns_insurer_part)} negative />}
+            {data.insurance?.credits_period > 0 && <Row label="Avoirs dus aux assureurs créés" value={formatAmount(data.insurance.credits_period)} badge={`${data.insurance.credits_count ?? 0}`} />}
+            {data.insurance?.credits_pending > 0 && <Row label="Avoirs à déduire des prochains bordereaux" value={formatAmount(data.insurance.credits_pending)} />}
+            {data.insurance?.credit_refunds_period > 0 && <Row label="Avoirs remboursés aux assureurs (décaissés)" value={formatAmount(data.insurance.credit_refunds_period)} negative badge={`${data.insurance.credit_refunds_count ?? 0}`} />}
+            <Row label="Solde net dû par les assureurs (avoirs déduits)" value={formatAmount(data.insurance?.outstanding)} bold />
             {(data.insurance?.payments_items?.length || 0) > 0 && (
               <details className="mt-1" data-testid="insurance-payments-details">
                 <summary className="text-xs text-slate-500 cursor-pointer hover:text-slate-700">Détail des règlements assureurs</summary>

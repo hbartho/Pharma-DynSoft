@@ -1,6 +1,7 @@
 """Assurance : assureurs, entreprises, cartes d'assuré / ayants droit, créances, bordereaux et règlements."""
 import uuid
 from datetime import datetime, timezone, timedelta, date
+from pydantic import BaseModel
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Depends, Query
@@ -87,6 +88,7 @@ def _credit_dict(c: InsuranceCredit) -> dict:
         "statement_id": str(c.statement_id) if c.statement_id else None,
         "created_at": c.created_at.isoformat() if c.created_at else None,
         "applied_at": c.applied_at.isoformat() if c.applied_at else None,
+        "refund": c.refund,
     }
 
 
@@ -375,6 +377,32 @@ def list_credits(insurer_id: Optional[str] = None, status: Optional[str] = None,
         if status and status != "all":
             q = q.filter(InsuranceCredit.status == status)
         return [_credit_dict(c) for c in q.order_by(InsuranceCredit.created_at.desc()).limit(300).all()]
+
+
+class CreditRefundIn(BaseModel):
+    method: str = "transfer"
+    reference: Optional[str] = None
+    notes: Optional[str] = None
+    date: Optional[date] = None
+
+
+@router.post("/credits/{credit_id}/refund")
+def refund_credit(credit_id: str, data: CreditRefundIn, current_user: dict = Depends(require_role(ADMIN))):
+    """Solde un avoir par remboursement direct à l'assureur (virement, chèque…) au lieu de le déduire du prochain bordereau."""
+    with _session() as session:
+        c = session.query(InsuranceCredit).filter(InsuranceCredit.id == _uuid(credit_id, "Avoir")).with_for_update().first()
+        if not c:
+            raise HTTPException(status_code=404, detail="Avoir non trouvé")
+        if c.status != "pending":
+            raise HTTPException(status_code=400, detail="Cet avoir est déjà soldé (déduit d'un bordereau ou remboursé)")
+        c.status = "refunded"
+        c.refund = {
+            "date": (data.date or datetime.now(timezone.utc).date()).isoformat(), "method": data.method,
+            "reference": data.reference, "notes": data.notes, "amount": float(c.amount or 0),
+            "recorded_by": current_user.get("employee_code"), "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        session.flush()
+        return _credit_dict(c)
 
 
 @router.get("/claims")

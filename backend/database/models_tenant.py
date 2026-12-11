@@ -1066,9 +1066,10 @@ class InsuranceCredit(Base, UUIDMixin, TimestampMixin):
     beneficiary_name = Column(String(255), nullable=True)
     amount = Column(Float, nullable=False)
     reason = Column(Text, nullable=True)
-    status = Column(String(20), default="pending", nullable=False)  # pending | applied
+    status = Column(String(20), default="pending", nullable=False)  # pending | applied | refunded
     statement_id = Column(UUID(as_uuid=True), ForeignKey("insurance_statements.id"), nullable=True, index=True)
     applied_at = Column(DateTime(timezone=True), nullable=True)
+    refund = Column(JSON, nullable=True)  # {date, method, reference, notes, recorded_by, created_at}
     created_by = Column(String(50), nullable=True)
 
 

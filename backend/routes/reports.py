@@ -581,6 +581,9 @@ if DATABASE_TYPE == "postgresql":
             ins_credits_period = session.query(InsuranceCredit).filter(InsuranceCredit.created_at >= start, InsuranceCredit.created_at < end).all()
             ins_credits_total = sum(float(c.amount or 0) for c in ins_credits_period)
             ins_credits_pending = float(session.query(func.coalesce(func.sum(InsuranceCredit.amount), 0)).filter(InsuranceCredit.status == "pending").scalar() or 0)
+            # Avoirs remboursés directement aux assureurs (sortie de trésorerie, à la date du remboursement)
+            ins_credit_refunds = [c.refund for c in session.query(InsuranceCredit).filter(InsuranceCredit.status == "refunded").all() if c.refund and _in_period(c.refund)]
+            ins_credit_refunds_total = sum(float(r.get("amount") or 0) for r in ins_credit_refunds)
 
             return {
                 "start_date": sd.isoformat(),
@@ -600,6 +603,8 @@ if DATABASE_TYPE == "postgresql":
                     "credits_period": round(ins_credits_total, 2),
                     "credits_count": len(ins_credits_period),
                     "credits_pending": round(ins_credits_pending, 2),
+                    "credit_refunds_period": round(ins_credit_refunds_total, 2),
+                    "credit_refunds_count": len(ins_credit_refunds),
                 },
                 "sales": {
                     "count": len(sales),
@@ -638,7 +643,7 @@ if DATABASE_TYPE == "postgresql":
                     "write_offs_count": len(sup_write_offs_items),
                     "write_offs_items": sup_write_offs_items,
                 },
-                "net_cash_flow": round(net_sales - credit_part - insurance_part + debt_payments_total + ins_payments_total - returns_total - sup_payments_total, 2),
+                "net_cash_flow": round(net_sales - credit_part - insurance_part + debt_payments_total + ins_payments_total - returns_total - sup_payments_total - ins_credit_refunds_total, 2),
             }
 
     @router.get("/accounting-summary")
@@ -695,6 +700,8 @@ if DATABASE_TYPE == "postgresql":
             rows.append(("", f"Avoirs dus aux assureurs créés sur la période ({ins.get('credits_count', 0)})", fmt(ins.get('credits_period', 0))))
         if ins.get('credits_pending'):
             rows.append(("", "Avoirs à déduire des prochains bordereaux", fmt(ins.get('credits_pending', 0))))
+        if ins.get('credit_refunds_period'):
+            rows.append(("", f"Avoirs remboursés directement aux assureurs ({ins.get('credit_refunds_count', 0)}) — sortie de trésorerie", f"- {fmt(ins.get('credit_refunds_period', 0))}"))
         rows.append(("", "Solde net dû par les assureurs (toutes périodes, avoirs déduits)", fmt(ins.get('outstanding', 0))))
         for w in ins.get('payments_items') or []:
             ref = f" · {w['reference']}" if w['reference'] else ""
