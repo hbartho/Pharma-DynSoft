@@ -198,6 +198,7 @@ export default function PlatformAdmin() {
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   const listType = tab === 'shops' ? 'shop' : 'pharmacy';
+  const caMonth = (type) => pharmacies.filter((p) => type === 'all' || (p.business_type || 'pharmacy') === type).reduce((s, p) => s + (stats?.[p.slug]?.ca_month || 0), 0);
   const isShopList = listType === 'shop';
   const listed = pharmacies.filter((p) => (p.business_type || 'pharmacy') === listType);
   const openCreate = () => { setForm({ ...emptyForm, business_type: listType }); setShowCreate(true); };
@@ -266,9 +267,15 @@ export default function PlatformAdmin() {
               <TrendingUp className="w-5 h-5 text-amber-600" strokeWidth={1.5} />
               <div className="min-w-0">
                 <p className="text-xl font-bold text-slate-900 truncate" data-testid="total-ca-month">
-                  {stats ? fmtGNF(Object.values(stats).reduce((s, v) => s + (v.ca_month || 0), 0)) : '—'}
+                  {stats ? fmtGNF(caMonth('all')) : '—'}
                 </p>
-                <p className="text-sm text-slate-500">CA du mois (toutes)</p>
+                <p className="text-sm text-slate-500">CA du mois (total)</p>
+                {stats && (
+                  <div className="mt-1.5 space-y-0.5 text-xs" data-testid="ca-month-split">
+                    <p className="text-teal-700 truncate">Pharmacies : <strong data-testid="ca-month-pharmacy">{fmtGNF(caMonth('pharmacy'))}</strong></p>
+                    <p className="text-sky-700 truncate">Boutiques : <strong data-testid="ca-month-shop">{fmtGNF(caMonth('shop'))}</strong></p>
+                  </div>
+                )}
               </div>
             </div>
           </div>

@@ -1225,4 +1225,8 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 
 ## 2026-12-12 — Messages
 - DELETE /api/products : 409 clair conseillant la désactivation si l article a un historique (IntegrityError capturée)
-- Abonnements : titre « pharmacies et boutiques », colonne « Commerce »
+- Abonnements : titre « Abonnements annuels », colonne « Commerce »
+
+## 2026-12-12 — Plateforme : filtres
+- Abonnements : filtre Tous / Pharmacies / Boutiques (compteurs et encaissé recalculés), badge type par ligne ; API ajoute business_type + paid_this_year par commerce
+- Carte CA du mois : total + détail Pharmacies / Boutiques

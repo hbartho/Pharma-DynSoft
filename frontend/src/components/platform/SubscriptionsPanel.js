@@ -104,31 +104,44 @@ export const SubscriptionsPanel = () => {
   const [data, setData] = useState(null);
   const [config, setConfig] = useState(null);
   const [paying, setPaying] = useState(null);
+  const [filter, setFilter] = useState('all');
   const load = useCallback(() => api.get('/platform/subscriptions').then((r) => setData(r.data)).catch((e) => toast.error(apiError(e, 'Chargement des abonnements impossible'))), []);
   useEffect(() => { load(); }, [load]);
   const refreshTarget = async () => { const r = await api.get('/platform/subscriptions'); setData(r.data); if (paying) setPaying(r.data.items.find((i) => i.slug === paying.slug) || null); };
   if (!data) return null;
+  const items = filter === 'all' ? data.items : data.items.filter((i) => (i.business_type || 'pharmacy') === filter);
+  const paidYear = items.reduce((s, i) => s + (i.paid_this_year || 0), 0);
+  const expiringCount = items.filter((i) => i.status === 'expiring').length;
+  const expiredCount = items.filter((i) => i.status === 'expired' || i.status === 'suspended').length;
   return (
     <section className="bg-white rounded-xl rounded-tl-none border border-slate-200" data-testid="subscriptions-panel">
       <div className="px-5 py-4 border-b flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-amber-100 rounded-lg"><Wallet className="w-5 h-5 text-amber-700" strokeWidth={1.5} /></div>
-          <div><h2 className="font-semibold text-slate-900">Abonnements annuels des pharmacies et boutiques</h2><p className="text-xs text-slate-500">Avertissement {data.warning_days} j avant l'échéance · désactivation automatique {data.grace_days} j après</p></div>
+          <div><h2 className="font-semibold text-slate-900">Abonnements annuels</h2><p className="text-xs text-slate-500">Avertissement {data.warning_days} j avant l'échéance · désactivation automatique {data.grace_days} j après</p></div>
+        </div>
+        <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50" data-testid="subscriptions-filter">
+          {[['all', 'Tous'], ['pharmacy', 'Pharmacies'], ['shop', 'Boutiques']].map(([k, l]) => (
+            <button key={k} type="button" onClick={() => setFilter(k)} data-testid={`subscriptions-filter-${k}`}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${filter === k ? (k === 'shop' ? 'bg-sky-600 text-white' : 'bg-teal-700 text-white') : 'text-slate-600 hover:bg-white'}`}>
+              {l} ({k === 'all' ? data.items.length : data.items.filter((i) => (i.business_type || 'pharmacy') === k).length})
+            </button>
+          ))}
         </div>
         <div className="flex gap-4 text-sm">
-          <div className="text-right"><p className="text-xs text-slate-500">Encaissé cette année</p><p className="font-bold text-emerald-700" data-testid="subscriptions-paid-year">{fmtGNF(data.paid_this_year)}</p></div>
-          <div className="text-right"><p className="text-xs text-slate-500">Échéances proches</p><p className={`font-bold ${data.expiring_count ? 'text-amber-600' : 'text-slate-700'}`} data-testid="subscriptions-expiring">{data.expiring_count}</p></div>
-          <div className="text-right"><p className="text-xs text-slate-500">Échues</p><p className={`font-bold ${data.expired_count ? 'text-red-600' : 'text-slate-700'}`} data-testid="subscriptions-overdue">{data.expired_count}</p></div>
+          <div className="text-right"><p className="text-xs text-slate-500">Encaissé cette année</p><p className="font-bold text-emerald-700" data-testid="subscriptions-paid-year">{fmtGNF(paidYear)}</p></div>
+          <div className="text-right"><p className="text-xs text-slate-500">Échéances proches</p><p className={`font-bold ${expiringCount ? 'text-amber-600' : 'text-slate-700'}`} data-testid="subscriptions-expiring">{expiringCount}</p></div>
+          <div className="text-right"><p className="text-xs text-slate-500">Échues</p><p className={`font-bold ${expiredCount ? 'text-red-600' : 'text-slate-700'}`} data-testid="subscriptions-overdue">{expiredCount}</p></div>
         </div>
       </div>
       <table className="w-full text-sm">
         <thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-5 py-2.5 font-medium">Commerce</th><th className="text-right px-4 py-2.5 font-medium">Montant annuel</th><th className="text-left px-4 py-2.5 font-medium">Statut</th><th className="text-left px-4 py-2.5 font-medium hidden md:table-cell">Couverte jusqu'au</th><th className="text-left px-4 py-2.5 font-medium hidden lg:table-cell">Dernier paiement</th><th className="px-4 py-2.5" /></tr></thead>
-        <tbody className="divide-y">{data.items.map((i) => {
+        <tbody className="divide-y">{items.map((i) => {
           const st = STATUS[i.status] || STATUS.unconfigured; const Icon = st.icon;
           const danger = i.status === 'expired' || i.status === 'suspended';
           return (
             <tr key={i.slug} className={danger ? 'bg-red-50/60' : i.status === 'expiring' ? 'bg-amber-50/60' : ''} data-testid={`subscription-row-${i.slug}`}>
-              <td className="px-5 py-3"><p className={`font-medium ${danger ? 'text-red-800' : 'text-slate-900'}`}>{i.name}</p>{!i.is_active && <p className="text-xs text-slate-500">{i.auto_suspended ? 'désactivée automatiquement (abonnement impayé)' : 'désactivée'}</p>}</td>
+              <td className="px-5 py-3"><p className={`font-medium flex items-center gap-2 ${danger ? 'text-red-800' : 'text-slate-900'}`}>{i.name}<span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${i.business_type === 'shop' ? 'bg-sky-100 text-sky-700' : 'bg-teal-100 text-teal-700'}`}>{i.business_type === 'shop' ? 'Boutique' : 'Pharmacie'}</span></p>{!i.is_active && <p className="text-xs text-slate-500">{i.auto_suspended ? 'désactivée automatiquement (abonnement impayé)' : 'désactivée'}</p>}</td>
               <td className="px-4 py-3 text-right text-slate-700">{i.configured ? fmtGNF(i.annual_fee) : '—'}</td>
               <td className="px-4 py-3"><span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${st.cls}`} data-testid={`subscription-status-${i.slug}`}>{Icon && <Icon className="w-3 h-3" />}{st.label}</span></td>
               <td className="px-4 py-3 hidden md:table-cell">{i.paid_until ? <span className={danger ? 'text-red-700 font-semibold' : i.status === 'expiring' ? 'text-amber-700 font-semibold' : 'text-slate-700'} data-testid={`subscription-until-${i.slug}`}>{fmtDate(i.paid_until)} · {daysLabel(i)}</span> : <span className="text-slate-400">—</span>}</td>

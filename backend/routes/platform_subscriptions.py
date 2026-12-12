@@ -49,6 +49,9 @@ def list_subscriptions(current_user: dict = Depends(require_super_admin)):
             by_slug.setdefault(p.tenant_slug, []).append(p)
         items = [sub.enforce(session, t, by_slug.get(t.slug, []), today) for t in tenants]
         year = today.strftime("%Y")
+        for t, item in zip(tenants, items):
+            item["business_type"] = t.business_type or "pharmacy"
+            item["paid_this_year"] = round(sum(float(p.amount) for p in by_slug.get(t.slug, []) if p.paid_at.strftime("%Y") == year), 2)
         return {"items": items, "today": today.isoformat(), "warning_days": sub.WARNING_DAYS, "grace_days": sub.GRACE_DAYS,
                 "expiring_count": sum(1 for i in items if i["status"] == "expiring"),
                 "expired_count": sum(1 for i in items if i["status"] in ("expired", "suspended")),
