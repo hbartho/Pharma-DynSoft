@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, CreditCard, Loader2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, CreditCard, Loader2, FileDown } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '../ui/button';
 import api from '../../services/api';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -101,6 +103,19 @@ export const MemberHistoryDialog = ({ member, onClose }) => {
     placeholderData: (prev) => prev,
   });
   const t = data?.totals;
+  const [downloading, setDownloading] = useState(false);
+  const downloadPdf = async () => {
+    setDownloading(true);
+    try {
+      const res = await api.get(`/insurance/members/${member.id}/history/pdf?${params.toString()}`, { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url; link.download = `releve_assure_${member.card_number}.pdf`;
+      document.body.appendChild(link); link.click(); link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (e) { toast.error('Impossible de générer le PDF'); }
+    finally { setDownloading(false); }
+  };
   return (
     <Dialog open={!!member} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-5xl max-h-[92vh] overflow-y-auto" data-testid="member-history-dialog">
@@ -114,6 +129,9 @@ export const MemberHistoryDialog = ({ member, onClose }) => {
           <div><Label className="text-xs">Du</Label><Input type="date" value={range.start} onChange={(e) => setRange({ ...range, start: e.target.value })} data-testid="member-history-start" /></div>
           <div><Label className="text-xs">Au</Label><Input type="date" value={range.end} onChange={(e) => setRange({ ...range, end: e.target.value })} data-testid="member-history-end" /></div>
           {data && <p className="text-xs text-slate-500 pb-2">Période affichée : {fmtDate(data.period.start)} → {fmtDate(data.period.end)}{!range.start && !range.end ? ' (période du plafond par défaut)' : ''}</p>}
+          <Button type="button" variant="outline" className="ml-auto rounded-full" onClick={downloadPdf} disabled={!data || downloading} data-testid="member-history-pdf-button">
+            {downloading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileDown className="w-4 h-4 mr-2" />} Relevé PDF
+          </Button>
         </div>
         {isLoading && !data && <div className="py-10 text-center text-slate-500"><Loader2 className="w-5 h-5 animate-spin inline mr-2" />Chargement…</div>}
         {error && <p className="text-sm text-red-600" data-testid="member-history-error">{error?.response?.data?.detail || 'Erreur de chargement'}</p>}

@@ -347,6 +347,117 @@ def member_history(member_id: str, start: Optional[str] = None, end: Optional[st
         }
 
 
+@router.get("/members/{member_id}/history/pdf")
+def member_history_pdf(member_id: str, start: Optional[str] = None, end: Optional[str] = None,
+                       current_user: dict = Depends(get_current_user)):
+    """Relevé imprimable de la carte d'assuré (à remettre au patient ou à l'entreprise)."""
+    import io
+    from fastapi.responses import StreamingResponse
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.units import cm
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+    from database.repositories import SettingsRepository
+
+    h = member_history(member_id, start, end, current_user)
+    m, t, period = h["member"], h["totals"], h["period"]
+    settings = SettingsRepository().get_all()
+    pharmacy = {k: (settings.get(k) or "").strip() for k in ("pharmacy_name", "pharmacy_address", "pharmacy_phone", "pharmacy_email")}
+    pharmacy["pharmacy_name"] = pharmacy["pharmacy_name"] or "DynPharma"
+
+    def gnf(v) -> str:
+        return f"{float(v or 0):,.0f}".replace(",", " ") + " GNF"
+
+    def d(v) -> str:
+        if not v:
+            return ""
+        return (datetime.fromisoformat(v) if isinstance(v, str) else v).strftime("%d/%m/%Y")
+
+    styles = getSampleStyleSheet()
+    h1 = ParagraphStyle("h1", parent=styles["Title"], fontSize=14, alignment=0, spaceAfter=2, textColor=colors.HexColor("#0f172a"))
+    small = ParagraphStyle("sm", parent=styles["Normal"], fontSize=8.5, leading=11, textColor=colors.HexColor("#334155"))
+    muted = ParagraphStyle("mu", parent=small, textColor=colors.HexColor("#64748b"))
+    bold = ParagraphStyle("b", parent=small, fontName="Helvetica-Bold", textColor=colors.HexColor("#0f172a"))
+    cell = ParagraphStyle("c", parent=styles["Normal"], fontSize=8, leading=10)
+    item = ParagraphStyle("ic", parent=cell, fontSize=7.2, leading=9, textColor=colors.HexColor("#475569"))
+    item_ok = ParagraphStyle("iok", parent=item, textColor=colors.HexColor("#0f766e"))
+    item_no = ParagraphStyle("ino", parent=item, textColor=colors.HexColor("#b91c1c"))
+    grid = colors.HexColor("#cbd5e1")
+    status_label = {"pending": "En attente", "submitted": "Sur bordereau", "paid": "Réglée", "rejected": "Rejetée", "cancelled": "Annulée (retour)"}
+
+    header = Table([[
+        [Paragraph(pharmacy["pharmacy_name"], h1)] + [Paragraph(v, muted) for v in (pharmacy["pharmacy_address"], pharmacy["pharmacy_phone"], pharmacy["pharmacy_email"]) if v],
+        [Paragraph("Assuré", muted), Paragraph(m["customer_name"] or "", bold)] + [Paragraph(x, small) for x in (
+            f"Carte n° {m['card_number']}", m.get("insurer_name") or "", m.get("employer_name") or "", m.get("customer_phone") or "") if x],
+    ]], colWidths=[10 * cm, 8 * cm])
+    header.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+    meta = Table([[Paragraph("<b>RELEVÉ DE CARTE D'ASSURÉ</b>", ParagraphStyle("t", parent=small, fontSize=11, leading=14)),
+                   Paragraph(f"Période : <b>{d(period['start'])} → {d(period['end'])}</b>", small),
+                   Paragraph(f"Taux : <b>{m['coverage_rate']:.0f} %</b>", small)]], colWidths=[8 * cm, 6.5 * cm, 3.5 * cm])
+    meta.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f1f5f9")), ("BOX", (0, 0), (-1, -1), 0.5, grid),
+                              ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+
+    summary_rows = [[f"Ventes assurées ({t['sales_count']})", gnf(t["sales_total"])], ["Part prise en charge par l'assurance", gnf(t["covered"])],
+                    ["Part payée par l'assuré", gnf(t["patient"])]]
+    if t["rejected"]:
+        summary_rows.append(["Rejets de l'assureur", f"- {gnf(t['rejected'])}"])
+    if t["returns_count"]:
+        summary_rows.append([f"Retours ({t['returns_count']}) : remboursé à l'assuré / part assureur", f"{gnf(t['returns_client'])} / {gnf(t['returns_insurer'])}"])
+    if t["ceiling_amount"] is not None:
+        label = {"month": "ce mois", "year": "cette année"}.get(period.get("ceiling_period"), "")
+        summary_rows += [[f"Plafond {label}".strip(), gnf(t["ceiling_amount"])], [f"Plafond consommé {label}".strip(), gnf(t["ceiling_used"])], ["Reste disponible", gnf(t["ceiling_remaining"])]]
+    summary = Table(summary_rows, colWidths=[11 * cm, 7 * cm])
+    summary.setStyle(TableStyle([("FONTSIZE", (0, 0), (-1, -1), 8.5), ("ALIGN", (1, 0), (1, -1), "RIGHT"), ("GRID", (0, 0), (-1, -1), 0.3, grid),
+                                 ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f8fafc")), ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
+                                 ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
+
+    rows = [["Date", "N° vente", "Bénéficiaire", "Montant", "Assurance", "Assuré", "Statut"]]
+    style = [("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f766e")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+             ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"), ("FONTSIZE", (0, 0), (-1, -1), 8), ("ALIGN", (3, 1), (5, -1), "RIGHT"),
+             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("GRID", (0, 0), (-1, -1), 0.3, grid)]
+    for s_ in h["sales"]:
+        r = len(rows)
+        rows.append([d(s_["sale_date"]), s_["sale_number"] or "", Paragraph(s_["beneficiary_name"] or "", cell), gnf(s_["sale_total"]), gnf(s_["covered_amount"]),
+                     gnf(s_["patient_amount"]), Paragraph(status_label.get(s_["status"], s_["status"]) + (f"<br/>{s_['statement_number']}" if s_.get("statement_number") else ""), cell)])
+        style += [("BACKGROUND", (0, r), (-1, r), colors.HexColor("#f1f5f9")), ("FONTNAME", (0, r), (-1, r), "Helvetica-Bold")]
+        for it in s_["items"]:
+            r = len(rows)
+            rows.append(["", Paragraph(f"• {it['product_name']}", item), Paragraph(f"{it['quantity']} × {gnf(it['unit_price'])}", item), Paragraph(gnf(it["amount"]), item),
+                         Paragraph("Remboursable" if it["refundable"] else "Non remboursable", item_ok if it["refundable"] else item_no), "", ""])
+            style += [("SPAN", (1, r), (1, r)), ("SPAN", (4, r), (6, r)), ("ALIGN", (4, r), (6, r), "LEFT"), ("TOPPADDING", (0, r), (-1, r), 1), ("BOTTOMPADDING", (0, r), (-1, r), 1)]
+    if len(rows) == 1:
+        rows.append([Paragraph("Aucune vente assurée sur la période", muted), "", "", "", "", "", ""])
+        style.append(("SPAN", (0, 1), (-1, 1)))
+    sales_table = Table(rows, colWidths=[1.9 * cm, 2.6 * cm, 3.6 * cm, 2.3 * cm, 2.3 * cm, 2.1 * cm, 3.2 * cm], repeatRows=1)
+    sales_table.setStyle(TableStyle(style))
+
+    elements = [header, Spacer(1, 0.4 * cm), meta, Spacer(1, 0.4 * cm), summary, Spacer(1, 0.4 * cm),
+                Paragraph("<b>Ventes assurées</b>", small), Spacer(1, 0.1 * cm), sales_table]
+    if h["returns"]:
+        rrows = [["Date", "Retour", "Vente", "Produits", "Remb. assuré", "Part assureur"]]
+        rstyle = [("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#b45309")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                  ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"), ("FONTSIZE", (0, 0), (-1, -1), 8), ("ALIGN", (4, 1), (5, -1), "RIGHT"),
+                  ("VALIGN", (0, 0), (-1, -1), "TOP"), ("GRID", (0, 0), (-1, -1), 0.3, grid)]
+        for r_ in h["returns"]:
+            prods = "<br/>".join(f"• {i['product_name']} × {i['quantity']} — assuré {gnf(i['client_refund'])}" + (f" · assureur {gnf(i['insurer_refund'])}" if i["insurer_refund"] else "") for i in r_["items"])
+            if r_.get("reason"):
+                prods += f"<br/><i>{r_['reason']}</i>"
+            rrows.append([d(r_["date"]), r_["return_number"] or "", r_["sale_number"] or "", Paragraph(prods, item), gnf(r_["client_refund"]), gnf(r_["insurer_refund"])])
+        rt = Table(rrows, colWidths=[1.9 * cm, 2.6 * cm, 2.6 * cm, 6.3 * cm, 2.3 * cm, 2.3 * cm], repeatRows=1)
+        rt.setStyle(TableStyle(rstyle))
+        elements += [Spacer(1, 0.4 * cm), Paragraph("<b>Retours</b>", small), Spacer(1, 0.1 * cm), rt]
+    elements += [Spacer(1, 0.6 * cm), Paragraph(f"Document généré le {datetime.now().strftime('%d/%m/%Y à %H:%M')} par {current_user.get('employee_code') or 'DynPharma'} — "
+                                                 "les montants « Assurance » sont ceux facturés à l'assureur, les montants « Assuré » ceux réglés par le patient.", muted)]
+    buf = io.BytesIO()
+    SimpleDocTemplate(buf, pagesize=A4, leftMargin=1.5 * cm, rightMargin=1.5 * cm, topMargin=1.2 * cm, bottomMargin=1.2 * cm,
+                      title=f"Relevé carte {m['card_number']}").build(elements)
+    buf.seek(0)
+    safe_card = "".join(ch for ch in (m["card_number"] or "carte") if ch.isalnum() or ch in "-_")
+    return StreamingResponse(buf, media_type="application/pdf",
+                             headers={"Content-Disposition": f'attachment; filename="releve_assure_{safe_card}_{period["start"]}_{period["end"]}.pdf"'})
+
+
 @router.post("/members")
 def create_member(data: MemberIn, current_user: dict = Depends(require_role(MANAGERS))):
     with _session() as session:

@@ -1062,3 +1062,6 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - `GET /api/insurance/members/{id}/history?start&end` : période par défaut = période du plafond (mois/année) sinon 12 mois ; renvoie ventes assurées (produits remboursables / non, statut, n° bordereau), retours (produits, part client / part assureur), totaux (ventes, part assurance, part client, rejets, avoirs, net assureur) et plafond (montant, consommé, restant).
 - UI : bouton « Historique » (icône horloge) sur chaque ligne de Clients assurés → `components/insurance/MemberHistoryDialog.js` (barre de plafond, cartes de synthèse, ventes dépliables, retours, filtre de dates).
 - PDF bordereau : sous chaque avoir, lignes des produits retournés avec « Remboursé au client / Part assureur » ; libellé « TOTAL AVOIRS » corrigé (était masqué par le span).
+
+## 2026-12 — Relevé PDF de carte d'assuré
+- `GET /api/insurance/members/{id}/history/pdf?start&end` (A4 portrait) : en-tête pharmacie + assuré (carte, assureur, entreprise), synthèse (ventes, part assurance, part assuré, rejets, retours, plafond / consommé / restant), ventes détaillées par produit (remboursable / non, statut, bordereau), retours (produits, remboursé à l'assuré / part assureur). Bouton « Relevé PDF » dans la fenêtre Historique (respecte le filtre de dates).
