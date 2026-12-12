@@ -1171,3 +1171,22 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Modèle simplifié : nom, prix_achat, prix_vente, catégorie, unité, code_barres, stock, vente_au_poids, rayon
 - Téléchargement du modèle vide
 - Création automatique des catégories manquantes
+
+### Interface d'Accueil Adaptive (12 Décembre 2026)
+#### Switch Pharmacie/Boutique
+- Switch en haut à droite de la page de login
+- Persisté dans localStorage (loginMode)
+- Transition fluide entre les deux modes
+
+#### Mode Pharmacie (Thème Vert)
+- Logo croix verte + "DynPharma"
+- Recherche de produit/pharmacie (PharmacyFinder)
+- Features : Recherche rapide, Offline, Pharmacies de garde, Disponibilité
+- Bouton connexion vert (teal)
+
+#### Mode Boutique (Thème Orange)
+- Icône magasin + "DynShop"
+- Présentation commerce (pas de recherche publique)
+- Features : Vente au poids, Étiquettes, Gestion rayons, Rapports
+- Bouton connexion orange
+- Texte central : "Gérez votre commerce en toute simplicité"

@@ -5,47 +5,162 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../components/ui/dialog';
-import { Building2, KeyRound, Eye, EyeOff, AlertCircle, Mail, Lock, LogIn, Zap, Wifi, MapPin, Pill } from 'lucide-react';
+import { Building2, KeyRound, Eye, EyeOff, AlertCircle, Mail, Lock, LogIn, Zap, Wifi, MapPin, Pill, Store, Scale, Tag, Package, ShoppingBag, BarChart3 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../services/api';
 import loginBg from '../images/pharmacy-login-bg.jpg';
 import { PharmacyFinder } from '../components/PharmacyFinder';
 import { TwoFactorStep } from '../components/TwoFactorStep';
 
-const FEATURES = [
-  { icon: Zap, title: 'Recherche rapide', text: 'Trouvez un produit ou une pharmacie en quelques secondes.' },
-  { icon: Wifi, title: 'Fonctionne offline', text: 'Accédez aux informations même sans connexion internet.' },
-  { icon: MapPin, title: 'Proximité', text: 'Des résultats adaptés à votre ville ou quartier.' },
-  { icon: Pill, title: 'Disponibilité', text: 'Vérifiez le stock en temps réel dans les pharmacies.' },
+// Features pour le mode Pharmacie
+const PHARMACY_FEATURES = [
+  { icon: Zap, title: 'Recherche rapide', text: 'Trouvez un médicament en quelques secondes.' },
+  { icon: Wifi, title: 'Fonctionne offline', text: 'Accédez aux informations même sans connexion.' },
+  { icon: MapPin, title: 'Pharmacies de garde', text: 'Trouvez les pharmacies ouvertes près de vous.' },
+  { icon: Pill, title: 'Disponibilité', text: 'Vérifiez le stock en temps réel.' },
 ];
 
-// Croix de pharmacie (page de connexion uniquement ; le logo DynSoft reste utilisé dans l'application)
-const PharmacyCross = ({ className = '' }) => (
+// Features pour le mode Boutique
+const SHOP_FEATURES = [
+  { icon: Scale, title: 'Vente au poids', text: 'Gérez les quantités décimales facilement.' },
+  { icon: Tag, title: 'Étiquettes', text: 'Imprimez vos étiquettes avec code-barres.' },
+  { icon: Package, title: 'Gestion rayons', text: 'Organisez vos articles par département.' },
+  { icon: BarChart3, title: 'Rapports', text: 'Suivez vos ventes et votre stock en temps réel.' },
+];
+
+// Configuration des thèmes
+const THEMES = {
+  pharmacy: {
+    name: 'DynPharma',
+    tagline: 'Gestion moderne de pharmacie avec fonctionnement offline',
+    loginTagline: 'Accédez à votre compte DynPharma',
+    bgGradient: 'from-teal-900/90 to-emerald-900/90',
+    bgColor: 'bg-teal-900',
+    primaryColor: 'bg-teal-600',
+    accentColor: 'text-teal-700',
+    buttonColor: 'bg-teal-600 hover:bg-teal-700',
+    featureBg: 'bg-teal-600',
+    textMuted: 'text-teal-50',
+    iconFill: '#16a34a',
+    features: PHARMACY_FEATURES,
+  },
+  shop: {
+    name: 'DynShop',
+    tagline: 'Gestion complète de votre commerce avec fonctionnement offline',
+    loginTagline: 'Accédez à votre compte DynShop',
+    bgGradient: 'from-orange-900/90 to-amber-900/90',
+    bgColor: 'bg-orange-900',
+    primaryColor: 'bg-orange-500',
+    accentColor: 'text-orange-600',
+    buttonColor: 'bg-orange-500 hover:bg-orange-600',
+    featureBg: 'bg-orange-500',
+    textMuted: 'text-orange-50',
+    iconFill: '#f97316',
+    features: SHOP_FEATURES,
+  },
+};
+
+// Croix de pharmacie
+const PharmacyCross = ({ className = '', fill = '#16a34a' }) => (
   <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
     <path
       d="M24 6h16a4 4 0 0 1 4 4v10h10a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H44v10a4 4 0 0 1-4 4H24a4 4 0 0 1-4-4V44H10a4 4 0 0 1-4-4V24a4 4 0 0 1 4-4h10V10a4 4 0 0 1 4-4z"
-      fill="#16a34a"
+      fill={fill}
     />
   </svg>
 );
 
-const Brand = ({ size = 'lg' }) => (
-  <div className="flex items-center gap-4">
-    <div className={`${size === 'lg' ? 'w-20 h-20 rounded-3xl' : 'w-16 h-16 rounded-2xl'} bg-white shadow-lg flex items-center justify-center shrink-0`} data-testid="login-brand-cross">
-      <PharmacyCross className={size === 'lg' ? 'w-14 h-14' : 'w-11 h-11'} />
-    </div>
-    <div>
-      <h1 className={`${size === 'lg' ? 'text-4xl sm:text-5xl lg:text-6xl text-white' : 'text-4xl sm:text-5xl text-slate-900'} font-extrabold leading-none tracking-tight`} style={{ fontFamily: 'Manrope, sans-serif' }}>
-        DynPharma
-      </h1>
-      {size === 'lg' && <p className="text-base md:text-lg text-teal-50 mt-2">Gestion moderne de pharmacie avec fonctionnement offline</p>}
-    </div>
-  </div>
+// Icône Boutique
+const ShopIcon = ({ className = '', fill = '#f97316' }) => (
+  <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+    <path
+      d="M8 24h48v4H8zM12 28v24h40V28H12zm4 4h12v10H16V32zm20 0h12v10H36V32z"
+      fill={fill}
+    />
+    <path
+      d="M10 12h44l4 12H6l4-12z"
+      fill={fill}
+    />
+  </svg>
 );
+
+// Composant Brand adaptatif
+const Brand = ({ size = 'lg', mode = 'pharmacy' }) => {
+  const theme = THEMES[mode];
+  const isLarge = size === 'lg';
+  
+  return (
+    <div className="flex items-center gap-4">
+      <div 
+        className={`${isLarge ? 'w-20 h-20 rounded-3xl' : 'w-16 h-16 rounded-2xl'} bg-white shadow-lg flex items-center justify-center shrink-0`} 
+        data-testid="login-brand-icon"
+      >
+        {mode === 'pharmacy' ? (
+          <PharmacyCross className={isLarge ? 'w-14 h-14' : 'w-11 h-11'} fill={theme.iconFill} />
+        ) : (
+          <Store className={`${isLarge ? 'w-14 h-14' : 'w-11 h-11'}`} style={{ color: theme.iconFill }} strokeWidth={1.5} />
+        )}
+      </div>
+      <div>
+        <h1 
+          className={`${isLarge ? 'text-4xl sm:text-5xl lg:text-6xl text-white' : 'text-4xl sm:text-5xl text-slate-900'} font-extrabold leading-none tracking-tight`} 
+          style={{ fontFamily: 'Manrope, sans-serif' }}
+        >
+          {theme.name}
+        </h1>
+        {isLarge && (
+          <p className={`text-base md:text-lg ${theme.textMuted} mt-2`}>
+            {theme.tagline}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// Composant Switch Pharma/Boutique
+const ModeSwitch = ({ mode, onChange }) => {
+  return (
+    <div className="inline-flex items-center bg-white/10 backdrop-blur-sm rounded-full p-1 shadow-lg" data-testid="mode-switch">
+      <button
+        onClick={() => onChange('pharmacy')}
+        className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition-all duration-300 ${
+          mode === 'pharmacy' 
+            ? 'bg-white text-teal-700 shadow-md' 
+            : 'text-white/80 hover:text-white hover:bg-white/10'
+        }`}
+        data-testid="switch-pharmacy"
+      >
+        <PharmacyCross className="w-5 h-5" fill={mode === 'pharmacy' ? '#0f766e' : '#ffffff'} />
+        Pharmacie
+      </button>
+      <button
+        onClick={() => onChange('shop')}
+        className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition-all duration-300 ${
+          mode === 'shop' 
+            ? 'bg-white text-orange-600 shadow-md' 
+            : 'text-white/80 hover:text-white hover:bg-white/10'
+        }`}
+        data-testid="switch-shop"
+      >
+        <Store className="w-5 h-5" strokeWidth={2} />
+        Boutique
+      </button>
+    </div>
+  );
+};
 
 const Login = () => {
   const navigate = useNavigate();
   const { login, verifyTwoFactor, resendTwoFactor } = useAuth();
+  
+  // Mode Pharmacie ou Boutique (persisté dans localStorage)
+  const [mode, setMode] = useState(() => {
+    return localStorage.getItem('loginMode') || 'pharmacy';
+  });
+  
+  const theme = THEMES[mode];
+  
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -67,6 +182,12 @@ const Login = () => {
 
   const [loginError, setLoginError] = useState('');
   const [twoFactor, setTwoFactor] = useState(null);
+
+  // Sauvegarder le mode dans localStorage
+  const handleModeChange = (newMode) => {
+    setMode(newMode);
+    localStorage.setItem('loginMode', newMode);
+  };
 
   const friendlyLoginError = (message, status) => {
     if (!status) return 'Connexion au serveur impossible. Vérifiez votre réseau.';
@@ -98,29 +219,30 @@ const Login = () => {
     setLoading(false);
   };
 
-  const handleTwoFactorVerify = async (code, rememberDevice) => {
-    const res = await verifyTwoFactor(twoFactor.challenge_id, code, rememberDevice);
-    if (res.success) {
+  const handleTwoFactorVerify = async (code) => {
+    const result = await verifyTwoFactor(twoFactor.challenge_id, code);
+    if (result.success) {
       toast.success('Connexion réussie!');
-      navigate(res.user?.role === 'super_admin' ? '/platform' : '/dashboard');
-    } else if (res.status === 410 || res.status === 429) {
-      toast.error(res.message);
-      setTwoFactor(null);
+      navigate(result.user?.role === 'super_admin' ? '/platform' : '/dashboard');
+    } else {
+      toast.error(result.message || 'Code invalide');
+      throw new Error(result.message);
     }
-    return res;
   };
 
   const handleChange = (e) => {
+    setFormData({
+      ...formData,
+      [e.target.name]: e.target.value,
+    });
     setLoginError('');
-    setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
   const handlePasswordChangeSubmit = async (e) => {
     e.preventDefault();
     
-    // Validations
     if (passwordChangeData.newPassword !== passwordChangeData.confirmPassword) {
-      toast.error('Les nouveaux mots de passe ne correspondent pas');
+      toast.error('Les mots de passe ne correspondent pas');
       return;
     }
     
@@ -132,22 +254,13 @@ const Login = () => {
     setChangingPassword(true);
     
     try {
-      // D'abord, se connecter pour vérifier les identifiants actuels
-      const loginResult = await login(passwordChangeData.email, passwordChangeData.currentPassword);
-      
-      if (!loginResult.success) {
-        toast.error('Email ou mot de passe actuel incorrect');
-        setChangingPassword(false);
-        return;
-      }
-      
-      // Ensuite, changer le mot de passe
-      await api.put('/auth/change-password', {
+      await api.post('/auth/change-password', {
+        email: passwordChangeData.email,
         current_password: passwordChangeData.currentPassword,
         new_password: passwordChangeData.newPassword,
       });
       
-      toast.success('Mot de passe mis à jour avec succès');
+      toast.success('Mot de passe changé avec succès');
       setShowPasswordDialog(false);
       setPasswordChangeData({
         email: '',
@@ -155,41 +268,55 @@ const Login = () => {
         newPassword: '',
         confirmPassword: '',
       });
-      
-      // Pré-remplir le formulaire de connexion avec le nouvel email
-      setFormData({
-        email: passwordChangeData.email,
-        password: '',
-      });
-      
     } catch (error) {
-      console.error('Error changing password:', error);
-      toast.error(error.response?.data?.detail || 'Erreur lors du changement de mot de passe');
+      const message = error.response?.data?.detail || 'Erreur lors du changement de mot de passe';
+      toast.error(message);
     } finally {
       setChangingPassword(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex bg-teal-900" style={{ fontFamily: 'Inter, sans-serif' }}>
-      {/* Panneau gauche : image pharmacie + recherche publique */}
+    <div className={`min-h-screen flex ${theme.bgColor} transition-colors duration-500`} style={{ fontFamily: 'Inter, sans-serif' }}>
+      {/* Panneau gauche : image + recherche publique (Pharmacie) ou présentation (Boutique) */}
       <div className="hidden lg:flex lg:w-[61%] relative bg-cover bg-center" style={{ backgroundImage: `url(${loginBg})` }}>
-        <div className="absolute inset-0 bg-gradient-to-br from-teal-900/90 to-emerald-900/90" />
+        <div className={`absolute inset-0 bg-gradient-to-br ${theme.bgGradient} transition-all duration-500`} />
         <div className="relative z-10 flex flex-col justify-between w-full px-10 xl:px-14 py-10 text-white">
-          <Brand size="lg" />
-
-          <div className="my-8 w-full max-w-5xl">
-            <PharmacyFinder variant="dark" />
+          {/* Header avec switch */}
+          <div className="flex items-start justify-between">
+            <Brand size="lg" mode={mode} />
+            <ModeSwitch mode={mode} onChange={handleModeChange} />
           </div>
 
+          {/* Contenu central */}
+          <div className="my-8 w-full max-w-5xl">
+            {mode === 'pharmacy' ? (
+              <PharmacyFinder variant="dark" />
+            ) : (
+              <div className="text-center py-12">
+                <div className={`w-32 h-32 ${theme.featureBg} rounded-3xl mx-auto mb-6 flex items-center justify-center shadow-2xl`}>
+                  <ShoppingBag className="w-16 h-16 text-white" strokeWidth={1.5} />
+                </div>
+                <h2 className="text-3xl font-bold mb-4" style={{ fontFamily: 'Manrope, sans-serif' }}>
+                  Gérez votre commerce en toute simplicité
+                </h2>
+                <p className={`text-lg ${theme.textMuted} max-w-2xl mx-auto`}>
+                  Ventes au poids, gestion des rayons, impression d'étiquettes, suivi des stocks... 
+                  Tout ce dont vous avez besoin pour votre boutique, même sans connexion internet.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Features en bas */}
           <div className="grid grid-cols-4 divide-x divide-white/25" data-testid="login-features">
-            {FEATURES.map(({ icon: Icon, title, text }) => (
+            {theme.features.map(({ icon: Icon, title, text }) => (
               <div key={title} className="flex flex-col items-center text-center px-4">
-                <div className="w-14 h-14 rounded-full bg-teal-600 shadow-lg flex items-center justify-center mb-3">
+                <div className={`w-14 h-14 rounded-full ${theme.featureBg} shadow-lg flex items-center justify-center mb-3 transition-colors duration-300`}>
                   <Icon className="w-7 h-7 text-white" strokeWidth={2} />
                 </div>
                 <p className="font-bold text-base md:text-lg" style={{ fontFamily: 'Manrope, sans-serif' }}>{title}</p>
-                <p className="text-sm text-teal-50/90 mt-1.5 leading-snug">{text}</p>
+                <p className={`text-sm ${theme.textMuted}/90 mt-1.5 leading-snug`}>{text}</p>
               </div>
             ))}
           </div>
@@ -199,14 +326,36 @@ const Login = () => {
       {/* Panneau droit : connexion */}
       <div className="flex-1 flex items-start lg:items-center justify-center px-6 sm:px-10 py-10 bg-slate-50 lg:rounded-l-[2.5rem] lg:-ml-10 relative z-20 shadow-2xl">
         <div className="w-full max-w-lg">
+          {/* Switch mobile */}
+          <div className="lg:hidden flex justify-center mb-6">
+            <ModeSwitch mode={mode} onChange={handleModeChange} />
+          </div>
+          
           <div className="mb-10">
-            <Brand size="sm" />
+            <Brand size="sm" mode={mode} />
           </div>
 
-          {/* Recherche publique sur mobile/tablette : au-dessus de la connexion (le panneau vert est masqué) */}
-          <div className="lg:hidden mb-10" data-testid="pharmacy-finder-mobile">
-            <PharmacyFinder variant="light" />
-          </div>
+          {/* Recherche publique sur mobile/tablette (uniquement pour pharmacie) */}
+          {mode === 'pharmacy' && (
+            <div className="lg:hidden mb-10" data-testid="pharmacy-finder-mobile">
+              <PharmacyFinder variant="light" />
+            </div>
+          )}
+
+          {/* Présentation boutique mobile */}
+          {mode === 'shop' && (
+            <div className="lg:hidden mb-10 p-6 bg-gradient-to-br from-orange-50 to-amber-50 rounded-2xl border border-orange-100">
+              <div className="flex items-center gap-4 mb-3">
+                <div className="w-12 h-12 bg-orange-500 rounded-xl flex items-center justify-center">
+                  <ShoppingBag className="w-6 h-6 text-white" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900">Gestion de boutique</h3>
+                  <p className="text-sm text-slate-600">Ventes, stocks, étiquettes</p>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="bg-white rounded-3xl shadow-sm border border-slate-100 p-7 sm:p-9">
             {twoFactor ? (
@@ -222,13 +371,13 @@ const Login = () => {
               <h2 className="text-4xl font-extrabold text-slate-900 mb-2 tracking-tight" style={{ fontFamily: 'Manrope, sans-serif' }}>
                 Connexion
               </h2>
-              <p className="text-base md:text-lg text-slate-600">Accédez à votre compte DynPharma</p>
+              <p className="text-base md:text-lg text-slate-600">{theme.loginTagline}</p>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-6" data-testid="login-form">
               <div>
-                <Label htmlFor="email" className="flex items-center gap-2 text-base font-semibold text-slate-800">
-                  <Mail className="w-5 h-5 text-teal-700" /> Email
+                <Label htmlFor="email" className={`flex items-center gap-2 text-base font-semibold text-slate-800`}>
+                  <Mail className={`w-5 h-5 ${theme.accentColor}`} /> Email
                 </Label>
                 <Input
                   id="email"
@@ -245,20 +394,18 @@ const Login = () => {
 
               <div>
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="password" className="flex items-center gap-2 text-base font-semibold text-slate-800">
-                    <Lock className="w-5 h-5 text-teal-700" /> Mot de passe
+                  <Label htmlFor="password" className={`flex items-center gap-2 text-base font-semibold text-slate-800`}>
+                    <Lock className={`w-5 h-5 ${theme.accentColor}`} /> Mot de passe
                   </Label>
                   <button
                     type="button"
                     onClick={() => setShowPasswordDialog(true)}
-                    className="text-sm text-teal-700 hover:text-teal-800 font-semibold flex items-center gap-1.5"
-                    data-testid="change-password-link"
+                    className={`text-sm ${theme.accentColor} hover:underline flex items-center gap-1`}
                   >
-                    <KeyRound className="w-4 h-4" />
-                    Changer ?
+                    <KeyRound className="w-3.5 h-3.5" /> Changer ?
                   </button>
                 </div>
-                <div className="relative mt-2">
+                <div className="relative">
                   <Input
                     id="password"
                     name="password"
@@ -267,14 +414,14 @@ const Login = () => {
                     onChange={handleChange}
                     required
                     data-testid="password-input"
+                    className="mt-2 h-12 rounded-xl text-base px-4 pr-12"
                     placeholder="••••••••"
-                    className="h-12 rounded-xl text-base px-4 pr-12"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700"
-                    aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                    className="absolute right-4 top-1/2 -translate-y-1/2 mt-1 text-slate-400 hover:text-slate-600"
+                    tabIndex={-1}
                   >
                     {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                   </button>
@@ -282,129 +429,136 @@ const Login = () => {
               </div>
 
               {loginError && (
-                <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700" data-testid="login-error">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <div className="flex items-center gap-2 text-red-600 text-sm bg-red-50 p-3 rounded-xl" data-testid="login-error">
+                  <AlertCircle className="w-5 h-5 shrink-0" />
                   <span>{loginError}</span>
                 </div>
               )}
 
               <Button
                 type="submit"
+                className={`w-full h-14 text-lg font-semibold rounded-xl ${theme.buttonColor} text-white transition-all duration-300`}
                 disabled={loading}
-                data-testid="login-submit-button"
-                className="w-full h-14 bg-teal-700 hover:bg-teal-800 text-white rounded-2xl text-lg font-semibold transition-all active:scale-[0.98] flex items-center justify-center gap-3"
+                data-testid="login-button"
               >
-                <LogIn className="w-5 h-5" />
-                {loading ? 'Connexion...' : 'Se connecter'}
+                {loading ? (
+                  <span className="flex items-center gap-2">
+                    <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    Connexion en cours...
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-2">
+                    <LogIn className="w-5 h-5" /> Se connecter
+                  </span>
+                )}
               </Button>
             </form>
             </>
             )}
           </div>
 
+          {/* Lien vers la recherche publique (desktop uniquement, mode boutique) */}
+          {mode === 'shop' && (
+            <p className="text-center text-sm text-slate-500 mt-6 hidden lg:block">
+              Vous êtes une pharmacie ?{' '}
+              <button onClick={() => handleModeChange('pharmacy')} className="text-teal-600 hover:underline font-medium">
+                Passez en mode Pharmacie
+              </button>
+            </p>
+          )}
+          
+          {mode === 'pharmacy' && (
+            <p className="text-center text-sm text-slate-500 mt-6 hidden lg:block">
+              Vous gérez une boutique ?{' '}
+              <button onClick={() => handleModeChange('shop')} className="text-orange-600 hover:underline font-medium">
+                Passez en mode Boutique
+              </button>
+            </p>
+          )}
         </div>
       </div>
 
-      {/* Dialog de changement de mot de passe */}
+      {/* Dialog changement de mot de passe */}
       <Dialog open={showPasswordDialog} onOpenChange={setShowPasswordDialog}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2" style={{ fontFamily: 'Manrope, sans-serif' }}>
-              <KeyRound className="w-5 h-5 text-teal-600" />
-              Changer le mot de passe
+            <DialogTitle className="flex items-center gap-2 text-xl">
+              <KeyRound className={`w-5 h-5 ${theme.accentColor}`} />
+              Changer votre mot de passe
             </DialogTitle>
           </DialogHeader>
-          
-          <form onSubmit={handlePasswordChangeSubmit} className="space-y-4">
+          <form onSubmit={handlePasswordChangeSubmit} className="space-y-4 py-4">
             <div>
-              <Label htmlFor="change-email">Email</Label>
+              <Label htmlFor="change-email">Email du compte</Label>
               <Input
                 id="change-email"
                 type="email"
                 value={passwordChangeData.email}
-                onChange={(e) => setPasswordChangeData({...passwordChangeData, email: e.target.value})}
+                onChange={(e) => setPasswordChangeData({ ...passwordChangeData, email: e.target.value })}
                 required
                 className="mt-1"
                 placeholder="votre@email.com"
               />
             </div>
-            
             <div>
               <Label htmlFor="current-password">Mot de passe actuel</Label>
-              <div className="relative mt-1">
+              <div className="relative">
                 <Input
                   id="current-password"
                   type={showCurrentPassword ? 'text' : 'password'}
                   value={passwordChangeData.currentPassword}
-                  onChange={(e) => setPasswordChangeData({...passwordChangeData, currentPassword: e.target.value})}
+                  onChange={(e) => setPasswordChangeData({ ...passwordChangeData, currentPassword: e.target.value })}
                   required
-                  placeholder="••••••••"
-                  className="pr-10"
+                  className="mt-1 pr-10"
                 />
                 <button
                   type="button"
                   onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 mt-0.5 text-slate-400"
                 >
                   {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
-            
             <div>
               <Label htmlFor="new-password">Nouveau mot de passe</Label>
-              <div className="relative mt-1">
+              <div className="relative">
                 <Input
                   id="new-password"
                   type={showNewPassword ? 'text' : 'password'}
                   value={passwordChangeData.newPassword}
-                  onChange={(e) => setPasswordChangeData({...passwordChangeData, newPassword: e.target.value})}
+                  onChange={(e) => setPasswordChangeData({ ...passwordChangeData, newPassword: e.target.value })}
                   required
-                  placeholder="••••••••"
-                  className="pr-10"
+                  className="mt-1 pr-10"
+                  minLength={6}
                 />
                 <button
                   type="button"
                   onClick={() => setShowNewPassword(!showNewPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 mt-0.5 text-slate-400"
                 >
                   {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-              <p className="text-xs text-slate-500 mt-1">Minimum 6 caractères</p>
             </div>
-            
             <div>
               <Label htmlFor="confirm-password">Confirmer le nouveau mot de passe</Label>
               <Input
                 id="confirm-password"
                 type="password"
                 value={passwordChangeData.confirmPassword}
-                onChange={(e) => setPasswordChangeData({...passwordChangeData, confirmPassword: e.target.value})}
+                onChange={(e) => setPasswordChangeData({ ...passwordChangeData, confirmPassword: e.target.value })}
                 required
                 className="mt-1"
-                placeholder="••••••••"
+                minLength={6}
               />
-              {passwordChangeData.newPassword && passwordChangeData.confirmPassword && 
-                passwordChangeData.newPassword !== passwordChangeData.confirmPassword && (
-                <p className="text-xs text-red-500 mt-1">Les mots de passe ne correspondent pas</p>
-              )}
             </div>
-            
-            <DialogFooter className="mt-6">
-              <Button 
-                type="button" 
-                variant="outline" 
-                onClick={() => setShowPasswordDialog(false)}
-              >
+            <DialogFooter className="pt-4">
+              <Button type="button" variant="outline" onClick={() => setShowPasswordDialog(false)}>
                 Annuler
               </Button>
-              <Button 
-                type="submit" 
-                disabled={changingPassword || !passwordChangeData.email || !passwordChangeData.currentPassword || !passwordChangeData.newPassword || !passwordChangeData.confirmPassword}
-                className="bg-teal-700 hover:bg-teal-800"
-              >
-                {changingPassword ? 'Modification...' : 'Modifier'}
+              <Button type="submit" className={theme.buttonColor} disabled={changingPassword}>
+                {changingPassword ? 'Changement...' : 'Changer le mot de passe'}
               </Button>
             </DialogFooter>
           </form>
