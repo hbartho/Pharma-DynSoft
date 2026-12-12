@@ -31,6 +31,28 @@ if DATABASE_TYPE == "postgresql":
             return db_manager.get_tenant_session(get_current_tenant())
         return db_manager.get_tenant_session(get_current_tenant())
     
+    def _insurer_ratio(session, sale, claim) -> float:
+        """Proportion réellement prise en charge par l'assureur sur les produits remboursables de la vente
+        (part assurance d'origine / total facturé des lignes remboursables : tient compte du plafond et des rabais). Repli : taux de la carte."""
+        refundable_total = 0.0
+        for si in (sale.items or []):
+            product = session.query(Product).filter(Product.id == si.product_id).first()
+            if product is not None and not getattr(product, 'non_refundable', False):
+                refundable_total += float(si.final_subtotal if si.final_subtotal is not None else si.subtotal or 0)
+        if refundable_total <= 0:
+            return float(claim.coverage_rate) / 100.0
+        already = 0.0
+        for prev in session.query(SaleReturnModel).filter(SaleReturnModel.sale_id == sale.id).all():
+            already += sum(float(pi.get('insurer_refund') or 0) for pi in (prev.items or []))
+        original_covered = float(claim.covered_amount or 0) + already
+        return max(0.0, min(1.0, original_covered / refundable_total))
+
+    def _refundable_line_amount(original_item, qty: int) -> float:
+        """Montant de la ligne retournée tel que facturé (rabais ligne déduit), base de la répartition client / assureur."""
+        paid = float(original_item.final_subtotal if original_item.final_subtotal is not None else original_item.subtotal or 0)
+        per_unit = paid / original_item.quantity if original_item.quantity else float(original_item.unit_price or 0)
+        return per_unit * qty
+
     def generate_return_number() -> str:
         """Générer un numéro de retour unique"""
         unique_id = str(uuid.uuid4()).replace('-', '')[:8].upper()
@@ -121,6 +143,7 @@ if DATABASE_TYPE == "postgresql":
             if float(getattr(sale, 'insurance_amount', 0) or 0) > 0:
                 claim = session.query(InsuranceClaim).filter(InsuranceClaim.sale_id == sale.id).with_for_update().first()
             insurer_refund_total = 0.0
+            insurer_ratio = _insurer_ratio(session, sale, claim) if claim is not None else 0.0
             
             # Valider les items de retour
             sale_items = {str(item.id): item for item in (sale.items or [])}
@@ -155,7 +178,8 @@ if DATABASE_TYPE == "postgresql":
                 
                 insurer_share = 0.0
                 if claim is not None and product is not None and not getattr(product, 'non_refundable', False):
-                    insurer_share = float(round(item_refund * float(claim.coverage_rate) / 100.0))  # GNF entiers, comme la part assurance
+                    # Produit remboursable : réparti client / assureur selon la proportion réelle de la vente (non remboursable : tout au client)
+                    insurer_share = float(round(_refundable_line_amount(original_item, item_quantity) * insurer_ratio))  # GNF entiers
                     claim_remaining = max(0.0, float(claim.covered_amount) - float(claim.rejected_amount or 0) - insurer_refund_total)
                     insurer_share = min(insurer_share, claim_remaining)
                     insurer_refund_total += insurer_share
@@ -258,6 +282,7 @@ if DATABASE_TYPE == "postgresql":
                 stmt = session.query(InsuranceStatement).filter(InsuranceStatement.id == claim.statement_id).first() if claim.statement_id else None
                 mode = "credit" if (claim.status == "paid" or (stmt is not None and float(stmt.paid_amount or 0) > 0)) else "deduct"
             client_total, insurer_total = 0.0, 0.0
+            insurer_ratio = _insurer_ratio(session, sale, claim) if claim is not None else 0.0
             for item in return_data.items:
                 pid = item.get('product_id') if isinstance(item, dict) else item.product_id
                 qty = int(item.get('quantity') if isinstance(item, dict) else item.quantity)
@@ -269,7 +294,7 @@ if DATABASE_TYPE == "postgresql":
                 if claim is not None:
                     product = session.query(Product).filter(Product.id == uuid.UUID(pid)).first()
                     if product is not None and not getattr(product, 'non_refundable', False):
-                        insurer_share = float(round(item_refund * float(claim.coverage_rate) / 100.0))
+                        insurer_share = float(round(_refundable_line_amount(original, qty) * insurer_ratio))
                         insurer_share = min(insurer_share, max(0.0, float(claim.covered_amount) - float(claim.rejected_amount or 0) - insurer_total))
                 insurer_total += insurer_share
                 client_total += item_refund - insurer_share
