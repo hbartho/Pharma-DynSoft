@@ -48,6 +48,7 @@ import { useCurrentShift, useCanOperate } from '../hooks/useShifts';
 import { useShiftEligibility } from '../hooks/useShiftSchedules';
 import { markupOf } from '../lib/pricing';
 import { searchProducts } from '../lib/productSearch';
+import { uuid } from '../lib/utils';
 
 const Supplies = () => {
   const { user } = useAuth();
@@ -349,7 +350,7 @@ const Supplies = () => {
     } else {
       // Ajouter un nouvel item
       const newItem = {
-        id: crypto.randomUUID(),
+        id: uuid(),
         product_id: itemForm.product_id,
         product_name: product.name,
         quantity: quantity,
@@ -651,7 +652,7 @@ const Supplies = () => {
         
         return {
           ...item,
-          id: item.id || crypto.randomUUID(), // Assurer un ID pour chaque item
+          id: item.id || uuid(), // Assurer un ID pour chaque item
           prix_public_base: prixPublicBase,
           prix_public_modifie: prixPublicModifie,
           prix_ttc: prixTTC,

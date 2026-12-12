@@ -194,7 +194,7 @@ const PromoCodes = () => {
   };
 
   const copyCode = (code) => {
-    navigator.clipboard.writeText(code);
+    navigator.clipboard?.writeText(code);
     toast.success('Code copié !');
   };
 

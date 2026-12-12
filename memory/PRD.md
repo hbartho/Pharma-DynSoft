@@ -1068,3 +1068,7 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 
 ## 2026-12 — Alerte plafond à la vente
 - `SaleInsuranceBlock.js` : dès la sélection d'un client assuré avec plafond, bandeau ambre si (consommé + part assurance de la vente en cours) ≥ 80 % du plafond de la période (« Plafond du mois bientôt atteint : X % consommé, après cette vente : Y % ») ; rouge « Plafond atteint » quand la vente dépasse le reste disponible (part assurance limitée, client paie le surplus). Basé sur `used_in_period` / `ceiling_amount` renvoyés par `/insurance/members/by-customer/{id}`.
+
+## 2026-12 — Bug appro : « Ajouter le produit » inactif sur le poste secondaire
+- Cause : `crypto.randomUUID()` (Supplies.js) n'existe qu'en **contexte sécurisé** (HTTPS ou `localhost`). Le poste principal ouvre le serveur local en `localhost`, le poste secondaire en `http://<IP>` → exception silencieuse au clic. Reproduit en preview en supprimant `crypto.randomUUID`.
+- Correctif : helper `uuid()` dans `lib/utils.js` (randomUUID si dispo, sinon UUID v4 via getRandomValues), utilisé dans Supplies.js (ajout d'une ligne + duplication d'appro). `navigator.clipboard` rendu optionnel (PromoCodes) pour la même raison.
