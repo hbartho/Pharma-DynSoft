@@ -1090,3 +1090,57 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 
 ## 2026-12 — Nettoyage
 - Supprimés (jamais importés) : `backend/services/stock_service.py`, `backend/models/stock_lot.py`, `backend/models/stock_movement.py` ; fichiers de tests générés (`backend/tests`, `test_reports/pytest`, `test_insurance_returns.py`), caches `__pycache__` / `.ruff_cache` ; `.gitignore` corrigé (lignes `-e` et doublons issus d'anciens `echo -e`). Les composants shadcn `components/ui/*` non utilisés sont conservés (kit standard).
+
+
+## 2026-12 — Support des boutiques (DynShop)
+
+### Phase 1 : Migrations DB (sans impact pharmacies existantes)
+- `tenants.business_type` VARCHAR(20) : 'pharmacy' (défaut) ou 'shop'
+- `products.stock`, `sale_items.quantity`, `supply_items.quantity`, `stock_movements.quantity` : convertis en DOUBLE PRECISION (Float)
+- `products.sold_by_weight` BOOLEAN : flag pour vente au poids (quantités décimales)
+- `products.min_stock` : devenu nullable (boutiques n'ont pas forcément de seuil)
+- `categories.department` VARCHAR(100) : rayon pour organiser les catégories (boutiques)
+- Migrations : `0002_business_type.py` (master), `0009_shop_support.py` (tenant)
+
+### Phase 2 : Création boutique dans /platform
+- Formulaire de création : choix du type (Pharmacie / Boutique)
+- Badge dans la liste des tenants pour distinguer pharmacies (teal) et boutiques (sky)
+- Import catalogue désactivé pour les boutiques (pas de produits pharmaceutiques)
+- Settings par défaut : `allow_decimal_qty: true` pour les boutiques
+
+### Phase 3 : Vente au poids / quantités décimales
+- Champ `sold_by_weight` dans le formulaire produit
+- Input quantité avec `step="0.1"` pour les produits au poids
+- Affichage "kg" ou "unité" selon le type de produit
+- Badge "au poids" dans le panier pour les produits concernés
+
+### Phase 4 : Rayons (categories.department)
+- Champ "Rayon" dans le formulaire de catégorie
+- Utilisé pour regrouper les catégories par zone dans la boutique
+
+### Phase 5 : Branding conditionnel
+- `config/businessVocabulary.js` : vocabulaire adapté (Pharmacien → Vendeur, Médicament → Article)
+- `useSettings()` expose `isShop`, `isPharmacy`, `vocabulary`, `appName`
+- Menu : pages assurances masquées pour les boutiques
+- Dashboard : "Vue d'ensemble de votre boutique/pharmacie"
+- Footer : "Made by DynPharma" ou "Made by DynShop" selon le contexte
+
+### Fichiers créés/modifiés
+- `frontend/src/config/businessVocabulary.js` (nouveau)
+- `backend/migrations/master/versions/0002_business_type.py` (nouveau)
+- `backend/migrations/tenant/versions/0009_shop_support.py` (nouveau)
+- `backend/database/models_master.py`, `backend/database/models_tenant.py`
+- `backend/models/product.py`
+- `backend/routes/platform.py`
+- `frontend/src/contexts/SettingsContext.js`
+- `frontend/src/components/Layout.js`
+- `frontend/src/components/Footer.js`
+- `frontend/src/pages/Dashboard.js`
+- `frontend/src/pages/Products.js`
+- `frontend/src/pages/Sales.js`
+- `frontend/src/pages/PlatformAdmin.js`
+
+### Boutique de test créée
+- Slug: `ma_boutique_test`
+- Admin: admin@boutique-test.com / BoutiqueTest#2026
+- Type: shop

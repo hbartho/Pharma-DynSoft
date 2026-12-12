@@ -16,7 +16,7 @@ import { todayInTz } from '../utils/timezoneUtils';
 import { getAppTimezone } from '../services/dateService';
 import { DailyCashCard } from '../components/DailyCashCard';
 
-const pharmacyToday = () => new Date(`${todayInTz(getAppTimezone())}T12:00:00`);
+const businessToday = () => new Date(`${todayInTz(getAppTimezone())}T12:00:00`);
 
 // Couleurs pour les modes de paiement
 const PAYMENT_COLORS = {
@@ -44,12 +44,12 @@ const getPaymentIcon = (method) => {
 
 const Dashboard = () => {
   const navigate = useNavigate();
-  const { formatAmount } = useSettings();
+  const { formatAmount, vocabulary, isShop } = useSettings();
   
-  // État pour la date sélectionnée (initialisée au jour de la pharmacie)
-  const [selectedDate, setSelectedDate] = useState(() => pharmacyToday());
+  // État pour la date sélectionnée (initialisée au jour du commerce)
+  const [selectedDate, setSelectedDate] = useState(() => businessToday());
   
-  // Formater la date pour l'API (date locale pharmacie YYYY-MM-DD)
+  // Formater la date pour l'API (date locale YYYY-MM-DD)
   const formattedDate = selectedDate ? format(selectedDate, 'yyyy-MM-dd') : null;
   
   const {
@@ -61,7 +61,7 @@ const Dashboard = () => {
     isSalesByPaymentLoading,
   } = useDashboardData(formattedDate);
 
-  // Vérifier si c'est aujourd'hui (jour de la pharmacie)
+  // Vérifier si c'est aujourd'hui (jour du commerce)
   const isToday = selectedDate && 
     format(selectedDate, 'yyyy-MM-dd') === todayInTz(getAppTimezone());
 
@@ -75,14 +75,14 @@ const Dashboard = () => {
   const goToNextDay = () => {
     const newDate = new Date(selectedDate);
     newDate.setDate(newDate.getDate() + 1);
-    // Ne pas permettre d'aller dans le futur (jour de la pharmacie)
+    // Ne pas permettre d'aller dans le futur
     if (format(newDate, 'yyyy-MM-dd') <= todayInTz(getAppTimezone())) {
       setSelectedDate(newDate);
     }
   };
 
   const goToToday = () => {
-    setSelectedDate(pharmacyToday());
+    setSelectedDate(businessToday());
   };
 
   if (isLoading) {
@@ -102,7 +102,7 @@ const Dashboard = () => {
             Tableau de bord
           </h1>
           <p className="text-slate-600" style={{ fontFamily: 'Inter, sans-serif' }}>
-            Vue d'ensemble de votre pharmacie
+            Vue d'ensemble de votre {isShop ? 'boutique' : 'pharmacie'}
           </p>
         </div>
 

@@ -382,6 +382,8 @@ const Sales = () => {
     
     const existing = cart.find((item) => item.product_id === product.id);
     if (existing) {
+      // Vérifier si le produit se vend au poids (quantités décimales)
+      const increment = product.sold_by_weight ? 0.5 : 1;
       if (existing.quantity >= product.stock) {
         toast.error('Stock insuffisant');
         return;
@@ -389,12 +391,21 @@ const Sales = () => {
       setCart(
         cart.map((item) =>
           item.product_id === product.id
-            ? { ...item, quantity: item.quantity + 1 }
+            ? { ...item, quantity: item.quantity + increment }
             : item
         )
       );
     } else {
-      setCart([...cart, { product_id: product.id, name: product.name, price: product.price, quantity: 1, max_stock: product.stock }]);
+      // Premier ajout : quantité initiale selon le type de produit
+      const initialQty = product.sold_by_weight ? 1.0 : 1;
+      setCart([...cart, { 
+        product_id: product.id, 
+        name: product.name, 
+        price: product.price, 
+        quantity: initialQty, 
+        max_stock: product.stock,
+        sold_by_weight: product.sold_by_weight || false
+      }]);
     }
     toast.success(`${product.name} ajouté au panier`);
     setProductSearch(''); // Vider le champ de recherche après ajout
@@ -404,19 +415,21 @@ const Sales = () => {
     setCart(cart.filter((item) => item.product_id !== productId));
   };
 
-  const updateQuantity = (productId, quantity) => {
-    if (quantity <= 0) {
+  const updateQuantity = (productId, quantity, allowDecimal = false) => {
+    // Supporte les quantités décimales si autorisées (vente au poids)
+    const qty = allowDecimal ? parseFloat(quantity) : parseInt(quantity);
+    if (isNaN(qty) || qty <= 0) {
       removeFromCart(productId);
       return;
     }
     const item = cart.find(i => i.product_id === productId);
-    if (item && quantity > item.max_stock) {
+    if (item && qty > item.max_stock) {
       toast.error('Stock insuffisant');
       return;
     }
     setCart(
       cart.map((item) =>
-        item.product_id === productId ? { ...item, quantity: parseInt(quantity) } : item
+        item.product_id === productId ? { ...item, quantity: qty } : item
       )
     );
   };
@@ -2226,15 +2239,23 @@ const Sales = () => {
                         <div key={item.product_id} className="p-3 bg-slate-50 rounded-lg">
                           <div className="flex items-center gap-3">
                             <div className="flex-1">
-                              <p className="font-medium text-slate-900">{item.name}</p>
-                              <p className="text-sm text-slate-500">{formatAmount(item.price)} / unité</p>
+                              <p className="font-medium text-slate-900">
+                                {item.name}
+                                {item.sold_by_weight && (
+                                  <span className="ml-1 text-xs text-sky-600 bg-sky-50 px-1 rounded">au poids</span>
+                                )}
+                              </p>
+                              <p className="text-sm text-slate-500">
+                                {formatAmount(item.price)} / {item.sold_by_weight ? 'kg' : 'unité'}
+                              </p>
                             </div>
                             <Input
                               type="number"
-                              min="1"
+                              min={item.sold_by_weight ? "0.1" : "1"}
                               max={item.max_stock}
+                              step={item.sold_by_weight ? "0.1" : "1"}
                               value={item.quantity}
-                              onChange={(e) => updateQuantity(item.product_id, e.target.value)}
+                              onChange={(e) => updateQuantity(item.product_id, e.target.value, item.sold_by_weight)}
                               className="w-20"
                               data-testid={`quantity-${item.product_id}`}
                             />

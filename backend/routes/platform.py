@@ -55,6 +55,7 @@ class PharmacyCreate(BaseModel):
     import_products: bool = False
     source_slug: Optional[str] = None  # pharmacie source du catalogue (défaut: pharmacie centrale)
     opening_hours: Optional[dict] = None  # {"enabled": bool, "days": {"mon": {"open","close","closed"}, ...}}
+    business_type: str = "pharmacy"  # 'pharmacy' ou 'shop'
 
 
 class PharmacyUpdate(BaseModel):
@@ -65,6 +66,7 @@ class PharmacyUpdate(BaseModel):
     is_active: Optional[bool] = None
     public_search_enabled: Optional[bool] = None  # visible dans la recherche publique de produits
     opening_hours: Optional[dict] = None
+    business_type: Optional[str] = None  # modification du type (attention: irréversible si données créées)
 
 
 class AdminPasswordReset(BaseModel):
@@ -115,6 +117,7 @@ def _tenant_to_dict(t: Tenant) -> dict:
         "phone": t.phone,
         "email": t.email,
         "is_active": t.is_active,
+        "business_type": getattr(t, 'business_type', 'pharmacy') or 'pharmacy',
         "public_search_enabled": (t.settings or {}).get("public_search_enabled", True),
         "opening_hours": (t.settings or {}).get("opening_hours"),
         "schema": t.database_name,
@@ -311,7 +314,7 @@ def _copy_catalog(source_slug: str, target_slug: str) -> dict:
 
 @router.post("/pharmacies")
 def create_pharmacy(payload: PharmacyCreate, current_user: dict = Depends(require_super_admin)):
-    """Crée une pharmacie : schéma dédié + tables + compte admin + annuaire."""
+    """Crée une pharmacie ou boutique : schéma dédié + tables + compte admin + annuaire."""
     if FORCED_SCHEMA:
         raise HTTPException(status_code=400, detail=f"Ce serveur est dédié à une seule pharmacie (TENANT_SCHEMA={FORCED_SCHEMA}) : création impossible")
     slug = (payload.slug or slugify(payload.name)).lower().strip()
@@ -322,12 +325,17 @@ def create_pharmacy(payload: PharmacyCreate, current_user: dict = Depends(requir
     if len(payload.admin_password) < 6:
         raise HTTPException(status_code=400, detail="Le mot de passe admin doit contenir au moins 6 caractères")
     
+    # Valider le type de commerce
+    business_type = (payload.business_type or "pharmacy").lower().strip()
+    if business_type not in ("pharmacy", "shop"):
+        raise HTTPException(status_code=400, detail="Type de commerce invalide (pharmacy ou shop)")
+    
     admin_email = payload.admin_email.strip().lower()
     
     with db_manager.get_master_session() as session:
         existing = session.query(Tenant).filter(Tenant.slug == slug).first()
         if existing:
-            raise HTTPException(status_code=400, detail=f"Une pharmacie avec le slug '{slug}' existe déjà")
+            raise HTTPException(status_code=400, detail=f"Un commerce avec le slug '{slug}' existe déjà")
     
     if get_directory_entry(admin_email):
         raise HTTPException(status_code=400, detail="Cet email admin est déjà utilisé dans le système")
@@ -335,23 +343,38 @@ def create_pharmacy(payload: PharmacyCreate, current_user: dict = Depends(requir
     # 1. Créer le schéma + tables
     schema = db_manager.create_tenant_schema(slug)
     
-    # 2. Paramètres par défaut de la pharmacie
+    # 2. Paramètres par défaut selon le type de commerce
     from database.repositories import SettingsRepository, UserRepository
     settings_repo = SettingsRepository(slug)
-    settings_repo.set("pharmacy_name", payload.name, "Nom de la pharmacie")
+    
+    # Nom selon le type
+    name_key = "pharmacy_name" if business_type == "pharmacy" else "shop_name"
+    name_desc = "Nom de la pharmacie" if business_type == "pharmacy" else "Nom de la boutique"
+    settings_repo.set(name_key, payload.name, name_desc)
+    # Garder pharmacy_name pour compatibilité (utilisé dans Layout.js)
+    settings_repo.set("pharmacy_name", payload.name, name_desc)
+    
     if payload.address:
-        settings_repo.set("pharmacy_address", payload.address, "Adresse de la pharmacie")
+        settings_repo.set("pharmacy_address", payload.address, "Adresse")
     if payload.phone:
-        settings_repo.set("pharmacy_phone", payload.phone, "Téléphone de la pharmacie")
+        settings_repo.set("pharmacy_phone", payload.phone, "Téléphone")
     if payload.opening_hours:
         settings_repo.set("opening_hours", _clean_hours(payload.opening_hours), "Horaires d'ouverture (fiche publique)")
-        settings_repo.set("on_duty", False, "Pharmacie de garde")
+        if business_type == "pharmacy":
+            settings_repo.set("on_duty", False, "Pharmacie de garde")
+    
     settings_repo.set("currency", "GNF", "Devise")
     settings_repo.set("timezone", "Africa/Conakry", "Fuseau horaire")
-    settings_repo.set("low_stock_threshold", 10, "Seuil de stock faible")
-    settings_repo.set("expiration_alert_days", 30, "Délai d'alerte de péremption")
+    settings_repo.set("business_type", business_type, "Type de commerce (pharmacy ou shop)")
     
-    # 3. Compte admin de la pharmacie
+    # Paramètres spécifiques aux boutiques
+    if business_type == "shop":
+        settings_repo.set("allow_decimal_qty", True, "Autoriser les quantités décimales (vente au poids)")
+    else:
+        settings_repo.set("low_stock_threshold", 10, "Seuil de stock faible")
+        settings_repo.set("expiration_alert_days", 30, "Délai d'alerte de péremption")
+    
+    # 3. Compte admin
     user_repo = UserRepository(slug)
     admin_user = user_repo.create({
         "email": admin_email,
@@ -371,6 +394,7 @@ def create_pharmacy(payload: PharmacyCreate, current_user: dict = Depends(requir
             phone=payload.phone,
             email=payload.email,
             is_active=True,
+            business_type=business_type,
             settings={"opening_hours": _clean_hours(payload.opening_hours)} if payload.opening_hours else {},
             database_name=schema,
         )
@@ -380,16 +404,17 @@ def create_pharmacy(payload: PharmacyCreate, current_user: dict = Depends(requir
     
     upsert_directory_entry(admin_email, slug)
     
-    # 5. Import optionnel du catalogue produits (stock à zéro)
+    # 5. Import optionnel du catalogue produits (stock à zéro) - seulement pour les pharmacies
     imported = None
-    if payload.import_products:
+    if payload.import_products and business_type == "pharmacy":
         source = payload.source_slug or DEFAULT_TENANT
         with db_manager.get_master_session() as session:
             if source != DEFAULT_TENANT and not session.query(Tenant).filter(Tenant.slug == source).first():
                 raise HTTPException(status_code=400, detail=f"Pharmacie source '{source}' introuvable")
         imported = _copy_catalog(source, slug)
     
-    message = f"Pharmacie '{payload.name}' créée avec succès"
+    type_label = "Pharmacie" if business_type == "pharmacy" else "Boutique"
+    message = f"{type_label} '{payload.name}' créée avec succès"
     if imported:
         message += (f" — catalogue importé : {imported['products']} produits, {imported['categories']} catégories, "
                     f"{imported['discount_rules']} règles et {imported['promo_codes']} codes promo (désactivés)")
@@ -407,19 +432,31 @@ def update_pharmacy(slug: str, payload: PharmacyUpdate, current_user: dict = Dep
     with db_manager.get_master_session() as session:
         tenant = session.query(Tenant).filter(Tenant.slug == slug).first()
         if not tenant:
-            raise HTTPException(status_code=404, detail="Pharmacie non trouvée")
+            raise HTTPException(status_code=404, detail="Commerce non trouvé")
         data = payload.model_dump(exclude_none=True)
         if "public_search_enabled" in data:
             tenant.settings = {**(tenant.settings or {}), "public_search_enabled": data.pop("public_search_enabled")}
         if "opening_hours" in data:
             hours = _clean_hours(data.pop("opening_hours"))
             tenant.settings = {**(tenant.settings or {}), "opening_hours": hours}
-            # Également dans les paramètres de la pharmacie (source lue en priorité par la recherche publique)
+            # Également dans les paramètres du commerce (source lue en priorité par la recherche publique)
             from database.repositories import SettingsRepository
             try:
                 SettingsRepository(slug).set("opening_hours", hours, "Horaires d'ouverture (fiche publique)")
             except Exception as exc:
                 logger.warning(f"Horaires {slug} : paramètres tenant non mis à jour ({exc})")
+        # Validation du business_type si fourni
+        if "business_type" in data:
+            bt = data["business_type"].lower().strip()
+            if bt not in ("pharmacy", "shop"):
+                raise HTTPException(status_code=400, detail="Type de commerce invalide (pharmacy ou shop)")
+            data["business_type"] = bt
+            # Mettre à jour les settings pour cohérence
+            from database.repositories import SettingsRepository
+            try:
+                SettingsRepository(slug).set("business_type", bt, "Type de commerce")
+            except Exception:
+                pass
         for key, value in data.items():
             setattr(tenant, key, value)
         session.commit()

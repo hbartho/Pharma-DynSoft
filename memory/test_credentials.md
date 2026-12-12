@@ -1,6 +1,6 @@
-# Credentials de Test DynPharma (multi-pharmacies)
+# Credentials de Test DynPharma/DynShop (multi-tenants)
 
-## Super Admin Plateforme (DynSoft) — gère les pharmacies sur /platform
+## Super Admin Plateforme (DynSoft) — gère les pharmacies et boutiques sur /platform
 - **Super Admin**: superadmin@dynsoftgn.com / DynSoft#2026
 
 ## Pharmacie Centrale (legacy, schéma public)
@@ -19,3 +19,8 @@ Note: la "Pharmacie Test Kaloum" a été supprimée via l'interface /platform.
 
 ## Pharmacie TEST (t_test)
 - **Admin**: testpharma@testpharma.com / Test#2026
+
+## Boutique Test (t_ma_boutique_test) - Type: shop
+- **Admin (Gérant)**: admin@boutique-test.com / BoutiqueTest#2026
+- **business_type**: shop
+- **allow_decimal_qty**: true (quantités décimales activées)

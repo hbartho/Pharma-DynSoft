@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useOffline } from '../contexts/OfflineContext';
+import { useSettings } from '../contexts/SettingsContext';
 import { useCurrentShift, useMarkShiftAlert } from '../hooks/useShifts';
 import { useSettingsQuery } from '../hooks/useSettings';
 import { formatTimeInTz, DEFAULT_TZ } from '../utils/timezoneUtils';
@@ -70,6 +71,7 @@ const Layout = ({ children }) => {
   const { isOnline, isSyncing, performSync, lastSyncTime, pendingChangesCount, getTimeSinceLastSync } = useOffline();
   const { data: currentShift, isLoading: shiftLoading, refetch: refetchShift } = useCurrentShift();
   const { data: layoutSettings } = useSettingsQuery();
+  const { isShop, isPharmacy, vocabulary, appName, isFeatureEnabled, getRoleLabel } = useSettings();
   const pharmacyTz = layoutSettings?.timezone || DEFAULT_TZ;
   const pharmacyName = (layoutSettings?.pharmacy_name || '').trim();
   
@@ -196,82 +198,88 @@ const Layout = ({ children }) => {
   };
 
   // Structure du menu groupé avec catégories
-  const menuStructure = [
-    {
-      type: 'item',
-      path: '/dashboard',
-      icon: LayoutDashboard,
-      label: 'Tableau de bord',
-      roles: ['admin', 'pharmacien', 'caissier'],
-    },
-    {
-      type: 'group',
-      id: 'operations',
-      icon: Receipt,
-      label: 'Opérations',
-      roles: ['admin', 'pharmacien', 'caissier'],
-      items: [
-        { path: '/sales', icon: ShoppingCart, label: 'Ventes', roles: ['admin', 'pharmacien', 'caissier'] },
-        { path: '/supplies', icon: PackagePlus, label: 'Approvisionnements', roles: ['admin', 'pharmacien', 'caissier'] },
-        { path: '/customers', icon: Users, label: 'Clients', roles: ['admin', 'pharmacien', 'caissier'] },
-        { path: '/suppliers', icon: Truck, label: 'Fournisseurs', roles: ['admin', 'pharmacien'] },
-        { path: '/insurance', icon: ShieldCheck, label: 'Clients assurés', roles: ['admin', 'pharmacien', 'caissier'] },
-      ],
-    },
-    {
-      type: 'group',
-      id: 'stocks',
-      icon: Boxes,
-      label: 'Stocks',
-      roles: ['admin', 'pharmacien', 'caissier'],
-      items: [
-        { path: '/products', icon: Package, label: 'Produits', roles: ['admin', 'pharmacien'] },
-        { path: '/stock-movements', icon: History, label: 'Mouvements', roles: ['admin', 'pharmacien'] },
-        { path: '/inventory', icon: ClipboardList, label: 'Inventaire', roles: ['admin'] },
-        { path: '/stock-losses', icon: PackageX, label: 'Pertes', roles: ['admin', 'pharmacien', 'caissier'] },
-      ],
-    },
-    {
-      type: 'group',
-      id: 'finances',
-      icon: Wallet,
-      label: 'Finances',
-      roles: ['admin', 'pharmacien'],
-      items: [
-        { path: '/reports', icon: BarChart3, label: 'Rapports', roles: ['admin', 'pharmacien'] },
-        { path: '/debts', icon: Wallet, label: 'Dettes Clients', roles: ['admin'] },
-        { path: '/supplier-debts', icon: Building2, label: 'Solde Fournisseurs', roles: ['admin'] },
-        { path: '/insurance-claims', icon: ShieldCheck, label: 'Soldes Assureurs', roles: ['admin'] },
-      ],
-    },
-    {
-      type: 'group',
-      id: 'discounts',
-      icon: Tag,
-      label: 'Rabais',
-      roles: ['admin'],
-      items: [
-        { path: '/promo-codes', icon: Tag, label: 'Codes Promo', roles: ['admin'] },
-        { path: '/discount-rules', icon: Zap, label: 'Règles', roles: ['admin'] },
-        { path: '/discount-history', icon: History, label: 'Historique', roles: ['admin'] },
-      ],
-    },
-    {
-      type: 'group',
-      id: 'admin',
-      icon: Settings,
-      label: 'Administration',
-      roles: ['admin'],
-      items: [
-        { path: '/shift-schedules', icon: Calculator, label: 'Planification Shifts', roles: ['admin'] },
-        { path: '/shifts', icon: Clock, label: 'Historique Shifts', roles: ['admin'] },
-        { path: '/price-management', icon: DollarSign, label: 'Gestion des Prix', roles: ['admin'] },
-        { path: '/payment-methods', icon: CreditCard, label: 'Modes de paiement', roles: ['admin'] },
-        { path: '/users', icon: UserCog, label: 'Utilisateurs', roles: ['admin'] },
-        { path: '/settings', icon: Settings, label: 'Paramètres', roles: ['admin'] },
-      ],
-    },
-  ];
+  // Adaptée selon le type de commerce (pharmacie/boutique)
+  const menuStructure = useMemo(() => {
+    const baseMenu = [
+      {
+        type: 'item',
+        path: '/dashboard',
+        icon: LayoutDashboard,
+        label: 'Tableau de bord',
+        roles: ['admin', 'pharmacien', 'caissier'],
+      },
+      {
+        type: 'group',
+        id: 'operations',
+        icon: Receipt,
+        label: 'Opérations',
+        roles: ['admin', 'pharmacien', 'caissier'],
+        items: [
+          { path: '/sales', icon: ShoppingCart, label: 'Ventes', roles: ['admin', 'pharmacien', 'caissier'] },
+          { path: '/supplies', icon: PackagePlus, label: 'Approvisionnements', roles: ['admin', 'pharmacien', 'caissier'] },
+          { path: '/customers', icon: Users, label: 'Clients', roles: ['admin', 'pharmacien', 'caissier'] },
+          { path: '/suppliers', icon: Truck, label: 'Fournisseurs', roles: ['admin', 'pharmacien'] },
+          // Clients assurés : uniquement pour les pharmacies
+          ...(isPharmacy ? [{ path: '/insurance', icon: ShieldCheck, label: 'Clients assurés', roles: ['admin', 'pharmacien', 'caissier'], pharmacyOnly: true }] : []),
+        ],
+      },
+      {
+        type: 'group',
+        id: 'stocks',
+        icon: Boxes,
+        label: 'Stocks',
+        roles: ['admin', 'pharmacien', 'caissier'],
+        items: [
+          { path: '/products', icon: Package, label: isShop ? 'Articles' : 'Produits', roles: ['admin', 'pharmacien'] },
+          { path: '/stock-movements', icon: History, label: 'Mouvements', roles: ['admin', 'pharmacien'] },
+          { path: '/inventory', icon: ClipboardList, label: 'Inventaire', roles: ['admin'] },
+          { path: '/stock-losses', icon: PackageX, label: 'Pertes', roles: ['admin', 'pharmacien', 'caissier'] },
+        ],
+      },
+      {
+        type: 'group',
+        id: 'finances',
+        icon: Wallet,
+        label: 'Finances',
+        roles: ['admin', 'pharmacien'],
+        items: [
+          { path: '/reports', icon: BarChart3, label: 'Rapports', roles: ['admin', 'pharmacien'] },
+          { path: '/debts', icon: Wallet, label: 'Dettes Clients', roles: ['admin'] },
+          { path: '/supplier-debts', icon: Building2, label: 'Solde Fournisseurs', roles: ['admin'] },
+          // Soldes Assureurs : uniquement pour les pharmacies
+          ...(isPharmacy ? [{ path: '/insurance-claims', icon: ShieldCheck, label: 'Soldes Assureurs', roles: ['admin'], pharmacyOnly: true }] : []),
+        ],
+      },
+      {
+        type: 'group',
+        id: 'discounts',
+        icon: Tag,
+        label: 'Rabais',
+        roles: ['admin'],
+        items: [
+          { path: '/promo-codes', icon: Tag, label: 'Codes Promo', roles: ['admin'] },
+          { path: '/discount-rules', icon: Zap, label: 'Règles', roles: ['admin'] },
+          { path: '/discount-history', icon: History, label: 'Historique', roles: ['admin'] },
+        ],
+      },
+      {
+        type: 'group',
+        id: 'admin',
+        icon: Settings,
+        label: 'Administration',
+        roles: ['admin'],
+        items: [
+          { path: '/shift-schedules', icon: Calculator, label: 'Planification Shifts', roles: ['admin'] },
+          { path: '/shifts', icon: Clock, label: 'Historique Shifts', roles: ['admin'] },
+          { path: '/price-management', icon: DollarSign, label: 'Gestion des Prix', roles: ['admin'] },
+          { path: '/payment-methods', icon: CreditCard, label: 'Modes de paiement', roles: ['admin'] },
+          { path: '/users', icon: UserCog, label: 'Utilisateurs', roles: ['admin'] },
+          { path: '/settings', icon: Settings, label: 'Paramètres', roles: ['admin'] },
+        ],
+      },
+    ];
+    return baseMenu;
+  }, [isShop, isPharmacy]);
 
   // Filtrer le menu selon le rôle ET les permissions de l'utilisateur
   const filteredMenu = menuStructure
@@ -285,14 +293,9 @@ const Layout = ({ children }) => {
     })
     .filter(Boolean);
 
-  // Get role display info
-  const getRoleLabel = (role) => {
-    switch (role) {
-      case 'admin': return 'Administrateur';
-      case 'pharmacien': return 'Pharmacien';
-      case 'caissier': return 'Caissier';
-      default: return role;
-    }
+  // Get role display info - utilise le vocabulaire adapté au type de commerce
+  const getRoleLabelLocal = (role) => {
+    return getRoleLabel(role);
   };
 
   const getRoleColor = (role) => {
@@ -308,10 +311,9 @@ const Layout = ({ children }) => {
   const displayName = user ? ([user.first_name, user.last_name].filter(Boolean).join(' ') || user.name || user.email) : '';
 
   useEffect(() => {
-    const roleLabels = { admin: 'Administrateur', pharmacien: 'Pharmacien', caissier: 'Caissier' };
-    document.title = user ? `${displayName} · ${roleLabels[user.role] || user.role} — DynPharma` : 'DynPharma';
-    return () => { document.title = 'DynPharma'; };
-  }, [user, displayName]);
+    document.title = user ? `${displayName} · ${getRoleLabelLocal(user.role)} — ${appName}` : appName;
+    return () => { document.title = appName; };
+  }, [user, displayName, appName]);
 
   const handleLogout = async () => {
     // Vérifier si un shift est ouvert

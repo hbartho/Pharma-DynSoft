@@ -1,13 +1,15 @@
 /**
- * Composant Footer avec branding DynPharma + version (dernière release GitHub, sinon version applicative)
+ * Composant Footer avec branding DynPharma/DynShop + version (dernière release GitHub, sinon version applicative)
  */
 
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '../services/api';
+import { useSettings } from '../contexts/SettingsContext';
 import pkg from '../../package.json';
 
 const Footer = () => {
+  const { appName, isShop } = useSettings();
   const { data } = useQuery({
     queryKey: ['app-version'],
     queryFn: async () => (await api.get('/version')).data,
@@ -29,14 +31,14 @@ const Footer = () => {
         justifyContent: 'center',
         padding: '12px 16px',
         borderTop: '1px solid #e2e8f0',
-        backgroundColor: '#f8fafc',
+        backgroundColor: isShop ? '#f0f9ff' : '#f8fafc',
         marginTop: 'auto',
       }}
     >
       <img
         style={{ width: '20px', height: '20px', marginRight: '8px' }}
         src={require('../images/logo.jpg')}
-        alt="DynPharma Logo"
+        alt={`${appName} Logo`}
       />
       <p
         style={{
@@ -48,7 +50,7 @@ const Footer = () => {
           margin: 0,
         }}
       >
-        Made by DynPharma
+        Made by {appName}
         {release?.url ? (
           <a href={release.url} target="_blank" rel="noreferrer" title={title} style={{ color: '#64748b', marginLeft: 8, textDecoration: 'none' }} data-testid="app-version">{label}</a>
         ) : (

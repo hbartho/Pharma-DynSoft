@@ -124,7 +124,7 @@ class User(Base, UUIDMixin, TimestampMixin):
 
 
 class Category(Base, UUIDMixin, TimestampMixin):
-    """Catégories de produits."""
+    """Catégories de produits (rayons pour les boutiques)."""
     
     __tablename__ = "categories"
     
@@ -133,6 +133,7 @@ class Category(Base, UUIDMixin, TimestampMixin):
     color = Column(String(7), default="#3B82F6")  # Hex color
     markup_coefficient = Column(Float, default=1.4, nullable=False)
     min_stock = Column(Integer, nullable=True)  # Stock minimum par défaut pour cette catégorie
+    department = Column(String(100), nullable=True)  # Rayon (boutiques : Fruits, Légumes, Électronique...)
     
     # Relations
     products = relationship("Product", back_populates="category", lazy="dynamic")
@@ -158,7 +159,7 @@ class Unit(Base, UUIDMixin, TimestampMixin):
 
 
 class Product(Base, UUIDMixin, TimestampMixin):
-    """Produits (médicaments et autres)."""
+    """Produits (médicaments, articles de boutique, etc.)."""
     
     __tablename__ = "products"
     
@@ -171,16 +172,19 @@ class Product(Base, UUIDMixin, TimestampMixin):
     purchase_price = Column(Float, default=0, nullable=False)  # Prix d'achat (cession)
     price = Column(Float, default=0, nullable=False)  # Prix de vente (public)
     
-    # Stock
-    stock = Column(Integer, default=0, nullable=False)
-    min_stock = Column(Integer, default=10, nullable=False)
+    # Stock (Float pour supporter les quantités décimales / vente au poids)
+    stock = Column(Float, default=0, nullable=False)
+    min_stock = Column(Float, default=None, nullable=True)  # Nullable pour les boutiques
     
-    # Péremption
+    # Vente au poids (boutiques : fruits, légumes, vrac...)
+    sold_by_weight = Column(Boolean, default=False, nullable=False)
+    
+    # Péremption (optionnelle pour les boutiques)
     expiration_date = Column(Date, nullable=True)
     
     # État
     is_active = Column(Boolean, default=True, nullable=False)
-    non_refundable = Column(Boolean, default=False, nullable=False)  # Exclu de la prise en charge assurance
+    non_refundable = Column(Boolean, default=False, nullable=False)  # Exclu de la prise en charge assurance (pharmacies)
     
     # Relations
     category_id = Column(UUID(as_uuid=True), ForeignKey("categories.id"), nullable=True)
@@ -312,7 +316,7 @@ class SaleItem(Base, UUIDMixin):
     # Snapshot des infos produit au moment de la vente
     product_name = Column(String(255), nullable=False)
     unit_price = Column(Float, nullable=False)
-    quantity = Column(Integer, nullable=False)
+    quantity = Column(Float, nullable=False)  # Float pour supporter les quantités décimales (vente au poids)
     subtotal = Column(Float, nullable=False)
     
     # Rabais par produit
@@ -382,8 +386,8 @@ class SupplyItem(Base, UUIDMixin):
     product_id = Column(UUID(as_uuid=True), ForeignKey("products.id"), nullable=False)
     product_name = Column(String(255), nullable=True)  # Nom du produit pour affichage
     
-    # Infos achat
-    quantity = Column(Integer, nullable=False)
+    # Infos achat (quantity en Float pour les quantités décimales)
+    quantity = Column(Float, nullable=False)
     purchase_price = Column(Float, nullable=False)  # Prix unitaire d'achat
     selling_price = Column(Float, nullable=False)  # Prix de vente calculé
     subtotal = Column(Float, nullable=False)
@@ -621,12 +625,12 @@ class StockMovement(Base, UUIDMixin, TimestampMixin):
     
     product_id = Column(UUID(as_uuid=True), ForeignKey("products.id"), nullable=False)
     
-    # Type et quantité
+    # Type et quantité (Float pour les quantités décimales)
     movement_type = Column(Enum(StockMovementType), nullable=False)
-    quantity = Column(Integer, nullable=False)  # Positif = entrée, négatif = sortie
+    quantity = Column(Float, nullable=False)  # Positif = entrée, négatif = sortie
     
-    # Stock après mouvement
-    stock_after = Column(Integer, nullable=False)
+    # Stock après mouvement (Float pour supporter les décimales)
+    stock_after = Column(Float, nullable=False)
     
     # Référence (vente, approvisionnement, etc.)
     reference_type = Column(String(50), nullable=True)  # "sale", "supply", "adjustment", etc.
@@ -755,11 +759,11 @@ class InventoryItem(Base, UUIDMixin):
     product_code = Column(String(100), nullable=True)
     category_name = Column(String(255), nullable=True)
     
-    # Quantités
-    theoretical_quantity = Column(Integer, default=0)
-    original_theoretical_quantity = Column(Integer, default=0)
-    actual_quantity = Column(Integer, nullable=True)
-    discrepancy = Column(Integer, nullable=True)
+    # Quantités (Float pour supporter les décimales / vente au poids)
+    theoretical_quantity = Column(Float, default=0)
+    original_theoretical_quantity = Column(Float, default=0)
+    actual_quantity = Column(Float, nullable=True)
+    discrepancy = Column(Float, nullable=True)
     
     # Valeurs
     unit_cost = Column(Float, default=0)

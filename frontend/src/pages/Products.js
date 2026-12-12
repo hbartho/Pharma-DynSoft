@@ -157,6 +157,7 @@ const Products = () => {
     category_id: '',
     unit_id: '',
     non_refundable: false,
+    sold_by_weight: false,  // Vente au poids (quantités décimales)
   });
   const [minStockFormData, setMinStockFormData] = useState('10');
   const [showMinStockDialog, setShowMinStockDialog] = useState(false);
@@ -167,6 +168,7 @@ const Products = () => {
     color: '#3B82F6',
     markup_coefficient: String(DEFAULT_MARKUP),
     min_stock: '',
+    department: '',  // Rayon (pour les boutiques)
   });
   const [unitFormData, setUnitFormData] = useState({
     name: '',
@@ -266,6 +268,7 @@ const Products = () => {
       category_id: formData.category_id || null,
       unit_id: formData.unit_id || null,
       non_refundable: !!formData.non_refundable,
+      sold_by_weight: !!formData.sold_by_weight,
     };
 
     if (editingProduct) {
@@ -296,6 +299,7 @@ const Products = () => {
       ...categoryFormData,
       markup_coefficient: markupOf(parseFloat(categoryFormData.markup_coefficient)),
       min_stock: categoryFormData.min_stock !== '' ? parseInt(categoryFormData.min_stock) : null,
+      department: categoryFormData.department?.trim() || null,
     };
     
     if (editingCategory) {
@@ -414,6 +418,7 @@ const Products = () => {
       category_id: product.category_id || '',
       unit_id: product.unit_id || '',
       non_refundable: !!product.non_refundable,
+      sold_by_weight: !!product.sold_by_weight,
     });
     setShowDialog(true);
   };
@@ -426,6 +431,7 @@ const Products = () => {
       color: category.color || '#3B82F6',
       markup_coefficient: markupOf(category.markup_coefficient).toString(),
       min_stock: category.min_stock !== null && category.min_stock !== undefined ? category.min_stock.toString() : '',
+      department: category.department || '',
     });
   };
 
@@ -459,6 +465,7 @@ const Products = () => {
       color: '#3B82F6',
       markup_coefficient: String(DEFAULT_MARKUP),
       min_stock: '',
+      department: '',
     });
   };
 
@@ -860,6 +867,23 @@ const Products = () => {
                       Surcharge le stock minimum global pour tous les produits de cette catégorie
                     </p>
                   </div>
+                  <div>
+                    <Label htmlFor="cat-department" className="flex items-center gap-1">
+                      <Box className="w-3.5 h-3.5 text-sky-600" />
+                      Rayon (optionnel)
+                    </Label>
+                    <Input
+                      id="cat-department"
+                      value={categoryFormData.department}
+                      onChange={(e) => setCategoryFormData({ ...categoryFormData, department: e.target.value })}
+                      placeholder="Ex: Fruits & Légumes, Électronique, Textile..."
+                      className="mt-1"
+                      data-testid="category-department-input"
+                    />
+                    <p className="text-xs text-slate-500 mt-1">
+                      Utilisé pour regrouper les catégories par zone dans la boutique
+                    </p>
+                  </div>
                   <div className="flex justify-end gap-2">
                     {editingCategory && (
                       <Button type="button" variant="outline" onClick={resetCategoryForm}>
@@ -1008,6 +1032,22 @@ const Products = () => {
                       <span className="font-medium text-slate-900">Non remboursable par les assurances</span>
                       <br />
                       <span className="text-xs text-slate-500">Reste 100 % à la charge du client, même pour un assuré.</span>
+                    </span>
+                  </label>
+
+                  {/* Vente au poids */}
+                  <label className="flex items-start gap-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2.5 cursor-pointer" data-testid="product-sold-by-weight-label">
+                    <input
+                      type="checkbox"
+                      checked={!!formData.sold_by_weight}
+                      onChange={(e) => setFormData({ ...formData, sold_by_weight: e.target.checked })}
+                      className="mt-0.5 h-4 w-4 accent-sky-600"
+                      data-testid="product-sold-by-weight-checkbox"
+                    />
+                    <span className="text-sm">
+                      <span className="font-medium text-slate-900">Vente au poids / quantités décimales</span>
+                      <br />
+                      <span className="text-xs text-slate-500">Permet de saisir des quantités comme 0.5 kg, 1.25 L, etc.</span>
                     </span>
                   </label>
 

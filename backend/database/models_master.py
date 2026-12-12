@@ -10,7 +10,7 @@ from database.base import Base, UUIDMixin, TimestampMixin
 
 
 class Tenant(Base, UUIDMixin, TimestampMixin):
-    """Modèle pour les tenants (pharmacies) dans la base master."""
+    """Modèle pour les tenants (pharmacies ou boutiques) dans la base master."""
     
     __tablename__ = "tenants"
     __table_args__ = {"schema": "public", "extend_existing": True}
@@ -18,11 +18,14 @@ class Tenant(Base, UUIDMixin, TimestampMixin):
     # Identifiant unique du tenant (utilisé pour le nom du schéma)
     slug = Column(String(100), unique=True, nullable=False, index=True)
     
-    # Informations de la pharmacie
+    # Informations du commerce
     name = Column(String(255), nullable=False)
     address = Column(Text, nullable=True)
     phone = Column(String(50), nullable=True)
     email = Column(String(255), nullable=True)
+    
+    # Type de commerce : 'pharmacy' (défaut) ou 'shop' (boutique générique)
+    business_type = Column(String(20), default="pharmacy", nullable=False)
     
     # Configuration
     is_active = Column(Boolean, default=True, nullable=False)
@@ -32,7 +35,7 @@ class Tenant(Base, UUIDMixin, TimestampMixin):
     database_name = Column(String(255), nullable=False)
     
     def __repr__(self):
-        return f"<Tenant(slug='{self.slug}', name='{self.name}')>"
+        return f"<Tenant(slug='{self.slug}', name='{self.name}', type='{self.business_type}')>"
 
 
 class UserDirectory(Base, UUIDMixin, TimestampMixin):

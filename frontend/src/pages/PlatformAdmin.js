@@ -27,6 +27,7 @@ const emptyForm = {
   admin_first_name: '', admin_last_name: '', admin_email: '', admin_password: '',
   import_products: false, source_slug: 'pharmacie_centrale',
   opening_hours: defaultOpeningHours(),
+  business_type: 'pharmacy',  // 'pharmacy' ou 'shop'
 };
 
 export default function PlatformAdmin() {
@@ -310,6 +311,15 @@ export default function PlatformAdmin() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="font-semibold text-slate-900">{p.name}</p>
                       <Badge variant="outline" className="text-xs font-mono">{p.slug}</Badge>
+                      {p.business_type === 'shop' ? (
+                        <Badge className="bg-sky-100 text-sky-700 hover:bg-sky-100 flex items-center gap-1">
+                          <Store className="w-3 h-3" /> Boutique
+                        </Badge>
+                      ) : (
+                        <Badge className="bg-teal-100 text-teal-700 hover:bg-teal-100 flex items-center gap-1">
+                          <ShieldCheck className="w-3 h-3" /> Pharmacie
+                        </Badge>
+                      )}
                       {p.is_active ? (
                         <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Active</Badge>
                       ) : (
@@ -454,9 +464,49 @@ CLOUD_SYNC_HOUR=2`}</div>
                   <Building2 className="w-5 h-5 text-teal-700" /> Informations générales
                 </div>
                 <div className="p-4 space-y-3">
+                  {/* Type de commerce */}
                   <div>
-                    <Label htmlFor="ph-name">Nom de la pharmacie *</Label>
-                    <Input id="ph-name" value={form.name} onChange={set('name')} required data-testid="pharmacy-name-input" placeholder="Pharmacie du Marché" />
+                    <Label>Type de commerce *</Label>
+                    <div className="flex gap-3 mt-2">
+                      <label className={`flex-1 flex items-center gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${form.business_type === 'pharmacy' ? 'border-teal-500 bg-teal-50' : 'border-slate-200 hover:border-slate-300'}`}>
+                        <input
+                          type="radio"
+                          name="business_type"
+                          value="pharmacy"
+                          checked={form.business_type === 'pharmacy'}
+                          onChange={(e) => setForm({ ...form, business_type: e.target.value })}
+                          className="sr-only"
+                        />
+                        <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${form.business_type === 'pharmacy' ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                          <ShieldCheck className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <span className="font-medium text-slate-800 block">Pharmacie</span>
+                          <span className="text-xs text-slate-500">Médicaments, assurances, ordonnances</span>
+                        </div>
+                      </label>
+                      <label className={`flex-1 flex items-center gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${form.business_type === 'shop' ? 'border-sky-500 bg-sky-50' : 'border-slate-200 hover:border-slate-300'}`}>
+                        <input
+                          type="radio"
+                          name="business_type"
+                          value="shop"
+                          checked={form.business_type === 'shop'}
+                          onChange={(e) => setForm({ ...form, business_type: e.target.value, import_products: false })}
+                          className="sr-only"
+                        />
+                        <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${form.business_type === 'shop' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                          <Store className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <span className="font-medium text-slate-800 block">Boutique</span>
+                          <span className="text-xs text-slate-500">Commerce, vente au poids, rayons</span>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+                  <div>
+                    <Label htmlFor="ph-name">Nom {form.business_type === 'pharmacy' ? 'de la pharmacie' : 'de la boutique'} *</Label>
+                    <Input id="ph-name" value={form.name} onChange={set('name')} required data-testid="pharmacy-name-input" placeholder={form.business_type === 'pharmacy' ? 'Pharmacie du Marché' : 'Ma Boutique'} />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
@@ -478,7 +528,7 @@ CLOUD_SYNC_HOUR=2`}</div>
 
                   <div className="pt-2">
                     <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 text-slate-800 font-semibold text-sm mb-3">
-                      <UserRound className="w-4 h-4 text-teal-700" /> Compte administrateur de la pharmacie
+                      <UserRound className="w-4 h-4 text-teal-700" /> Compte administrateur {form.business_type === 'pharmacy' ? 'de la pharmacie' : 'de la boutique'}
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
@@ -509,34 +559,42 @@ CLOUD_SYNC_HOUR=2`}</div>
                     <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 text-slate-800 font-semibold text-sm mb-3">
                       <Database className="w-4 h-4 text-teal-700" /> Données initiales
                     </div>
-                    <label className="flex items-start gap-3 cursor-pointer p-3 rounded-lg border border-slate-200 hover:border-teal-300 transition-colors">
-                      <Checkbox
-                        checked={form.import_products}
-                        onCheckedChange={(v) => setForm({ ...form, import_products: !!v })}
-                        data-testid="import-products-checkbox"
-                        className="mt-0.5"
-                      />
-                      <span className="text-sm">
-                        <span className="font-medium text-slate-800">Importer le catalogue produits</span>
-                        <span className="block text-xs text-slate-500 mt-0.5">
-                          Copie les fiches produits, catégories et unités (avec les prix) — <strong>stock à zéro</strong> — ainsi que les règles de rabais et codes promo, <strong>importés désactivés</strong>. Ventes, stocks et autres données démarrent vides.
-                        </span>
-                      </span>
-                    </label>
-                    {form.import_products && (
-                      <div className="mt-3">
-                        <Label htmlFor="source-slug">Pharmacie source du catalogue</Label>
-                        <select
-                          id="source-slug"
-                          value={form.source_slug}
-                          onChange={(e) => setForm({ ...form, source_slug: e.target.value })}
-                          data-testid="source-pharmacy-select"
-                          className="mt-1 w-full h-10 px-3 rounded-md border border-slate-200 bg-white text-sm"
-                        >
-                          {pharmacies.map((p) => (
-                            <option key={p.slug} value={p.slug}>{p.name} ({p.slug})</option>
-                          ))}
-                        </select>
+                    {form.business_type === 'pharmacy' ? (
+                      <>
+                        <label className="flex items-start gap-3 cursor-pointer p-3 rounded-lg border border-slate-200 hover:border-teal-300 transition-colors">
+                          <Checkbox
+                            checked={form.import_products}
+                            onCheckedChange={(v) => setForm({ ...form, import_products: !!v })}
+                            data-testid="import-products-checkbox"
+                            className="mt-0.5"
+                          />
+                          <span className="text-sm">
+                            <span className="font-medium text-slate-800">Importer le catalogue produits</span>
+                            <span className="block text-xs text-slate-500 mt-0.5">
+                              Copie les fiches produits, catégories et unités (avec les prix) — <strong>stock à zéro</strong> — ainsi que les règles de rabais et codes promo, <strong>importés désactivés</strong>. Ventes, stocks et autres données démarrent vides.
+                            </span>
+                          </span>
+                        </label>
+                        {form.import_products && (
+                          <div className="mt-3">
+                            <Label htmlFor="source-slug">Pharmacie source du catalogue</Label>
+                            <select
+                              id="source-slug"
+                              value={form.source_slug}
+                              onChange={(e) => setForm({ ...form, source_slug: e.target.value })}
+                              data-testid="source-pharmacy-select"
+                              className="mt-1 w-full h-10 px-3 rounded-md border border-slate-200 bg-white text-sm"
+                            >
+                              {pharmacies.filter(p => p.business_type === 'pharmacy').map((p) => (
+                                <option key={p.slug} value={p.slug}>{p.name} ({p.slug})</option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="p-3 rounded-lg border border-sky-200 bg-sky-50 text-sm text-sky-800">
+                        <strong>Boutique vide :</strong> Les articles, catégories et rayons seront créés manuellement après la création. Les quantités décimales (vente au poids) sont activées par défaut.
                       </div>
                     )}
                   </div>
@@ -551,9 +609,9 @@ CLOUD_SYNC_HOUR=2`}</div>
               <Button type="button" variant="outline" onClick={() => setShowCreate(false)} data-testid="cancel-create-pharmacy">
                 <X className="w-4 h-4 mr-2" /> Annuler
               </Button>
-              <Button type="submit" className="bg-green-700 hover:bg-green-800" disabled={saving} data-testid="submit-create-pharmacy">
+              <Button type="submit" className={form.business_type === 'pharmacy' ? 'bg-green-700 hover:bg-green-800' : 'bg-sky-600 hover:bg-sky-700'} disabled={saving} data-testid="submit-create-pharmacy">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}
-                Enregistrer la pharmacie
+                Créer {form.business_type === 'pharmacy' ? 'la pharmacie' : 'la boutique'}
               </Button>
             </DialogFooter>
           </form>

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import api from '../services/api';
 import { formatCurrency, getCurrencySymbol } from '../services/currencyService';
 import { setAppTimezone } from '../services/dateService';
+import { getVocabulary, getRoleLabel, isFeatureEnabled, getAppName } from '../config/businessVocabulary';
 
 const SettingsContext = createContext();
 
@@ -12,12 +13,15 @@ const DEFAULT_SETTINGS = {
   pharmacy_name: '',
   low_stock_threshold: 10,
   timezone: 'Africa/Conakry',
+  business_type: 'pharmacy',
+  allow_decimal_qty: false,
 };
 
 export const useSettings = () => {
   const context = useContext(SettingsContext);
   if (!context) {
     // Retourner des valeurs par défaut si le contexte n'est pas disponible
+    const vocab = getVocabulary('pharmacy');
     return {
       settings: DEFAULT_SETTINGS,
       loading: false,
@@ -30,13 +34,34 @@ export const useSettings = () => {
       lowStockThreshold: DEFAULT_SETTINGS.low_stock_threshold,
       refreshSettings: () => {},
       updateSettings: async () => false,
+      // Nouvelles propriétés pour boutiques
+      businessType: 'pharmacy',
+      isShop: false,
+      isPharmacy: true,
+      allowDecimalQty: false,
+      vocabulary: vocab,
+      getRoleLabel: (role) => getRoleLabel(role, 'pharmacy'),
+      isFeatureEnabled: (feature) => isFeatureEnabled(feature, 'pharmacy'),
+      appName: 'DynPharma',
     };
   }
   return context;
 };
 
 export const SettingsProvider = ({ children }) => {
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  // Initialiser avec les valeurs du cache localStorage si disponibles
+  const [settings, setSettings] = useState(() => {
+    const cached = localStorage.getItem('app_settings');
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached);
+        return { ...DEFAULT_SETTINGS, ...parsed };
+      } catch (e) {
+        return DEFAULT_SETTINGS;
+      }
+    }
+    return DEFAULT_SETTINGS;
+  });
   const [loading, setLoading] = useState(true);
   const [initialized, setInitialized] = useState(false);
   const [lastFetchTime, setLastFetchTime] = useState(null);
@@ -63,9 +88,11 @@ export const SettingsProvider = ({ children }) => {
       const newSettings = {
         stock_valuation_method: response.data.stock_valuation_method || 'weighted_average',
         currency: response.data.currency || 'GNF',
-        pharmacy_name: response.data.pharmacy_name || '',
+        pharmacy_name: response.data.pharmacy_name || response.data.shop_name || '',
         low_stock_threshold: response.data.low_stock_threshold || 10,
         timezone: response.data.timezone || 'Africa/Conakry',
+        business_type: response.data.business_type || 'pharmacy',
+        allow_decimal_qty: response.data.allow_decimal_qty || false,
       };
       setSettings(newSettings);
       setAppTimezone(newSettings.timezone);
@@ -126,12 +153,23 @@ export const SettingsProvider = ({ children }) => {
   );
 
   // Valeurs dérivées mémoïsées
-  const derivedValues = useMemo(() => ({
-    currency: settings.currency,
-    stockValuationMethod: settings.stock_valuation_method,
-    pharmacyName: settings.pharmacy_name,
-    lowStockThreshold: settings.low_stock_threshold,
-  }), [settings]);
+  const derivedValues = useMemo(() => {
+    const businessType = settings.business_type || 'pharmacy';
+    const vocab = getVocabulary(businessType);
+    return {
+      currency: settings.currency,
+      stockValuationMethod: settings.stock_valuation_method,
+      pharmacyName: settings.pharmacy_name,
+      lowStockThreshold: settings.low_stock_threshold,
+      // Nouvelles propriétés pour boutiques
+      businessType,
+      isShop: businessType === 'shop',
+      isPharmacy: businessType === 'pharmacy',
+      allowDecimalQty: settings.allow_decimal_qty || false,
+      vocabulary: vocab,
+      appName: getAppName(businessType),
+    };
+  }, [settings]);
 
   useEffect(() => {
     // Charger les settings au démarrage
@@ -157,6 +195,15 @@ export const SettingsProvider = ({ children }) => {
     };
   }, [loadSettings]);
 
+  // Fonctions utilitaires pour le type de business
+  const getRoleLabelFn = useCallback((role) => {
+    return getRoleLabel(role, settings.business_type || 'pharmacy');
+  }, [settings.business_type]);
+
+  const isFeatureEnabledFn = useCallback((feature) => {
+    return isFeatureEnabled(feature, settings.business_type || 'pharmacy');
+  }, [settings.business_type]);
+
   // Valeur du contexte mémoïsée pour éviter les re-renders inutiles
   const contextValue = useMemo(() => ({
     settings,
@@ -167,7 +214,9 @@ export const SettingsProvider = ({ children }) => {
     formatAmount,
     currencySymbol,
     ...derivedValues,
-  }), [settings, loading, initialized, updateSettings, refreshSettings, formatAmount, currencySymbol, derivedValues]);
+    getRoleLabel: getRoleLabelFn,
+    isFeatureEnabled: isFeatureEnabledFn,
+  }), [settings, loading, initialized, updateSettings, refreshSettings, formatAmount, currencySymbol, derivedValues, getRoleLabelFn, isFeatureEnabledFn]);
 
   return (
     <SettingsContext.Provider value={contextValue}>

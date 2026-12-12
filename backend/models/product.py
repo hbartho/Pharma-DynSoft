@@ -24,11 +24,12 @@ class Product(BaseModel):
     unit_id: Optional[str] = None  # Unité de produit (Boîte, Flacon...)
     is_active: bool = True
     non_refundable: bool = False  # Exclu de la prise en charge assurance
+    sold_by_weight: bool = False  # Vente au poids / quantités décimales (boutiques)
     # Champs pour PostgreSQL (pas de séparation des tables)
     purchase_price: Optional[float] = 0
     price: Optional[float] = 0
-    stock: Optional[int] = 0
-    min_stock: Optional[int] = 10
+    stock: Optional[float] = 0  # Float pour supporter les quantités décimales
+    min_stock: Optional[float] = None  # Nullable pour les boutiques
     expiration_date: Optional[datetime] = None
     tenant_id: Optional[str] = "default"  # Optionnel pour PostgreSQL
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -44,6 +45,7 @@ class ProductCreate(BaseModel):
     unit_id: Optional[str] = None
     is_active: bool = True
     non_refundable: bool = False
+    sold_by_weight: bool = False
 
 class ProductUpdate(BaseModel):
     """Mise à jour d'un produit - sans prix ni stock"""
@@ -55,6 +57,7 @@ class ProductUpdate(BaseModel):
     unit_id: Optional[str] = None
     is_active: Optional[bool] = None
     non_refundable: Optional[bool] = None
+    sold_by_weight: Optional[bool] = None
 
 class ProductWithStock(BaseModel):
     """
@@ -71,6 +74,7 @@ class ProductWithStock(BaseModel):
     unit_id: Optional[str] = None
     is_active: bool = True
     non_refundable: bool = False
+    sold_by_weight: bool = False
     tenant_id: str
     created_at: datetime
     updated_at: datetime
@@ -78,8 +82,8 @@ class ProductWithStock(BaseModel):
     # Champs calculés depuis les tables STOCK et PRIX
     purchase_price: float = 0     # Dernier prix d'achat (depuis PRIX)
     price: float = 0              # Dernier prix de vente (depuis PRIX)
-    stock: int = 0                # Stock total (somme des lots depuis STOCK)
-    min_stock: int = 10           # Stock minimum (depuis STOCK_CONFIG)
+    stock: float = 0              # Stock total (Float pour décimales)
+    min_stock: Optional[float] = None  # Stock minimum (Nullable pour boutiques)
     
     # Informations de péremption (depuis les lots STOCK)
     expiration_date: Optional[datetime] = None  # Date de péremption la plus proche
