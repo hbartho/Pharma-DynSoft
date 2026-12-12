@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { Button } from '../components/ui/button';
@@ -7,11 +7,14 @@ import { Label } from '../components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../components/ui/alert-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
-import { Plus, Search, Edit, Trash2, Package, Tag, Settings, Power, PowerOff, AlertTriangle, Calculator, TrendingUp, Box, Hash, Calendar, Clock, Loader2, CloudOff, Timer, FileSpreadsheet } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Package, Tag, Settings, Power, PowerOff, AlertTriangle, Calculator, TrendingUp, Box, Hash, Calendar, Clock, Loader2, CloudOff, Timer, FileSpreadsheet, Printer, Upload } from 'lucide-react';
 import { ReorderExportDialog } from '../components/ReorderExportDialog';
+import { PrintLabelDialog } from '../components/PrintLabelDialog';
+import { ShopImportCSVDialog } from '../components/ShopImportCSVDialog';
 import { getDB } from '../services/indexedDB';
 import { useOffline } from '../contexts/OfflineContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useSettings } from '../contexts/SettingsContext';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { 
@@ -55,6 +58,7 @@ const Products = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
+  const [filterDepartment, setFilterDepartment] = useState('all');  // Filtre par rayon
   const [filterStatus, setFilterStatus] = useState(initialFilter);
   
   // Mettre à jour le filtre si l'URL change
@@ -92,7 +96,7 @@ const Products = () => {
   });
   
   // Aplatir les pages en une seule liste
-  const products = productsData?.pages?.flatMap(page => page.items) || [];
+  const rawProducts = productsData?.pages?.flatMap(page => page.items) || [];
   const totalProducts = productsData?.pages?.[0]?.total || 0;
   
   // Garder aussi la liste complète pour les formulaires
@@ -120,6 +124,18 @@ const Products = () => {
   const { data: units = [], isLoading: unitsLoading, refetch: refetchUnits } = useUnits();
   const { data: appSettings = { currency: 'GNF', expiration_alert_days: 30 } } = useSettingsQuery();
   
+  // Filtrer par rayon (côté client, car le rayon vient de la catégorie)
+  const products = useMemo(() => {
+    if (filterDepartment === 'all' || !filterDepartment) {
+      return rawProducts;
+    }
+    // Trouver les catégories qui correspondent au rayon sélectionné
+    const categoryIdsInDepartment = categories
+      .filter(c => c.department === filterDepartment)
+      .map(c => c.id);
+    return rawProducts.filter(p => categoryIdsInDepartment.includes(p.category_id));
+  }, [rawProducts, filterDepartment, categories]);
+  
   // Offline-first mutations for products
   const createProduct = useOfflineMutation('products', 'create');
   const updateProduct = useOfflineMutation('products', 'update');
@@ -139,7 +155,11 @@ const Products = () => {
   const [showReorderExport, setShowReorderExport] = useState(false);
   const [showCategoryDialog, setShowCategoryDialog] = useState(false);
   const [showUnitDialog, setShowUnitDialog] = useState(false);
+  const [showPrintLabelDialog, setShowPrintLabelDialog] = useState(false);
+  const [showShopImportDialog, setShowShopImportDialog] = useState(false);
+  const [productToPrint, setProductToPrint] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
+  const { isShop } = useSettings();
   const [editingCategory, setEditingCategory] = useState(null);
   const [editingUnit, setEditingUnit] = useState(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -185,6 +205,17 @@ const Products = () => {
     const formatted = (amount || 0).toLocaleString('fr-FR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
     return `${formatted} ${symbols[currency] || currency}`;
   };
+
+  // Liste des rayons uniques (depuis les catégories)
+  const uniqueDepartments = useMemo(() => {
+    if (!categories) return [];
+    const departments = categories
+      .map(c => c.department)
+      .filter(d => d && d.trim())
+      .filter((v, i, a) => a.indexOf(v) === i)  // Unique
+      .sort((a, b) => a.localeCompare(b, 'fr'));
+    return departments;
+  }, [categories]);
 
   // Refresh data function using React Query
   const refreshData = async () => {
@@ -442,6 +473,12 @@ const Products = () => {
       abbreviation: unit.abbreviation || '',
       description: unit.description || '',
     });
+  };
+
+  // Ouvrir le dialog d'impression d'étiquettes
+  const handlePrintLabel = (product) => {
+    setProductToPrint(product);
+    setShowPrintLabelDialog(true);
   };
 
   const resetForm = () => {
@@ -1171,6 +1208,25 @@ const Products = () => {
               ))}
             </SelectContent>
           </Select>
+          {/* Filtre par rayon (si des rayons existent) */}
+          {uniqueDepartments.length > 0 && (
+            <Select value={filterDepartment} onValueChange={setFilterDepartment} disabled={!isWithinScheduledHours}>
+              <SelectTrigger className="w-[180px]" data-testid="filter-department">
+                <SelectValue placeholder="Filtrer par rayon" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tous les rayons</SelectItem>
+                {uniqueDepartments.map((dept) => (
+                  <SelectItem key={dept} value={dept}>
+                    <div className="flex items-center gap-2">
+                      <Box className="w-3 h-3 text-teal-600" />
+                      {dept}
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           {isAdmin && (
             <Select value={filterStatus} onValueChange={setFilterStatus} disabled={!isWithinScheduledHours}>
               <SelectTrigger className="w-[180px]">
@@ -1210,6 +1266,19 @@ const Products = () => {
                 </SelectItem>
               </SelectContent>
             </Select>
+          )}
+          {/* Bouton d'import CSV pour les boutiques */}
+          {isShop && isAdmin && (
+            <Button
+              variant="outline"
+              onClick={() => setShowShopImportDialog(true)}
+              disabled={!isWithinScheduledHours}
+              data-testid="shop-import-btn"
+              className="border-sky-300 text-sky-700 hover:bg-sky-50"
+            >
+              <Upload className="w-4 h-4 mr-2" />
+              Import CSV
+            </Button>
           )}
         </div>
 
@@ -1394,6 +1463,16 @@ const Products = () => {
                 <Button
                   variant="outline"
                   size="sm"
+                  onClick={() => handlePrintLabel(product)}
+                  data-testid={`print-label-${product.id}`}
+                  className="text-teal-600 hover:text-teal-700 hover:bg-teal-50"
+                  title="Imprimer étiquette"
+                >
+                  <Printer className="w-4 h-4" strokeWidth={1.5} />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => handleEdit(product)}
                   data-testid={`edit-product-${product.id}`}
                   className="flex-1"
@@ -1550,6 +1629,29 @@ const Products = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Dialog d'impression d'étiquettes */}
+      <PrintLabelDialog
+        product={productToPrint}
+        category={categories?.find(c => c.id === productToPrint?.category_id)}
+        open={showPrintLabelDialog}
+        onOpenChange={(open) => {
+          setShowPrintLabelDialog(open);
+          if (!open) setProductToPrint(null);
+        }}
+      />
+
+      {/* Dialog d'import CSV Boutique */}
+      <ShopImportCSVDialog
+        open={showShopImportDialog}
+        onOpenChange={setShowShopImportDialog}
+        categories={categories}
+        units={units}
+        onImportComplete={() => {
+          refetch();
+          refetchCategories();
+        }}
+      />
     </Layout>
   );
 };

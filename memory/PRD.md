@@ -1146,6 +1146,28 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Type: shop
 
 ### Corrections appliquées (12 Décembre 2026)
-- **Fix SettingsContext** : Utilise `sessionStorage.getItem('token')` au lieu de `localStorage` pour détecter l'authentification
+- **Fix SettingsContext** : Charge les settings via l'API sans vérifier sessionStorage (token stocké dans IndexedDB)
 - **Fix sold_by_weight** : Champ correctement sauvegardé et retourné par le backend
 - **Fix department** : Champ Rayon correctement sauvegardé et retourné pour les catégories
+
+### Fonctionnalités Boutiques (12 Décembre 2026)
+#### Étiquettes Produit
+- Composant `PrintLabelDialog.js` avec JsBarcode et react-to-print
+- Formats : Petit (40×25mm), Moyen (60×40mm), Grand (80×50mm)
+- Affiche : Rayon, Nom, Prix, Code-barres
+- Bouton imprimante sur chaque produit
+
+#### Filtrage par Rayon
+- Dropdown "Tous les rayons" dans la barre de recherche produits
+- Liste les rayons uniques (department) des catégories
+- Fonctionne en combinaison avec le filtre catégorie et la recherche texte
+
+#### Unités de Mesure Boutique
+- Seed automatique à la création d'une boutique : kg, g, L, mL, pièce, lot, mètre, paquet
+- Affichage de l'abréviation dans le panier (ex: "1.5 kg")
+
+#### Import CSV Boutique
+- Composant `ShopImportCSVDialog.js`
+- Modèle simplifié : nom, prix_achat, prix_vente, catégorie, unité, code_barres, stock, vente_au_poids, rayon
+- Téléchargement du modèle vide
+- Création automatique des catégories manquantes

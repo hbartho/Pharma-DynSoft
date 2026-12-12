@@ -404,7 +404,27 @@ def create_pharmacy(payload: PharmacyCreate, current_user: dict = Depends(requir
     
     upsert_directory_entry(admin_email, slug)
     
-    # 5. Import optionnel du catalogue produits (stock à zéro) - seulement pour les pharmacies
+    # 5a. Seed des unités par défaut pour les boutiques
+    if business_type == "shop":
+        from database.repositories import UnitRepository
+        unit_repo = UnitRepository(slug)
+        shop_units = [
+            {"name": "Kilogramme", "abbreviation": "kg", "description": "Poids en kilogrammes"},
+            {"name": "Gramme", "abbreviation": "g", "description": "Poids en grammes"},
+            {"name": "Litre", "abbreviation": "L", "description": "Volume en litres"},
+            {"name": "Millilitre", "abbreviation": "mL", "description": "Volume en millilitres"},
+            {"name": "Pièce", "abbreviation": "pc", "description": "Unité à la pièce"},
+            {"name": "Lot", "abbreviation": "lot", "description": "Vendu par lot"},
+            {"name": "Mètre", "abbreviation": "m", "description": "Longueur en mètres"},
+            {"name": "Paquet", "abbreviation": "paq", "description": "Vendu par paquet"},
+        ]
+        for unit_data in shop_units:
+            try:
+                unit_repo.create(unit_data)
+            except Exception as e:
+                logger.warning(f"Unité {unit_data['name']} non créée: {e}")
+    
+    # 5b. Import optionnel du catalogue produits (stock à zéro) - seulement pour les pharmacies
     imported = None
     if payload.import_products and business_type == "pharmacy":
         source = payload.source_slug or DEFAULT_TENANT

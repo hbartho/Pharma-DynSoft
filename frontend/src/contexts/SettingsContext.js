@@ -70,13 +70,6 @@ export const SettingsProvider = ({ children }) => {
   const CACHE_DURATION = 5 * 60 * 1000;
 
   const loadSettings = useCallback(async (forceRefresh = false) => {
-    // Vérifier si un token existe dans sessionStorage (où AuthContext le stocke)
-    const token = sessionStorage.getItem('token');
-    if (!token) {
-      setLoading(false);
-      return;
-    }
-
     // Vérifier le cache si pas de force refresh
     if (!forceRefresh && lastFetchTime && (Date.now() - lastFetchTime) < CACHE_DURATION) {
       setLoading(false);
@@ -102,6 +95,11 @@ export const SettingsProvider = ({ children }) => {
       // Sauvegarder dans localStorage pour persistance
       localStorage.setItem('app_settings', JSON.stringify(newSettings));
     } catch (error) {
+      // Si erreur 401 (non authentifié), c'est normal - pas de settings à charger
+      if (error.response?.status === 401) {
+        setLoading(false);
+        return;
+      }
       console.error('Error loading settings:', error);
       // Essayer de charger depuis localStorage en cas d'erreur
       const cached = localStorage.getItem('app_settings');

@@ -404,7 +404,8 @@ const Sales = () => {
         price: product.price, 
         quantity: initialQty, 
         max_stock: product.stock,
-        sold_by_weight: product.sold_by_weight || false
+        sold_by_weight: product.sold_by_weight || false,
+        unit_abbr: product.unit_abbr || (product.sold_by_weight ? 'kg' : 'unité')
       }]);
     }
     toast.success(`${product.name} ajouté au panier`);
@@ -2246,7 +2247,7 @@ const Sales = () => {
                                 )}
                               </p>
                               <p className="text-sm text-slate-500">
-                                {formatAmount(item.price)} / {item.sold_by_weight ? 'kg' : 'unité'}
+                                {formatAmount(item.price)} / {item.unit_abbr || (item.sold_by_weight ? 'kg' : 'unité')}
                               </p>
                             </div>
                             <Input
