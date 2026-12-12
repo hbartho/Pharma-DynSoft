@@ -45,9 +45,11 @@ services:
       DEFAULT_CLOUD_URL: https://pharmacy-deploy.emergent.host
       GITHUB_REPO: hbartho/Pharma-DynSoft
       BACKUP_DIR: /backups
+      SETUP_PREFILL_FILE: /prefill/setup.env
       TZ: Africa/Conakry
     volumes:
       - ./backups:/backups
+      - ./prefill:/prefill
     secrets:
       - db_password
       - master_key

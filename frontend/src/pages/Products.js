@@ -1648,7 +1648,8 @@ const Products = () => {
         categories={categories}
         units={units}
         onImportComplete={() => {
-          refetch();
+          refetchProducts();
+          queryClient.invalidateQueries({ queryKey: ["products"] });
           refetchCategories();
         }}
       />

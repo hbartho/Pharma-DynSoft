@@ -58,6 +58,8 @@ if not exist secrets\master_key (
   echo secrets\master_key cree >> "%LOG%"
 )
 icacls secrets /inheritance:r /grant:r "%USERNAME%":(OI)(CI)F /grant:r *S-1-5-18:(OI)(CI)F /grant:r *S-1-5-32-544:(OI)(CI)F >nul 2>&1
+if not exist prefill mkdir prefill
+icacls prefill /inheritance:r /grant:r "%USERNAME%":(OI)(CI)F /grant:r *S-1-5-18:(OI)(CI)F /grant:r *S-1-5-32-544:(OI)(CI)F >nul 2>&1
 
 REM Fichier .env : uniquement les valeurs non sensibles necessaires a Docker, et seulement si elles different des defauts
 del /q .env.tmp >nul 2>&1

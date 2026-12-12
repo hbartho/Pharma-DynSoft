@@ -1235,3 +1235,10 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Assistant : heure remontée cloud (défaut 4), import auto au démarrage (défaut 0), 2FA SMS (défaut 0)
 - Fournisseur orange + identifiants Orange par défaut fournis par le cloud (secrets cloud ORANGE_SMS_CLIENT_ID / ORANGE_SMS_CLIENT_SECRET / ORANGE_SMS_SENDER) via /api/cloud-sync/{slug}/license (jeton requis), stockés chiffrés en local
 - CLOUD_IMPORT_ON_START géré en base ; docker-entrypoint lance import_from_cloud --if-empty si =1
+
+## 2026-12-12 — Installation : commerce + base saisis aux deux endroits
+- Installateur Windows (.iss) : pages « Commerce à installer » (CLOUD_SYNC_SLUG, TENANT_SCHEMA saisi à la main, jeton masqué, heure 4) et « Options » (import auto, 2FA SMS) ; ignorées en mise à jour ; écrites dans deploy/local/prefill/setup.env (ACL restreinte) via BeforeInstall
+- install.bat / install.sh : mêmes questions en première installation
+- docker-compose : volume ./prefill:/prefill, SETUP_PREFILL_FILE ; /api/setup/status renvoie le pré-remplissage (jamais le jeton, seulement has_token) ; fichier supprimé après installation réussie
+- Assistant web : champ obligatoire « Nom de la base (TENANT_SCHEMA) », jeton facultatif si fourni par l installateur ; avertissement si différent du schéma cloud ; la base saisie est utilisée comme schéma local
+- Fix : Products.js import CSV boutique appelait refetch() inexistant

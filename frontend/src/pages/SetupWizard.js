@@ -16,7 +16,11 @@ const Step = ({ n, label, state }) => (
 );
 
 export default function SetupWizard({ status, onInstalled }) {
-  const [form, setForm] = useState({ cloud_url: status?.default_cloud_url || '', slug: '', token: '', sync_hour: 4, import_on_start: false, two_factor_sms: false });
+  const pre = status?.prefill || {};
+  const [form, setForm] = useState({
+    cloud_url: pre.cloud_url || status?.default_cloud_url || '', slug: pre.slug || '', tenant_schema: pre.tenant_schema || '', token: '',
+    sync_hour: pre.sync_hour ?? 4, import_on_start: !!pre.import_on_start, two_factor_sms: !!pre.two_factor_sms,
+  });
   const [verified, setVerified] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -112,12 +116,16 @@ export default function SetupWizard({ status, onInstalled }) {
                 <Input id="setup-cloud-url" value={form.cloud_url} onChange={(e) => setForm({ ...form, cloud_url: e.target.value })} placeholder="https://..." required data-testid="setup-cloud-url" />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="setup-slug">Identifiant de la pharmacie</Label>
-                <Input id="setup-slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase() })} placeholder="ex. noormin" required autoFocus data-testid="setup-slug" />
+                <Label htmlFor="setup-slug">Identifiant du commerce (CLOUD_SYNC_SLUG)</Label>
+                <Input id="setup-slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase() })} placeholder="ex. test" required autoFocus data-testid="setup-slug" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="setup-schema">Nom de la base (TENANT_SCHEMA)</Label>
+                <Input id="setup-schema" value={form.tenant_schema} onChange={(e) => setForm({ ...form, tenant_schema: e.target.value.toLowerCase().trim() })} placeholder="ex. t_test" required pattern="[a-z][a-z0-9_]{1,62}" title="Lettres minuscules, chiffres et _, commence par une lettre" data-testid="setup-schema" />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="setup-token">Jeton de synchronisation</Label>
-                <Input id="setup-token" type="password" value={form.token} onChange={(e) => setForm({ ...form, token: e.target.value })} placeholder="Collez le jeton" required data-testid="setup-token" />
+                <Input id="setup-token" type="password" value={form.token} onChange={(e) => setForm({ ...form, token: e.target.value })} placeholder={pre.has_token ? "Déjà saisi dans l'installateur (laisser vide)" : 'Collez le jeton'} required={!pre.has_token} data-testid="setup-token" />
               </div>
               {error && <p className="text-sm text-red-600 flex items-start gap-2" data-testid="setup-error"><AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />{error}</p>}
               <Button type="submit" disabled={busy} className="w-full bg-slate-900 hover:bg-slate-800 rounded-full" data-testid="setup-verify-button">
@@ -131,7 +139,10 @@ export default function SetupWizard({ status, onInstalled }) {
               <h2 className="text-lg font-semibold flex items-center gap-2"><Building2 className="w-5 h-5 text-teal-700" /> Pharmacie reconnue</h2>
               <div className="rounded-xl border border-teal-200 bg-teal-50 p-4">
                 <p className="text-xl font-bold text-teal-900" data-testid="setup-pharmacy-name">{verified.name}</p>
-                <p className="text-sm text-teal-800 mt-1">Identifiant <span className="font-mono">{verified.slug}</span> · base dédiée <span className="font-mono">{verified.schema}</span></p>
+                <p className="text-sm text-teal-800 mt-1">Identifiant <span className="font-mono">{verified.slug}</span> · base locale <span className="font-mono" data-testid="setup-schema-confirm">{verified.schema}</span></p>
+                {verified.cloud_schema && verified.cloud_schema !== verified.schema && (
+                  <p className="text-xs text-amber-700 mt-1" data-testid="setup-schema-warning">Sur le cloud, la base s'appelle « {verified.cloud_schema} ». Les données seront importées dans « {verified.schema} ».</p>
+                )}
                 {verified.subscription?.status && verified.subscription.status !== 'ok' && (
                   <p className="text-xs text-amber-700 mt-2">Abonnement : {verified.subscription.status === 'expiring' ? 'échéance proche' : verified.subscription.status === 'expired' ? 'échu (délai de grâce)' : verified.subscription.status}</p>
                 )}

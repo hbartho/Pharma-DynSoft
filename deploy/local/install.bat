@@ -78,6 +78,13 @@ if not "%LEGACY_SCHEMA%"=="" (
   echo Pharmacie %LEGACY_SCHEMA% enregistree en base ^(le .env n'est plus utilise pour la configuration^).
 )
 
+REM Premiere installation : identifiant du commerce, nom de la base, jeton et options (pre-remplissent l'assistant web)
+if not exist prefill mkdir prefill
+icacls prefill /inheritance:r /grant:r "%USERNAME%":(OI)(CI)F /grant:r *S-1-5-18:(OI)(CI)F /grant:r *S-1-5-32-544:(OI)(CI)F >nul 2>&1
+set ALREADY=
+for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2^>nul`) do set ALREADY=%%i
+if "%ALREADY%"=="" if "%LEGACY_SCHEMA%"=="" if not exist prefill\setup.env call :askprefill
+
 echo Construction des images et demarrage (premiere fois : 5 a 15 minutes)...
 docker compose up -d --build
 if errorlevel 1 (
@@ -113,3 +120,34 @@ echo   Depuis un autre poste du reseau : http://ADRESSE_IP_DE_CE_PC:%APP_PORT%  
 echo.
 echo Journal backend : docker compose logs -f backend
 pause
+exit /b 0
+
+:askprefill
+echo.
+echo === Parametres du commerce (fournis par DynSoft, Entree pour saisir plus tard dans le navigateur) ===
+set P_SLUG=
+set P_SCHEMA=
+set P_HOUR=4
+set P_IMPORT=N
+set P_2FA=N
+set /p P_SLUG=Identifiant du commerce (CLOUD_SYNC_SLUG, ex. test) : 
+set /p P_SCHEMA=Nom de la base (TENANT_SCHEMA, ex. t_test) : 
+for /f "usebackq delims=" %%t in (`powershell -NoProfile -Command "$s=Read-Host 'Jeton de synchronisation (masque)' -AsSecureString; [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))"`) do set P_TOKEN=%%t
+set /p P_HOUR=Heure de remontee vers le cloud (0-23) [4] : 
+set /p P_IMPORT=Import automatique au demarrage (o/N) : 
+set /p P_2FA=Double authentification par SMS (o/N) : 
+set IMP=0
+if /i "%P_IMPORT:~0,1%"=="o" set IMP=1
+set TFA=0
+if /i "%P_2FA:~0,1%"=="o" set TFA=1
+(
+  echo CLOUD_SYNC_SLUG=%P_SLUG%
+  echo TENANT_SCHEMA=%P_SCHEMA%
+  echo CLOUD_SYNC_TOKEN=%P_TOKEN%
+  echo CLOUD_SYNC_HOUR=%P_HOUR%
+  echo CLOUD_IMPORT_ON_START=%IMP%
+  echo TWO_FACTOR_SMS=%TFA%
+) > prefill\setup.env
+set P_TOKEN=
+echo Parametres enregistres ^(prefill\setup.env, supprime automatiquement apres l'installation^).
+exit /b 0

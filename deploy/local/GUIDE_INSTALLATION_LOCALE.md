@@ -74,6 +74,9 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
    automatiquement sur la pharmacie. La page de connexion apparaît : les employés utilisent leurs identifiants du cloud.
 
 Valeurs fixes (non sensibles) : utilisateur et base PostgreSQL `dynpharma`, port `80`, 2 processus backend.
+L'installateur Windows (et `install.bat` / `install.sh`) demande d'abord l'**identifiant du commerce** (`CLOUD_SYNC_SLUG`, ex. `test`),
+le **nom de la base** (`TENANT_SCHEMA`, ex. `t_test`, toujours saisi à la main), le **jeton**, l'heure de remontée et les options.
+Ces valeurs pré-remplissent l'assistant web (fichier protégé `prefill/setup.env`, supprimé après l'installation) ; on peut les y corriger.
 L'assistant demande aussi, avant l'import : **heure de remontée cloud** (défaut 4 h), **import automatique au démarrage**
 (défaut non) et **double authentification SMS** (défaut non). Le fournisseur SMS (Orange) et ses identifiants sont fournis
 automatiquement par le cloud DynSoft (rien à saisir) et enregistrés chiffrés.

@@ -60,6 +60,26 @@ fi
 
 installed() { docker compose exec -T db psql -U "$PG_USER" -d "$PG_DB" -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2>/dev/null | tr -d '[:space:]'; }
 
+# Première installation : identifiant du commerce, nom de la base, jeton et options (pré-remplissent l'assistant web)
+mkdir -p prefill && chmod 700 prefill
+if [ -z "$(installed)" ] && [ -z "$LEGACY_SCHEMA" ] && [ ! -s prefill/setup.env ] && [ -t 0 ]; then
+  echo
+  echo "=== Paramètres du commerce (fournis par DynSoft, Entrée pour saisir plus tard dans le navigateur) ==="
+  read -r -p "Identifiant du commerce (CLOUD_SYNC_SLUG, ex. test) : " P_SLUG
+  read -r -p "Nom de la base (TENANT_SCHEMA, ex. t_test) : " P_SCHEMA
+  read -r -s -p "Jeton de synchronisation (masqué) : " P_TOKEN; echo
+  read -r -p "Heure de remontée vers le cloud (0-23) [4] : " P_HOUR
+  read -r -p "Import automatique au démarrage (o/N) : " P_IMPORT
+  read -r -p "Double authentification par SMS (o/N) : " P_2FA
+  case "$P_HOUR" in ''|*[!0-9]*) P_HOUR=4;; esac; [ "$P_HOUR" -gt 23 ] && P_HOUR=4
+  case "$P_IMPORT" in [oOyY]*) P_IMPORT=1;; *) P_IMPORT=0;; esac
+  case "$P_2FA" in [oOyY]*) P_2FA=1;; *) P_2FA=0;; esac
+  umask 077
+  printf 'CLOUD_SYNC_SLUG=%s\nTENANT_SCHEMA=%s\nCLOUD_SYNC_TOKEN=%s\nCLOUD_SYNC_HOUR=%s\nCLOUD_IMPORT_ON_START=%s\nTWO_FACTOR_SMS=%s\n' \
+    "$P_SLUG" "$P_SCHEMA" "$P_TOKEN" "$P_HOUR" "$P_IMPORT" "$P_2FA" > prefill/setup.env
+  echo "Paramètres enregistrés (prefill/setup.env, supprimé automatiquement après l'installation)."
+fi
+
 echo "Construction des images et démarrage (première fois : 5 à 15 minutes)..."
 docker compose up -d --build
 

@@ -29,6 +29,29 @@ router = APIRouter(prefix="/setup", tags=["setup"])
 DEFAULT_CLOUD_URL = (os.environ.get("DEFAULT_CLOUD_URL") or "").strip().rstrip("/")
 _state = {"phase": "idle", "log": [], "error": "", "pharmacy_name": "", "started_at": None}
 _lock = threading.Lock()
+PREFILL_FILE = os.environ.get("SETUP_PREFILL_FILE") or "/prefill/setup.env"
+SCHEMA_RE = r"[a-z][a-z0-9_]{1,62}"
+
+
+def _read_prefill() -> dict:
+    """Valeurs saisies dans l'installateur (Windows .exe, install.bat / install.sh) pour pré-remplir l'assistant."""
+    values = {}
+    try:
+        with open(PREFILL_FILE, encoding="utf-8-sig") as f:
+            for line in f:
+                key, sep, value = line.strip().partition("=")
+                if sep and value.strip():
+                    values[key.strip().upper()] = value.strip()
+    except OSError:
+        pass
+    return values
+
+
+def _drop_prefill():
+    try:
+        os.remove(PREFILL_FILE)
+    except OSError:
+        pass
 
 
 def is_local_server() -> bool:
@@ -42,7 +65,8 @@ def needs_setup() -> bool:
 class CloudCredentials(BaseModel):
     cloud_url: str = Field(min_length=8, max_length=300)
     slug: str = Field(min_length=2, max_length=50)
-    token: str = Field(min_length=8, max_length=500)
+    token: str = Field("", max_length=500)
+    tenant_schema: str = Field(min_length=2, max_length=63)
     sync_hour: int = Field(4, ge=0, le=23)
     import_on_start: bool = False
     two_factor_sms: bool = False
@@ -55,10 +79,17 @@ def _clean(creds: CloudCredentials):
     slug = creds.slug.strip().lower()
     if not re.fullmatch(r"[a-z0-9_]{2,50}", slug):
         raise HTTPException(status_code=400, detail="Identifiant de pharmacie invalide (lettres minuscules, chiffres et _ uniquement)")
-    token = creds.token.strip()
+    token = creds.token.strip() or _read_prefill().get("CLOUD_SYNC_TOKEN", "")
     if not re.fullmatch(r"[A-Za-z0-9._\-]{8,500}", token):
         raise HTTPException(status_code=400, detail="Jeton de synchronisation invalide")
     return url, slug, token
+
+
+def _clean_schema(creds: CloudCredentials) -> str:
+    schema = creds.tenant_schema.strip().lower()
+    if not re.fullmatch(SCHEMA_RE, schema) or schema == "public" or schema.endswith("__import"):
+        raise HTTPException(status_code=400, detail="Nom de la base invalide (ex. t_test : lettres minuscules, chiffres et _, commence par une lettre)")
+    return schema
 
 
 def _verify_on_cloud(url: str, slug: str, token: str) -> dict:
@@ -89,7 +120,14 @@ def _verify_on_cloud(url: str, slug: str, token: str) -> dict:
 @router.get("/status")
 def setup_status():
     """Public : indique à l'interface si l'assistant d'installation doit s'afficher."""
+    pre = _read_prefill() if needs_setup() else {}
     return {
+        "prefill": {
+            "cloud_url": pre.get("CLOUD_SYNC_URL", ""), "slug": pre.get("CLOUD_SYNC_SLUG", ""), "tenant_schema": pre.get("TENANT_SCHEMA", ""),
+            "sync_hour": int(pre["CLOUD_SYNC_HOUR"]) if pre.get("CLOUD_SYNC_HOUR", "").isdigit() and int(pre["CLOUD_SYNC_HOUR"]) < 24 else 4,
+            "import_on_start": pre.get("CLOUD_IMPORT_ON_START") == "1", "two_factor_sms": pre.get("TWO_FACTOR_SMS") == "1",
+            "has_token": bool(pre.get("CLOUD_SYNC_TOKEN")),
+        },
         "local_server": is_local_server(),
         "installed": local_settings.is_installed(),
         "needs_setup": needs_setup(),
@@ -104,9 +142,10 @@ def setup_status():
 def setup_verify(creds: CloudCredentials):
     if not needs_setup():
         raise HTTPException(status_code=403, detail="Serveur déjà installé")
+    schema = _clean_schema(creds)
     info = _verify_on_cloud(*_clean(creds))
     sms = info.pop("sms_defaults", {})
-    return {**info, "sms_available": bool(sms.get("client_id"))}
+    return {**info, "cloud_schema": info["schema"], "schema": schema, "sms_available": bool(sms.get("client_id"))}
 
 
 def _run_import(env: dict):
@@ -127,6 +166,7 @@ def _run_import(env: dict):
         _state.update(phase="failed", error="L'import depuis le cloud a échoué (voir le journal ci-dessous)")
         return
     local_settings.mark_installed()
+    _drop_prefill()
     _state["phase"] = "done"
     logger.warning("Installation terminée : redémarrage du serveur pour charger la pharmacie")
     threading.Timer(2.0, lambda: os.kill(os.getpid(), signal.SIGTERM)).start()
@@ -138,8 +178,10 @@ def setup_install(creds: CloudCredentials):
         raise HTTPException(status_code=403, detail="Serveur déjà installé")
     if not secret_box.available():
         raise HTTPException(status_code=500, detail="Clé de chiffrement absente (secrets/master_key) : relancez install.bat / install.sh")
+    schema = _clean_schema(creds)
     url, slug, token = _clean(creds)
     info = _verify_on_cloud(url, slug, token)
+    info["cloud_schema"], info["schema"] = info["schema"], schema
     with _lock:
         if _state["phase"] == "importing":
             raise HTTPException(status_code=409, detail="Une installation est déjà en cours")

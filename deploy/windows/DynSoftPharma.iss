@@ -36,7 +36,7 @@ UsePreviousAppDir=yes
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 
 [Files]
-Source: "{#RepoRoot}\deploy\local\*"; DestDir: "{app}\deploy\local"; Excludes: ".env,backups\*,secrets\*,*.pdf"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#RepoRoot}\deploy\local\*"; DestDir: "{app}\deploy\local"; Excludes: ".env,backups\*,secrets\*,prefill\*,*.pdf"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoRoot}\deploy\local\GUIDE_INSTALLATION_LOCALE.pdf"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#RepoRoot}\backend\*"; DestDir: "{app}\backend"; Excludes: ".env,__pycache__,*.pyc,venv,.venv,tests,*.log"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoRoot}\frontend\*"; DestDir: "{app}\frontend"; Excludes: ".env,node_modules,build,.cache"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -60,7 +60,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\ouvrir.bat"; IconFilename: "{
 Name: "desktopicon"; Description: "Créer un raccourci sur le Bureau"; GroupDescription: "Raccourcis :"
 
 [Run]
-Filename: "{app}\post-install.bat"; Parameters: "{code:PortParam}"; StatusMsg: "Construction et démarrage des conteneurs Docker (5 à 15 min la première fois)..."; Flags: runhidden waituntilterminated; Check: DockerAvailable
+Filename: "{app}\post-install.bat"; Parameters: "{code:PortParam}"; BeforeInstall: WritePrefill; StatusMsg: "Construction et démarrage des conteneurs Docker (5 à 15 min la première fois)..."; Flags: runhidden waituntilterminated; Check: DockerAvailable
 Filename: "{app}\ouvrir.bat"; Description: "Ouvrir {#AppName} dans le navigateur"; Flags: postinstall nowait skipifsilent; Check: DockerAvailable
 
 [UninstallRun]
@@ -72,6 +72,8 @@ Filename: "{app}\desinstaller.bat"; Parameters: "{code:UninstallMode}"; Flags: r
   (http://localhost) au premier démarrage et enregistrés chiffrés en base. Une installation existante est détectée par la base. }
 var
   PortPage: TInputQueryWizardPage;
+  ShopPage: TInputQueryWizardPage;
+  OptionsPage: TInputOptionWizardPage;
   HasDocker: Boolean;
 
 function DockerAvailable: Boolean;
@@ -115,6 +117,47 @@ begin
     'Mise à jour : la base et la configuration existantes sont conservées, aucune question supplémentaire.');
   PortPage.Add('Port :', False);
   PortPage.Values[0] := '80';
+
+  ShopPage := CreateInputQueryPage(PortPage.ID, 'Commerce à installer',
+    'Pharmacie ou boutique reliée à ce serveur',
+    'Valeurs fournies par DynSoft (plateforme cloud → commerce → jeton). Elles pré-remplissent l''assistant web, qui les vérifie ' +
+    'sur le cloud avant l''import. Laissez vide pour les saisir dans le navigateur.');
+  ShopPage.Add('Identifiant du commerce (CLOUD_SYNC_SLUG, ex. test) :', False);
+  ShopPage.Add('Nom de la base (TENANT_SCHEMA, ex. t_test) :', False);
+  ShopPage.Add('Jeton de synchronisation :', True);
+  ShopPage.Add('Heure de remontée vers le cloud (0 à 23) :', False);
+  ShopPage.Values[3] := '4';
+
+  OptionsPage := CreateInputOptionPage(ShopPage.ID, 'Options du serveur', 'Réglages de démarrage et de sécurité',
+    'Le fournisseur SMS (Orange) et ses identifiants sont fournis automatiquement par le cloud DynSoft.', False, False);
+  OptionsPage.Add('Import automatique depuis le cloud au démarrage si la base locale est vide (CLOUD_IMPORT_ON_START)');
+  OptionsPage.Add('Double authentification par SMS à la connexion (TWO_FACTOR_SMS)');
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := ((PageID = ShopPage.ID) or (PageID = OptionsPage.ID)) and DbExists;
+end;
+
+function BoolFlag(B: Boolean): String;
+begin
+  if B then Result := '1' else Result := '0';
+end;
+
+procedure WritePrefill;
+var
+  Dir, Content: String;
+begin
+  if DbExists or ((Trim(ShopPage.Values[0]) = '') and (Trim(ShopPage.Values[1]) = '') and (Trim(ShopPage.Values[2]) = '')) then exit;
+  Dir := ExpandConstant('{app}\deploy\local\prefill');
+  ForceDirectories(Dir);
+  Content := 'CLOUD_SYNC_SLUG=' + Lowercase(Trim(ShopPage.Values[0])) + #13#10 +
+             'TENANT_SCHEMA=' + Lowercase(Trim(ShopPage.Values[1])) + #13#10 +
+             'CLOUD_SYNC_TOKEN=' + Trim(ShopPage.Values[2]) + #13#10 +
+             'CLOUD_SYNC_HOUR=' + Trim(ShopPage.Values[3]) + #13#10 +
+             'CLOUD_IMPORT_ON_START=' + BoolFlag(OptionsPage.Values[0]) + #13#10 +
+             'TWO_FACTOR_SMS=' + BoolFlag(OptionsPage.Values[1]) + #13#10;
+  SaveStringToFile(Dir + '\setup.env', Content, False);
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -126,6 +169,12 @@ begin
     Port := StrToIntDef(Trim(PortPage.Values[0]), 0);
     if (Port < 1) or (Port > 65535) then begin MsgBox('Port invalide.', mbError, MB_OK); Result := False; end;
   end;
+  if CurPageID = ShopPage.ID then begin
+    Port := StrToIntDef(Trim(ShopPage.Values[3]), -1);
+    if (Port < 0) or (Port > 23) then begin MsgBox('Heure de remontée invalide (0 à 23).', mbError, MB_OK); Result := False; end
+    else if (Trim(ShopPage.Values[0]) <> '') and (Trim(ShopPage.Values[1]) = '') then begin
+      MsgBox('Saisissez aussi le nom de la base (TENANT_SCHEMA, ex. t_test).', mbError, MB_OK); Result := False; end;
+  end;
 end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
@@ -134,8 +183,9 @@ begin
     Result := 'Opération : MISE À JOUR (base de données et configuration conservées, pas de réimport)' + NewLine + NewLine
   else
     Result := 'Opération : PREMIÈRE INSTALLATION' + NewLine +
-              Space + 'La pharmacie sera choisie et importée depuis le cloud dans l''assistant web (navigateur) à la fin.' + NewLine +
-              Space + 'Aucun secret n''est écrit dans un fichier de configuration.' + NewLine +
+              Space + 'Commerce : ' + Trim(ShopPage.Values[0]) + '  ·  Base : ' + Trim(ShopPage.Values[1]) + '  ·  Remontée cloud : ' + Trim(ShopPage.Values[3]) + ' h' + NewLine +
+              Space + 'Le commerce est vérifié et importé depuis le cloud dans l''assistant web (navigateur) à la fin.' + NewLine +
+              Space + 'Le jeton est conservé dans un fichier protégé, supprimé automatiquement après l''installation.' + NewLine +
               Space + 'Port : ' + PortParam('') + NewLine + NewLine;
   Result := Result + MemoDirInfo;
 end;
