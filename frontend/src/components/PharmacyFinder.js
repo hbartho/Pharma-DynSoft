@@ -1,14 +1,33 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { Search, MapPin, Loader2, Store, Pill, LocateFixed } from 'lucide-react';
+import { Search, MapPin, Loader2, Store, Pill, LocateFixed, ShoppingBag } from 'lucide-react';
 
 const API = process.env.REACT_APP_BACKEND_URL;
 
-const TABS = [
-  { id: 'product', label: 'Rechercher un produit', icon: Pill },
-  { id: 'pharmacy', label: 'Rechercher une pharmacie', icon: Store },
-];
+const TABS = {
+  pharmacy: [
+    { id: 'product', label: 'Rechercher un produit', icon: Pill },
+    { id: 'pharmacy', label: 'Rechercher une pharmacie', icon: Store },
+  ],
+  shop: [
+    { id: 'product', label: 'Rechercher un article', icon: ShoppingBag },
+    { id: 'pharmacy', label: 'Rechercher une boutique', icon: Store },
+  ],
+};
+
+const SHOP_COPY = {
+  product: {
+    title: 'Trouver un article près de chez vous',
+    subtitle: "Consultez la disponibilité d'un article dans les boutiques autour de vous.",
+    placeholder: 'Article (ex. Riz 25kg, Huile, Savon...)',
+  },
+  pharmacy: {
+    title: 'Trouver une boutique',
+    subtitle: 'Cherchez par nom, ou indiquez seulement une ville / un quartier pour voir toutes ses boutiques.',
+    placeholder: 'Nom de la boutique (optionnel si lieu renseigné)',
+  },
+};
 
 const COPY = {
   product: {
@@ -24,7 +43,8 @@ const COPY = {
 };
 
 // Formulaire de recherche publique (sans connexion) ; les résultats s'affichent sur la page /recherche
-export const PharmacyFinder = ({ variant = 'dark', initialTab = 'product', initialTerm = '', initialLocation = '', onClose }) => {
+export const PharmacyFinder = ({ variant = 'dark', business = 'pharmacy', initialTab = 'product', initialTerm = '', initialLocation = '', onClose }) => {
+  const isShop = business === 'shop';
   const navigate = useNavigate();
   const [tab, setTab] = useState(initialTab);
   const [term, setTerm] = useState(initialTerm);
@@ -32,7 +52,7 @@ export const PharmacyFinder = ({ variant = 'dark', initialTab = 'product', initi
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState('');
 
-  const copy = COPY[tab];
+  const copy = (isShop ? SHOP_COPY : COPY)[tab];
   const inputCls = 'w-full h-12 pl-11 pr-3 rounded-xl border border-slate-200 bg-white text-slate-900 text-sm placeholder:text-slate-400 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 transition-colors';
 
   const switchTab = (id) => {
@@ -76,15 +96,16 @@ export const PharmacyFinder = ({ variant = 'dark', initialTab = 'product', initi
     const q = term.trim();
     const loc = location.trim();
     if (tab === 'product' && q.length < 3) {
-      setError('Saisissez au moins 3 caractères du nom du produit');
+      setError(`Saisissez au moins 3 caractères du nom ${isShop ? "de l'article" : 'du produit'}`);
       return;
     }
     if (tab === 'pharmacy' && q.length < 2 && loc.length < 2) {
-      setError('Indiquez un nom de pharmacie ou une ville / un quartier');
+      setError(`Indiquez un nom de ${isShop ? 'boutique' : 'pharmacie'} ou une ville / un quartier`);
       return;
     }
     setError('');
     const params = new URLSearchParams({ type: tab });
+    if (isShop) params.set('biz', 'shop');
     if (q) params.set('q', q);
     if (loc) params.set('location', loc);
     navigate(`/recherche?${params.toString()}`);
@@ -92,10 +113,10 @@ export const PharmacyFinder = ({ variant = 'dark', initialTab = 'product', initi
   };
 
   return (
-    <div className="w-full" data-testid="pharmacy-finder">
+    <div className={`w-full ${isShop ? 'theme-shop' : ''}`} data-testid="pharmacy-finder">
       {/* Onglets */}
       <div className="flex gap-2 pl-3 sm:pl-6" role="tablist">
-        {TABS.map(({ id, label, icon: Icon }) => {
+        {TABS[business === 'shop' ? 'shop' : 'pharmacy'].map(({ id, label, icon: Icon }) => {
           const active = tab === id;
           return (
             <button

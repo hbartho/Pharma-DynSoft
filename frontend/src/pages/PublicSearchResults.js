@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import {
   Search, Pill, Store, Info, UserRound, ArrowLeft, Pencil, MapPin, Phone, CheckCircle2, Clock,
-  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2, CalendarDays, Moon,
+  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2, CalendarDays, Moon, ShoppingBag,
 } from 'lucide-react';
 import { PharmacyFinder } from '../components/PharmacyFinder';
 
@@ -16,10 +16,15 @@ const CrossIcon = ({ className = '' }) => (
   </svg>
 );
 
-const NAV = [
+const WORDS = {
+  pharmacy: { brand: 'DynPharma', one: 'pharmacie', many: 'pharmacies', Many: 'Pharmacies', One: 'Pharmacie', item: 'produit', Item: 'Produit', Items: 'Produits', itemIcon: Pill },
+  shop: { brand: 'DynShop', one: 'boutique', many: 'boutiques', Many: 'Boutiques', One: 'Boutique', item: 'article', Item: 'Article', Items: 'Articles', itemIcon: ShoppingBag },
+};
+
+const navItems = (w) => [
   { id: 'search', label: 'Recherche', icon: Search },
-  { id: 'product', label: 'Produits', icon: Pill },
-  { id: 'pharmacy', label: 'Pharmacies', icon: Store },
+  { id: 'product', label: w.Items, icon: w.itemIcon },
+  { id: 'pharmacy', label: w.Many, icon: Store },
   { id: 'about', label: 'À propos', icon: Info },
 ];
 
@@ -131,6 +136,8 @@ export default function PublicSearchResults() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const type = params.get('type') === 'pharmacy' ? 'pharmacy' : 'product';
+  const biz = params.get('biz') === 'shop' ? 'shop' : 'pharmacy';
+  const w = WORDS[biz];
   const q = params.get('q') || '';
   const location = params.get('location') || '';
   const page = Math.max(1, parseInt(params.get('page') || '1', 10));
@@ -149,7 +156,7 @@ export default function PublicSearchResults() {
     setError('');
     const url = type === 'product' ? `${API}/api/public/pharmacies/search` : `${API}/api/public/pharmacies`;
     const query = type === 'product' ? { product: q, location: location || undefined } : { name: q || undefined, location: location || undefined };
-    axios.get(url, { params: { ...query, page, page_size: PAGE_SIZE } })
+    axios.get(url, { params: { ...query, business_type: biz, page, page_size: PAGE_SIZE } })
       .then(({ data: d }) => { if (!cancelled) setData(d); })
       .catch((err) => {
         if (cancelled) return;
@@ -158,28 +165,28 @@ export default function PublicSearchResults() {
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [type, q, location, page, hasQuery]);
+  }, [type, q, location, page, hasQuery, biz]);
 
   const setPage = (p) => { params.set('page', String(p)); setParams(params); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-  const switchType = (t) => { setAbout(false); navigate(`/recherche?type=${t}`); setEditing(true); };
+  const switchType = (t) => { setAbout(false); navigate(`/recherche?type=${t}${biz === 'shop' ? '&biz=shop' : ''}`); setEditing(true); };
 
   const total = data?.total ?? 0;
   const totalPages = data?.total_pages ?? 1;
   const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const to = Math.min(page * PAGE_SIZE, total);
-  const title = type === 'product' ? 'Produit' : 'Pharmacie';
+  const title = type === 'product' ? w.Item : w.One;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-teal-900 to-emerald-900" style={{ fontFamily: 'Inter, sans-serif' }} data-testid="public-search-results">
+    <div className={`min-h-screen bg-gradient-to-br from-teal-900 ${biz === 'shop' ? 'theme-shop to-blue-900' : 'to-emerald-900'}`} style={{ fontFamily: 'Inter, sans-serif' }} data-testid="public-search-results">
       {/* Barre de navigation */}
       <header className="bg-teal-950/80 backdrop-blur text-white border-b border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link to="/login" className="flex items-center gap-3 shrink-0" data-testid="results-brand">
-            <span className="w-10 h-10 rounded-xl bg-white flex items-center justify-center"><CrossIcon className="w-7 h-7" /></span>
-            <span className="text-xl sm:text-2xl font-extrabold tracking-tight" style={{ fontFamily: 'Manrope, sans-serif' }}>DynPharma</span>
+            <span className="w-10 h-10 rounded-xl bg-white flex items-center justify-center">{biz === 'shop' ? <Store className="w-6 h-6 text-teal-600" /> : <CrossIcon className="w-7 h-7" />}</span>
+            <span className="text-xl sm:text-2xl font-extrabold tracking-tight" style={{ fontFamily: 'Manrope, sans-serif' }}>{w.brand}</span>
           </Link>
           <nav className="hidden md:flex items-center gap-1" aria-label="Navigation publique">
-            {NAV.map(({ id, label, icon: Icon }) => {
+            {navItems(w).map(({ id, label, icon: Icon }) => {
               const active = id === 'search' ? !about : id === 'about' ? about : false;
               const onClick = id === 'search' ? () => { setAbout(false); setEditing(true); } : id === 'about' ? () => setAbout(true) : () => switchType(id);
               return (
@@ -211,9 +218,9 @@ export default function PublicSearchResults() {
           {about ? (
             <div className="prose prose-slate max-w-none" data-testid="results-about">
               <p className="text-slate-700">
-                <strong>DynPharma</strong> est une solution de gestion de pharmacie. Cette recherche publique permet à toute personne de vérifier,
-                sans connexion, quelles pharmacies partenaires ont un produit en stock et de consulter leurs coordonnées et horaires d'ouverture.
-                Les informations sont fournies par les pharmacies elles-mêmes et mises à jour en continu.
+                <strong>{w.brand}</strong> est une solution de gestion de {w.one}. Cette recherche publique permet à toute personne de vérifier,
+                sans connexion, quelles {w.many} partenaires ont un {w.item} en stock et de consulter leurs coordonnées et horaires d'ouverture.
+                Les informations sont fournies par les {w.many} elles-mêmes et mises à jour en continu.
               </p>
               <button type="button" onClick={() => setAbout(false)} className="mt-4 inline-flex items-center gap-2 h-10 px-4 rounded-full bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800">
                 <Search className="w-4 h-4" /> Revenir à la recherche
@@ -226,10 +233,10 @@ export default function PublicSearchResults() {
                 <div className="flex items-center justify-between gap-4 rounded-2xl bg-teal-50 border-l-4 border-teal-600 px-4 py-3 mb-4" data-testid="results-summary">
                   <div className="flex items-center gap-4 min-w-0">
                     <span className="w-12 h-12 rounded-full bg-teal-100 flex items-center justify-center shrink-0">
-                      {type === 'product' ? <Pill className="w-6 h-6 text-teal-700" /> : <Store className="w-6 h-6 text-teal-700" />}
+                      {type === 'product' ? <w.itemIcon className="w-6 h-6 text-teal-700" /> : <Store className="w-6 h-6 text-teal-700" />}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-lg font-bold text-slate-900 truncate" data-testid="results-query">{q || (type === 'pharmacy' ? 'Toutes les pharmacies' : '')}</p>
+                      <p className="text-lg font-bold text-slate-900 truncate" data-testid="results-query">{q || (type === 'pharmacy' ? `Toutes les ${w.many}` : '')}</p>
                       <p className="text-sm text-slate-600">Résultats dans : <span className="font-medium text-slate-800">{location || 'Toutes les villes'}</span></p>
                     </div>
                   </div>
@@ -241,7 +248,7 @@ export default function PublicSearchResults() {
 
               {editing && (
                 <div className="mb-5" data-testid="results-edit-form">
-                  <PharmacyFinder key={type} variant="light" initialTab={type} initialTerm={q} initialLocation={location} onClose={hasQuery ? () => setEditing(false) : undefined} />
+                  <PharmacyFinder key={type} variant="light" business={biz} initialTab={type} initialTerm={q} initialLocation={location} onClose={hasQuery ? () => setEditing(false) : undefined} />
                 </div>
               )}
 
@@ -253,8 +260,8 @@ export default function PublicSearchResults() {
                       <span>
                         <strong className="text-teal-700 text-xl">{total}</strong>{' '}
                         {type === 'product'
-                          ? `pharmacie${total > 1 ? 's' : ''} propose${total > 1 ? 'nt' : ''} ce produit`
-                          : `pharmacie${total > 1 ? 's' : ''} correspond${total > 1 ? 'ent' : ''} à votre recherche`}
+                          ? `${w.one}${total > 1 ? 's' : ''} propose${total > 1 ? 'nt' : ''} ${biz === 'shop' ? 'cet article' : 'ce produit'}`
+                          : `${w.one}${total > 1 ? 's' : ''} correspond${total > 1 ? 'ent' : ''} à votre recherche`}
                       </span>
                     )}
                   </p>
@@ -274,7 +281,7 @@ export default function PublicSearchResults() {
                                 <CheckCircle2 className="w-4 h-4" /> En stock
                               </span>
                               <p className="mt-2 font-bold text-slate-900 uppercase">{ph.products?.[0]}</p>
-                              {ph.total_matches > 1 && <p className="text-sm text-slate-600">+{ph.total_matches - 1} autre{ph.total_matches > 2 ? 's' : ''} produit{ph.total_matches > 2 ? 's' : ''} correspondant{ph.total_matches > 2 ? 's' : ''}</p>}
+                              {ph.total_matches > 1 && <p className="text-sm text-slate-600">+{ph.total_matches - 1} autre{ph.total_matches > 2 ? 's' : ''} {w.item}{ph.total_matches > 2 ? 's' : ''} correspondant{ph.total_matches > 2 ? 's' : ''}</p>}
                             </div>
                           )}
                           <div className="md:px-5 flex items-center"><PharmacyStatus ph={ph} /></div>
@@ -283,7 +290,7 @@ export default function PublicSearchResults() {
                       ))}
                       {data && total === 0 && (
                         <p className="text-center text-slate-600 py-10" data-testid="results-empty">
-                          {type === 'product' ? `Aucune pharmacie n'a « ${q} » en stock${location ? ` à ${location}` : ''}.` : `Aucune pharmacie trouvée${location ? ` à ${location}` : ''}.`}
+                          {type === 'product' ? `Aucune ${w.one} n'a « ${q} » en stock${location ? ` à ${location}` : ''}.` : `Aucune ${w.one} trouvée${location ? ` à ${location}` : ''}.`}
                         </p>
                       )}
                     </div>

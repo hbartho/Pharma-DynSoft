@@ -95,11 +95,13 @@ def _search_tenant(tenant: Tenant, product: str, location: Optional[str]):
     }
 
 
-def _local_tenants():
+def _local_tenants(business_type: str = "pharmacy"):
     with db_manager.get_master_session() as session:
         tenants = session.query(Tenant).filter(Tenant.is_active == True).order_by(Tenant.name).all()
         result = []
         for t in tenants:
+            if (t.business_type or "pharmacy") != business_type:
+                continue
             if not (t.settings or {}).get("public_search_enabled", True):
                 continue
             if FORCED_SCHEMA and tenant_schema_name(t.slug) != FORCED_SCHEMA:
@@ -114,6 +116,7 @@ def search_pharmacies(
     request: Request,
     product: str = Query(..., min_length=3, max_length=100, description="Nom, référence ou code-barres du produit"),
     location: Optional[str] = Query(None, max_length=100, description="Ville, commune ou quartier"),
+    business_type: str = Query("pharmacy", pattern="^(pharmacy|shop)$", description="pharmacy ou shop"),
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=50),
 ):
@@ -126,14 +129,14 @@ def search_pharmacies(
     if FORCED_SCHEMA and CLOUD_SYNC_URL:
         try:
             r = requests.get(f"{CLOUD_SYNC_URL}/api/public/pharmacies/search",
-                             params={"product": product, "location": location or "", "page": page, "page_size": page_size}, timeout=8)
+                             params={"product": product, "location": location or "", "business_type": business_type, "page": page, "page_size": page_size}, timeout=8)
             if r.ok:
                 return r.json()
         except Exception as exc:
             logger.warning(f"Recherche publique cloud indisponible : {exc}")
 
     pharmacies = []
-    for tenant in _local_tenants():
+    for tenant in _local_tenants(business_type):
         try:
             hit = _search_tenant(tenant, product, location)
         except Exception as exc:
@@ -150,6 +153,7 @@ def list_pharmacies(
     request: Request,
     name: Optional[str] = Query(None, max_length=100, description="Nom (ou partie du nom) de la pharmacie"),
     location: Optional[str] = Query(None, max_length=100, description="Ville, commune ou quartier"),
+    business_type: str = Query("pharmacy", pattern="^(pharmacy|shop)$", description="pharmacy ou shop"),
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=50),
 ):
@@ -162,14 +166,14 @@ def list_pharmacies(
 
     if FORCED_SCHEMA and CLOUD_SYNC_URL:
         try:
-            r = requests.get(f"{CLOUD_SYNC_URL}/api/public/pharmacies", params={"name": name, "location": location, "page": page, "page_size": page_size}, timeout=8)
+            r = requests.get(f"{CLOUD_SYNC_URL}/api/public/pharmacies", params={"name": name, "location": location, "business_type": business_type, "page": page, "page_size": page_size}, timeout=8)
             if r.ok:
                 return r.json()
         except Exception as exc:
             logger.warning(f"Annuaire public cloud indisponible : {exc}")
 
     pharmacies = []
-    for tenant in _local_tenants():
+    for tenant in _local_tenants(business_type):
         info = {}
         try:
             info = SettingsRepository(tenant.slug).get_all()

@@ -357,22 +357,7 @@ const Login = () => {
 
           {/* Contenu central */}
           <div className="my-8 w-full max-w-5xl">
-            {mode === 'pharmacy' ? (
-              <PharmacyFinder variant="dark" />
-            ) : (
-              <div className="text-center py-12">
-                <div className={`w-32 h-32 ${theme.featureBg} rounded-3xl mx-auto mb-6 flex items-center justify-center shadow-2xl`}>
-                  <ShoppingBag className="w-16 h-16 text-white" strokeWidth={1.5} />
-                </div>
-                <h2 className="text-3xl font-bold mb-4" style={{ fontFamily: 'Manrope, sans-serif' }}>
-                  Gérez votre commerce en toute simplicité
-                </h2>
-                <p className={`text-lg ${theme.textMuted} max-w-2xl mx-auto`}>
-                  Ventes au poids, gestion des rayons, impression d'étiquettes, suivi des stocks... 
-                  Tout ce dont vous avez besoin pour votre boutique, même sans connexion internet.
-                </p>
-              </div>
-            )}
+            <PharmacyFinder key={mode} variant="dark" business={mode} />
           </div>
 
           {/* Features en bas */}
@@ -403,26 +388,10 @@ const Login = () => {
           </div>
 
           {/* Recherche publique sur mobile/tablette (uniquement pour pharmacie) */}
-          {mode === 'pharmacy' && (
-            <div className="lg:hidden mb-10" data-testid="pharmacy-finder-mobile">
-              <PharmacyFinder variant="light" />
-            </div>
-          )}
+          <div className="lg:hidden mb-10" data-testid="pharmacy-finder-mobile">
+            <PharmacyFinder key={mode} variant="light" business={mode} />
+          </div>
 
-          {/* Présentation boutique mobile */}
-          {mode === 'shop' && (
-            <div className="lg:hidden mb-10 p-6 bg-gradient-to-br from-sky-50 to-blue-50 rounded-2xl border border-sky-100">
-              <div className="flex items-center gap-4 mb-3">
-                <div className="w-12 h-12 bg-sky-500 rounded-xl flex items-center justify-center">
-                  <ShoppingBag className="w-6 h-6 text-white" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-900">Gestion de boutique</h3>
-                  <p className="text-sm text-slate-600">Ventes, stocks, étiquettes</p>
-                </div>
-              </div>
-            </div>
-          )}
 
           <div className="bg-white rounded-3xl shadow-sm border border-slate-100 p-7 sm:p-9">
             {twoFactor ? (
