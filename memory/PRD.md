@@ -1087,3 +1087,6 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 
 ## 2026-12 — Alerte sauvegarde manquante
 - `local_backup.status()` renvoie `stale` (serveur local installé et aucune sauvegarde réussie depuis > 2 jours ; tolérance de 2 jours après l'installation). `components/BackupBanner.js` (Layout, admins) : bandeau rouge avec date de la dernière réussite, dernière erreur et lien vers Paramètres. Inactif sur le cloud.
+
+## 2026-12 — Nettoyage
+- Supprimés (jamais importés) : `backend/services/stock_service.py`, `backend/models/stock_lot.py`, `backend/models/stock_movement.py` ; fichiers de tests générés (`backend/tests`, `test_reports/pytest`, `test_insurance_returns.py`), caches `__pycache__` / `.ruff_cache` ; `.gitignore` corrigé (lignes `-e` et doublons issus d'anciens `echo -e`). Les composants shadcn `components/ui/*` non utilisés sont conservés (kit standard).
