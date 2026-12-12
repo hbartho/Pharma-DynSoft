@@ -17,14 +17,15 @@ export const stockLotKeys = {
  * Get all active stock lots
  */
 export const useStockLots = (options = {}) => {
-  const { productId, supplyId, activeOnly = true, refetchInterval = false } = options;
+  const { productId, supplyId, search, activeOnly = true, refetchInterval = false } = options;
   
   return useQuery({
-    queryKey: [...stockLotKeys.all, { productId, supplyId, activeOnly }],
+    queryKey: [...stockLotKeys.all, { productId, supplyId, search: search || '', activeOnly }],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (productId) params.append('product_id', productId);
       if (supplyId) params.append('supply_id', supplyId);
+      if (search) params.append('search', search);
       params.append('active_only', activeOnly.toString());
       
       const response = await api.get(`/stock-lots?${params.toString()}`);
@@ -32,6 +33,7 @@ export const useStockLots = (options = {}) => {
     },
     refetchInterval: refetchInterval, // Auto-refresh interval in ms
     refetchIntervalInBackground: false, // Don't refresh when tab is not active
+    placeholderData: (prev) => prev,
   });
 };
 

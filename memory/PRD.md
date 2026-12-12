@@ -1050,3 +1050,7 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 
 ## 2026-12 — Retours ventes assurées : répartition par produit
 - `routes/returns.py` (`_insurer_ratio`, `_refundable_line_amount`) : produit **non remboursable** → 100 % remboursé au client ; produit **remboursable** → réparti client / assureur selon la proportion réelle de la vente (part assurance d'origine ÷ total facturé des lignes remboursables, donc plafond et rabais pris en compte ; repli : taux de la carte). Appliqué au retour et à l'aperçu `POST /api/returns/preview`.
+
+## 2026-12 — Gestion des prix : produits manquants (SEKALGIC, t_noormin)
+- Cause : `GET /api/stock-lots` tronquait à **500 lots** les plus récents (`limit(500)`) ; t_noormin a 2006 lots en stock, le lot SEKALGIC CP B/12 était au rang 1374 → invisible. Vérifié en lecture seule sur la base.
+- Correctif (`routes/stock_lots.py`) : plus de troncature, chargement `joinedload` (fin du N+1), filtres serveur `search` (nom, nom de lot, code CIP/code-barres) et `supply_id`. Frontend (`useStockLots`, `PriceManagement.js`) : la recherche est envoyée au serveur (debounce 300 ms), données précédentes conservées pendant le rechargement.

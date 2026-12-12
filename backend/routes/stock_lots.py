@@ -109,23 +109,38 @@ if DATABASE_TYPE == "postgresql":
     @router.get("", response_model=List[dict])
     def get_stock_lots(
         product_id: Optional[str] = None,
+        supply_id: Optional[str] = None,
+        search: Optional[str] = None,
         include_empty: bool = False,
         current_user: dict = Depends(get_current_user)
     ):
-        """Récupérer tous les lots de stock"""
+        """Récupérer tous les lots de stock (aucune troncature : chaque produit en stock doit apparaître dans Gestion des prix)"""
+        from sqlalchemy import or_
+        from sqlalchemy.orm import joinedload
         with get_session() as session:
-            query = session.query(SupplyItem).join(Supply).join(Product)
+            query = session.query(SupplyItem).join(Supply).join(Product).options(
+                joinedload(SupplyItem.supply).joinedload(Supply.supplier),
+                joinedload(SupplyItem.product).joinedload(Product.category),
+            )
             
             if product_id:
                 try:
                     query = query.filter(SupplyItem.product_id == uuid.UUID(product_id))
                 except ValueError:
                     pass
+            if supply_id:
+                try:
+                    query = query.filter(SupplyItem.supply_id == uuid.UUID(supply_id))
+                except ValueError:
+                    pass
+            if search and search.strip():
+                term = f"%{search.strip()}%"
+                query = query.filter(or_(Product.name.ilike(term), SupplyItem.product_name.ilike(term), SupplyItem.lot_number.ilike(term), Product.barcode.ilike(term)))
             
             if not include_empty:
                 query = query.filter(SupplyItem.quantity > 0)
             
-            items = query.order_by(desc(Supply.supply_date)).limit(500).all()
+            items = query.order_by(desc(Supply.supply_date), Product.name).all()
             
             # Récupérer les infos associées
             result = []

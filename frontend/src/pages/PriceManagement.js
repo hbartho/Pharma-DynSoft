@@ -41,6 +41,8 @@ const PriceManagement = () => {
   }
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  useEffect(() => { const t = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300); return () => clearTimeout(t); }, [searchQuery]);
   const [selectedSupplyId, setSelectedSupplyId] = useState('all');
   const [editedPrices, setEditedPrices] = useState({});
   const [showEditDialog, setShowEditDialog] = useState(false);
@@ -53,6 +55,7 @@ const PriceManagement = () => {
   // Fetch data - Auto-refresh every 30 seconds
   const { data: stockLots = [], isLoading, refetch, isFetching } = useStockLots({ 
     supplyId: selectedSupplyId !== 'all' ? selectedSupplyId : undefined,
+    search: debouncedSearch || undefined,
     activeOnly: true,
     refetchInterval: 30000 // 30 secondes
   });
