@@ -138,14 +138,15 @@ la création / suppression de pharmacies depuis `/platform` est bloquée. Pour c
 
 ## 10. Sauvegardes (indispensable)
 
-- `backup.bat` / `./backup.sh` crée `backups/dynpharma_AAAAMMJJ_HHMM.dump` (les 30 dernières
-  sont conservées sous Linux).
-- Copier régulièrement le dossier `backups/` sur une clé USB ou un disque externe.
+- **Automatique** : le serveur sauvegarde lui-même toute la base chaque nuit (3h par défaut) dans
+  `deploy/local/backups/dynpharma_AAAAMMJJ_HHMM.dump` et supprime les fichiers de plus de **30 jours**.
+  Dans **Paramètres → Serveur local** (admin) : dernière sauvegarde, prochaine, erreurs éventuelles,
+  bouton **Sauvegarder maintenant** et réglage de l'heure. Si le PC était éteint à l'heure prévue,
+  la sauvegarde part dès le démarrage suivant.
+- Manuel : `backup.bat` / `./backup.sh` crée le même type de fichier.
+- Copier régulièrement le dossier `backups/` **et** le dossier `secrets/` sur une clé USB ou un disque externe
+  (une sauvegarde sans `secrets/master_key` oblige à ressaisir la liaison cloud à la restauration).
 - Restaurer : `restore.bat backups\fichier.dump` ou `./restore.sh backups/fichier.dump`.
-
-Automatiser (Windows) : Planificateur de tâches → tâche quotidienne 20h → programme
-`C:\DynPharma\deploy\local\backup.bat`.
-Automatiser (Linux) : `crontab -e` puis `0 20 * * * /opt/dynpharma/deploy/local/backup.sh`.
 
 ## 11. Exploitation quotidienne
 

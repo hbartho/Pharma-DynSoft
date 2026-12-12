@@ -152,6 +152,8 @@ async def startup_event():
         except Exception as e:
             logging.getLogger(__name__).error(f"Migrations BD au démarrage : {e}")
     start_cloud_sync_scheduler()
+    from services.local_backup import start_scheduler as start_backup_scheduler
+    start_backup_scheduler()
 
 @app.on_event("shutdown")
 async def shutdown_event():

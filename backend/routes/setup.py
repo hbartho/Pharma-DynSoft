@@ -160,6 +160,7 @@ def setup_progress():
 # ---------- Réglages du serveur local (après installation, admin) ----------
 class LocalConfigIn(BaseModel):
     uvicorn_workers: Optional[int] = Field(default=None, ge=1, le=8)
+    backup_hour: Optional[int] = Field(default=None, ge=0, le=23)
     cloud_sync_hour: Optional[int] = Field(default=None, ge=0, le=23)
     two_factor_enabled: Optional[bool] = None
     two_factor_sms_provider: Optional[str] = Field(default=None, max_length=30)
@@ -180,6 +181,7 @@ def _config_view() -> dict:
         "has_token": bool(local_settings.get("CLOUD_SYNC_TOKEN")),
         "uvicorn_workers": int(local_settings.get("UVICORN_WORKERS", "2") or 2),
         "cloud_sync_hour": int(local_settings.get("CLOUD_SYNC_HOUR", "2") or 2),
+        "backup_hour": int(local_settings.get("BACKUP_HOUR", "3") or 3),
         "two_factor_enabled": local_settings.get("TWO_FACTOR_ENABLED") in ("1", "true", "True"),
         "two_factor_sms_provider": local_settings.get("TWO_FACTOR_SMS_PROVIDER") or "orange",
         "orange_sms_sender": local_settings.get("ORANGE_SMS_SENDER"),
@@ -204,6 +206,7 @@ def update_local_config(body: LocalConfigIn, current_user: dict = Depends(requir
     mapping = {
         "uvicorn_workers": ("UVICORN_WORKERS", lambda v: str(int(v))),
         "cloud_sync_hour": ("CLOUD_SYNC_HOUR", lambda v: str(int(v))),
+        "backup_hour": ("BACKUP_HOUR", lambda v: str(int(v))),
         "two_factor_enabled": ("TWO_FACTOR_ENABLED", lambda v: "1" if v else "0"),
         "two_factor_sms_provider": ("TWO_FACTOR_SMS_PROVIDER", lambda v: re.sub(r"[^a-z0-9_]", "", str(v).lower())),
         "orange_sms_client_id": ("ORANGE_SMS_CLIENT_ID", lambda v: str(v).strip()),
@@ -222,3 +225,23 @@ def update_local_config(body: LocalConfigIn, current_user: dict = Depends(requir
         changed.append(key)
     return {"updated": changed, "restart_required": any(k in changed for k in ("UVICORN_WORKERS", "CLOUD_SYNC_HOUR", "TWO_FACTOR_ENABLED", "TWO_FACTOR_SMS_PROVIDER",
                                                                               "ORANGE_SMS_CLIENT_ID", "ORANGE_SMS_CLIENT_SECRET", "ORANGE_SMS_SENDER")), **_config_view()}
+
+
+# ---------- Sauvegarde nocturne de la base locale ----------
+@router.get("/backup/status")
+def backup_status(current_user: dict = Depends(require_admin)):
+    from services import local_backup
+    if not is_local_server():
+        return {"enabled": False}
+    return local_backup.status()
+
+
+@router.post("/backup/run")
+def backup_run(current_user: dict = Depends(require_admin)):
+    from services import local_backup
+    if not local_backup.enabled():
+        raise HTTPException(status_code=400, detail="Sauvegarde disponible uniquement sur un serveur local installé")
+    result = local_backup.run_backup(manual=True)
+    if not result.get("ok"):
+        raise HTTPException(status_code=409 if result.get("busy") else 500, detail=result.get("error"))
+    return result

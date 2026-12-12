@@ -1,12 +1,44 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Server, Save, Loader2, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { Server, Save, Loader2, ShieldCheck, ShieldAlert, DatabaseBackup, HardDrive, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../services/api';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Switch } from './ui/switch';
+
+const fmtSize = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(b / 1024))} Ko`);
+const fmtDateTime = (v) => (v ? new Date(v).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+
+const BackupSection = () => {
+  const qc = useQueryClient();
+  const { data: st } = useQuery({ queryKey: ['setup', 'backup-status'], queryFn: async () => (await api.get('/setup/backup/status')).data, refetchInterval: 30000, retry: 0 });
+  const run = useMutation({
+    mutationFn: async () => (await api.post('/setup/backup/run')).data,
+    onSuccess: (r) => { toast.success(`Sauvegarde créée : ${r.file} (${fmtSize(r.size)})`); qc.invalidateQueries({ queryKey: ['setup', 'backup-status'] }); },
+    onError: (e) => toast.error(e?.response?.data?.detail || 'Sauvegarde impossible'),
+  });
+  if (!st?.enabled) return null;
+  return (
+    <div className="mt-5 pt-4 border-t border-slate-100" data-testid="local-backup-section">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h4 className="text-sm font-semibold text-slate-800 flex items-center gap-2"><DatabaseBackup className="w-4 h-4 text-slate-700" /> Sauvegarde nocturne de la base</h4>
+          <p className="text-xs text-slate-500 mt-0.5">Chaque jour à {st.hour}h dans <span className="font-mono">deploy/local/backups</span> · conservation {st.retention_days} jours · {st.count} fichier(s), {fmtSize(st.total_size)}</p>
+          <p className="text-xs mt-1" data-testid="local-backup-last">
+            Dernière sauvegarde : <b>{fmtDateTime(st.last_success_at)}</b>{st.last_file && <span className="text-slate-500"> ({st.last_file}, {fmtSize(st.last_size)})</span>} · prochaine : {fmtDateTime(st.next_run_at)}
+          </p>
+          {st.last_error && <p className="text-xs text-red-600 mt-1 flex items-center gap-1" data-testid="local-backup-error"><AlertTriangle className="w-3.5 h-3.5" /> {st.last_error}</p>}
+          {!st.pg_dump_available && <p className="text-xs text-amber-700 mt-1">pg_dump absent : reconstruisez l'image backend (install.bat / ./install.sh).</p>}
+        </div>
+        <Button variant="outline" onClick={() => run.mutate()} disabled={run.isPending || st.running} data-testid="local-backup-run">
+          {run.isPending || st.running ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <HardDrive className="w-4 h-4 mr-2" />} Sauvegarder maintenant
+        </Button>
+      </div>
+    </div>
+  );
+};
 
 const Field = ({ id, label, hint, children }) => (
   <div className="space-y-1">
@@ -22,7 +54,7 @@ export const LocalServerCard = () => {
   const [form, setForm] = useState(null);
   useEffect(() => {
     if (data?.local_server && !form) {
-      setForm({ uvicorn_workers: data.uvicorn_workers, cloud_sync_hour: data.cloud_sync_hour, two_factor_enabled: data.two_factor_enabled,
+      setForm({ uvicorn_workers: data.uvicorn_workers, cloud_sync_hour: data.cloud_sync_hour, backup_hour: data.backup_hour, two_factor_enabled: data.two_factor_enabled,
         orange_sms_sender: data.orange_sms_sender || '', super_admin_phone: data.super_admin_phone || '', orange_sms_client_id: '', orange_sms_client_secret: '' });
     }
   }, [data, form]);
@@ -56,6 +88,9 @@ export const LocalServerCard = () => {
         <Field id="ls-hour" label="Heure de la remontée cloud (0-23)">
           <Input id="ls-hour" type="number" min={0} max={23} value={form.cloud_sync_hour} onChange={(e) => setForm({ ...form, cloud_sync_hour: Number(e.target.value) })} data-testid="local-server-sync-hour" />
         </Field>
+        <Field id="ls-backup-hour" label="Heure de la sauvegarde (0-23)" hint="Appliquée immédiatement">
+          <Input id="ls-backup-hour" type="number" min={0} max={23} value={form.backup_hour} onChange={(e) => setForm({ ...form, backup_hour: Number(e.target.value) })} data-testid="local-server-backup-hour" />
+        </Field>
         <Field id="ls-2fa" label="Double authentification SMS">
           <div className="flex items-center gap-2 h-10"><Switch id="ls-2fa" checked={form.two_factor_enabled} onCheckedChange={(v) => setForm({ ...form, two_factor_enabled: v })} data-testid="local-server-2fa" /><span className="text-sm">{form.two_factor_enabled ? 'Activée' : 'Désactivée'}</span></div>
         </Field>
@@ -77,6 +112,7 @@ export const LocalServerCard = () => {
           </Button>
         </div>
       </div>
+      <BackupSection />
     </div>
   );
 };
