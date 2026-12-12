@@ -76,7 +76,7 @@ def _search_tenant(tenant: Tenant, product: str, location: Optional[str]):
     if location and not _location_matches(location, tenant.address, info.get("pharmacy_address")):
         return None
 
-    words = [w for w in product.strip().split() if w]
+    words = ["".join(c for c in unicodedata.normalize("NFKD", w) if not unicodedata.combining(c)) for w in product.strip().split() if w]
     with db_manager.get_tenant_session(tenant.slug) as session:
         q = session.query(Product.name).filter(Product.is_active == True, Product.stock > 0)
         for w in words:

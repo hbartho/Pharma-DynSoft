@@ -379,7 +379,7 @@ const Login = () => {
       <div className="flex-1 flex items-start lg:items-center justify-center px-6 sm:px-10 py-10 bg-slate-50 lg:rounded-l-[2.5rem] lg:-ml-10 relative z-20 shadow-2xl">
         <div className="w-full max-w-lg">
           {/* Switch mobile */}
-          <div className="lg:hidden flex justify-center mb-6">
+          <div className="lg:hidden flex justify-center mb-6 [&_[data-testid=mode-switch]]:bg-slate-800">
             <ModeSwitch mode={mode} onChange={handleModeChange} />
           </div>
           

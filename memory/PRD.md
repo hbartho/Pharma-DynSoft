@@ -1211,3 +1211,9 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 
 ## 2026-12-12 — Fond accueil boutique
 - Image rayon de magasin (src/images/shop-login-bg.jpg, Unsplash, stockée localement) en mode Boutique, voile bleu allégé
+
+## 2026-12-12 — Recherche publique boutique
+- /api/public/pharmacies/search et /api/public/pharmacies : paramètre business_type (pharmacy par défaut | shop), filtre des tenants
+- Recherche insensible aux accents (Paracétamol = Paracetamol)
+- PharmacyFinder prop business ; accueil Boutique affiche la recherche articles/boutiques ; /recherche?biz=shop en DynShop bleu
+- Switch mobile lisible (fond sombre)
