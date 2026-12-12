@@ -299,7 +299,7 @@ if DATABASE_TYPE == "postgresql":
                     if not dependent:
                         raise HTTPException(status_code=404, detail="Ayant droit non trouvé pour cet assuré")
                 try:
-                    rate = float(sale_data.insurance.get('coverage_rate', member.coverage_rate))
+                    rate = float(member.coverage_rate or 0)  # taux fixé par la carte de l'assuré, non modifiable à la vente
                     cov = insurance_svc.compute_coverage(session, member, rate, sale_data.items, products, final_total)
                 except ValueError as e:
                     raise HTTPException(status_code=400, detail=str(e))

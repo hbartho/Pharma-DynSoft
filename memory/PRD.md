@@ -1034,3 +1034,6 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 ## 2026-12 — Relance assureur (bordereaux > 30 j sans règlement)
 - Backend : `days_outstanding` / `overdue` sur chaque bordereau (sent/partial, à partir de sent_at), `overdue_count/amount/days` dans /insurance/summary, `insurance_overdue` dans /reports/dashboard (OVERDUE_DAYS=30).
 - Frontend : bandeau rouge sur Soldes assureurs (lien vers l onglet Bordereaux), lignes en retard surlignées avec « En retard · N j sans règlement », badge « À relancer » dans le détail, carte rouge « Bordereaux assureurs à relancer » sur le tableau de bord.
+
+## 2026-12 — Vente assurée : taux verrouillé
+- Champ renommé « Taux (%) », en lecture seule (valeur = taux de la carte de l assuré) ; backend `routes/sales.py` ignore tout taux envoyé et utilise member.coverage_rate.

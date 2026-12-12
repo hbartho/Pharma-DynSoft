@@ -959,9 +959,9 @@ const Sales = () => {
         toast.error('Le paiement mixte n\'est pas disponible avec une prise en charge assurance');
         return;
       }
-      const rate = parseFloat(saleInsurance.rate);
+      const rate = parseFloat(saleInsurance.member?.coverage_rate ?? saleInsurance.rate);
       if (Number.isNaN(rate) || rate < 0 || rate > 100) {
-        toast.error('Taux de prise en charge invalide (0 à 100 %)');
+        toast.error("Taux invalide sur la carte de l'assuré (0 à 100 %)");
         return;
       }
     }

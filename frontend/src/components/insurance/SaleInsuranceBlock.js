@@ -80,9 +80,9 @@ export const SaleInsuranceBlock = ({ customerId, cart, products, total, value, o
               </Select>
             </div>
             <div>
-              <Label className="text-xs">Taux de prise en charge (%) — carte : {member.coverage_rate}%</Label>
-              <Input type="number" min="0" max="100" className="bg-white" value={value.rate} tabIndex={-1}
-                onChange={(e) => onChange({ ...value, rate: e.target.value, member })} data-testid="sale-insurance-rate" />
+              <Label className="text-xs">Taux (%)</Label>
+              <Input type="number" className="bg-slate-100 text-slate-700 font-semibold cursor-not-allowed" value={member.coverage_rate} readOnly disabled tabIndex={-1}
+                title="Taux fixé sur la carte de l'assuré" data-testid="sale-insurance-rate" />
             </div>
           </div>
           {preview && (
