@@ -61,6 +61,7 @@ import {
 import logoImage from '../images/logo.jpg';
 import logoSidebar from '../images/logo-sidebar.png';
 import { SubscriptionBanner } from './SubscriptionBanner';
+import { BackupBanner } from './BackupBanner';
 
 const Layout = ({ children }) => {
   const location = useLocation();
@@ -897,6 +898,7 @@ const Layout = ({ children }) => {
           </div>
         )}
         <SubscriptionBanner role={user?.role} />
+        <BackupBanner role={user?.role} />
         <div className="flex-1 p-8">{children}</div>
         <Footer />
       </main>

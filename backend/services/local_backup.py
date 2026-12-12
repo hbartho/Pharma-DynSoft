@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 BACKUP_DIR = Path(os.environ.get("BACKUP_DIR") or "/backups")
 RETENTION_DAYS = 30
+STALE_DAYS = 2  # bandeau d'alerte aux admins au-delà
 ADVISORY_LOCK_KEY = 72401
 PREFIX = "dynpharma_"
 _run_now = threading.Event()
@@ -118,7 +119,14 @@ def status() -> Dict:
     if nxt <= now:
         nxt += timedelta(days=1)
     backups = list_backups()
+    ref = last or local_settings.get(local_settings.INSTALLED_KEY) or None
+    try:
+        age_days = (datetime.now(timezone.utc) - datetime.fromisoformat(ref)).total_seconds() / 86400 if ref else None
+    except ValueError:
+        age_days = None
+    stale = enabled() and (age_days is None or age_days > STALE_DAYS)
     return {
+        "stale": stale, "stale_days": STALE_DAYS, "days_since_success": round(age_days, 1) if (last and age_days is not None) else None,
         "enabled": enabled(), "hour": backup_hour(), "retention_days": RETENTION_DAYS, "dir": str(BACKUP_DIR),
         "pg_dump_available": bool(shutil.which("pg_dump")),
         "last_success_at": last, "last_attempt_at": local_settings.get("BACKUP_LAST_ATTEMPT_AT") or None,

@@ -1084,3 +1084,6 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 ## 2026-12 — Sauvegarde nocturne de la base locale
 - `services/local_backup.py` : thread (serveur local installé uniquement) ; chaque jour à `BACKUP_HOUR` (défaut 3h, local_settings) → `pg_dump --format=custom` de toute la base dans `BACKUP_DIR` (/backups = ./deploy/local/backups), purge > 30 jours, état en local_settings (BACKUP_LAST_*), verrou advisory (multi-workers), rattrapage si le PC était éteint. Routes admin `GET /api/setup/backup/status`, `POST /api/setup/backup/run` ; `backup_hour` dans local-config. UI : section « Sauvegarde nocturne » dans la carte Serveur local.
 - Dockerfile backend : `postgresql-client-17` (dépôt PGDG) pour un pg_dump compatible postgres:17 ; compose : volume `./backups:/backups` + `BACKUP_DIR`. Testé sur PostgreSQL 15 local (dump 80 tables, purge d'un fichier de 40 jours).
+
+## 2026-12 — Alerte sauvegarde manquante
+- `local_backup.status()` renvoie `stale` (serveur local installé et aucune sauvegarde réussie depuis > 2 jours ; tolérance de 2 jours après l'installation). `components/BackupBanner.js` (Layout, admins) : bandeau rouge avec date de la dernière réussite, dernière erreur et lien vers Paramètres. Inactif sur le cloud.
