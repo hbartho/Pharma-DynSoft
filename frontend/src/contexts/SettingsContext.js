@@ -70,8 +70,8 @@ export const SettingsProvider = ({ children }) => {
   const CACHE_DURATION = 5 * 60 * 1000;
 
   const loadSettings = useCallback(async (forceRefresh = false) => {
-    // Vérifier si un token existe
-    const token = localStorage.getItem('token');
+    // Vérifier si un token existe dans sessionStorage (où AuthContext le stocke)
+    const token = sessionStorage.getItem('token');
     if (!token) {
       setLoading(false);
       return;

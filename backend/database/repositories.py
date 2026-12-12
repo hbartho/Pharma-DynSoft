@@ -46,6 +46,7 @@ def _to_dict_category(category: Category) -> Dict[str, Any]:
         "color": category.color,
         "markup_coefficient": category.markup_coefficient,
         "min_stock": category.min_stock,
+        "department": getattr(category, "department", None),
         "created_at": category.created_at.isoformat() if category.created_at else None,
     }
 
@@ -76,6 +77,7 @@ def _to_dict_product(product: Product) -> Dict[str, Any]:
         "expiration_date": product.expiration_date.isoformat() if product.expiration_date else None,
         "is_active": product.is_active,
         "non_refundable": bool(getattr(product, "non_refundable", False)),
+        "sold_by_weight": bool(getattr(product, "sold_by_weight", False)),
         "category_id": str(product.category_id) if product.category_id else None,
         "unit_id": str(product.unit_id) if product.unit_id else None,
         "created_at": product.created_at.isoformat() if product.created_at else None,
@@ -248,6 +250,7 @@ class CategoryRepository(BaseRepository):
                 color=data.get('color', '#3B82F6'),
                 markup_coefficient=float(data.get('markup_coefficient') or 1.4),
                 min_stock=data.get('min_stock'),
+                department=data.get('department'),
             )
             session.add(category)
             session.flush()
@@ -486,6 +489,9 @@ class ProductRepository(BaseRepository):
     def create(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Crée un nouveau produit."""
         with self.get_session() as session:
+            # Utiliser float pour stock et min_stock (quantités décimales)
+            stock_val = data.get('stock', 0)
+            min_stock_val = data.get('min_stock')
             product = Product(
                 id=uuid.uuid4(),
                 name=data['name'],
@@ -494,11 +500,12 @@ class ProductRepository(BaseRepository):
                 description=data.get('description'),
                 purchase_price=float(data.get('purchase_price', 0)),
                 price=float(data.get('price', 0)),
-                stock=int(data.get('stock', 0)),
-                min_stock=int(data.get('min_stock', 10)),
+                stock=float(stock_val) if stock_val is not None else 0.0,
+                min_stock=float(min_stock_val) if min_stock_val is not None else None,
                 expiration_date=data.get('expiration_date'),
                 is_active=True,
                 non_refundable=bool(data.get('non_refundable', False)),
+                sold_by_weight=bool(data.get('sold_by_weight', False)),
                 category_id=uuid.UUID(data['category_id']) if data.get('category_id') else None,
                 unit_id=uuid.UUID(data['unit_id']) if data.get('unit_id') else None,
             )

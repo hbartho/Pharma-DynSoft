@@ -1144,3 +1144,8 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Slug: `ma_boutique_test`
 - Admin: admin@boutique-test.com / BoutiqueTest#2026
 - Type: shop
+
+### Corrections appliquées (12 Décembre 2026)
+- **Fix SettingsContext** : Utilise `sessionStorage.getItem('token')` au lieu de `localStorage` pour détecter l'authentification
+- **Fix sold_by_weight** : Champ correctement sauvegardé et retourné par le backend
+- **Fix department** : Champ Rayon correctement sauvegardé et retourné pour les catégories

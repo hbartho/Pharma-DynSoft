@@ -11,6 +11,7 @@ class Category(BaseModel):
     color: Optional[str] = "#3B82F6"
     markup_coefficient: float = 1.4  # Coefficient d'intérêt (prix vente = prix achat * coef)
     min_stock: Optional[int] = None  # Stock minimum par catégorie (surcharge le paramètre global)
+    department: Optional[str] = None  # Rayon (boutiques : Fruits, Légumes, Électronique...)
     tenant_id: Optional[str] = "default"  # Optionnel pour PostgreSQL multi-tenant
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -20,6 +21,7 @@ class CategoryCreate(BaseModel):
     color: Optional[str] = "#3B82F6"
     markup_coefficient: float = 1.4
     min_stock: Optional[int] = None  # Stock minimum par catégorie
+    department: Optional[str] = None  # Rayon
 
 class CategoryUpdate(BaseModel):
     name: Optional[str] = None
@@ -27,3 +29,4 @@ class CategoryUpdate(BaseModel):
     color: Optional[str] = None
     markup_coefficient: Optional[float] = None
     min_stock: Optional[int] = None
+    department: Optional[str] = None  # Rayon
