@@ -368,7 +368,7 @@ const Inventory = () => {
     Object.keys(itemsByCategory).sort().forEach(categoryName => {
       const items = itemsByCategory[categoryName];
       html += `
-        <h2>${esc(categoryName)} (${items.length} ${vocabulary.productLabelPlural.toLowerCase()})</h2>
+        <h2>${esc(categoryName)} (${items.length} ${(items.length > 1 ? vocabulary.productLabelPlural : vocabulary.productLabel).toLowerCase()})</h2>
         <table>
           <thead>
             <tr>
@@ -661,7 +661,7 @@ const Inventory = () => {
               <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mt-6 pt-6 border-t border-slate-200">
                 <div className="text-center p-3 bg-slate-50 rounded-lg">
                   <p className="text-2xl font-bold text-slate-800">{currentSession.products_with_discrepancy}</p>
-                  <p className="text-xs text-slate-500">Produits avec écart</p>
+                  <p className="text-xs text-slate-500">{vocabulary.productLabelPlural} avec écart</p>
                 </div>
                 <div className="text-center p-3 bg-green-50 rounded-lg">
                   <p className="text-2xl font-bold text-green-600">+{currentSession.total_positive_discrepancy}</p>
@@ -719,7 +719,7 @@ const Inventory = () => {
                   onChange={(e) => setFilterMode(e.target.value)}
                   className="px-3 py-2 border border-slate-200 rounded-lg text-sm"
                 >
-                  <option value="all">Tous les produits</option>
+                  <option value="all">Tous les {vocabulary.productLabelPlural.toLowerCase()}</option>
                   <option value="uncounted">Non comptés</option>
                   <option value="discrepancy">Avec écart</option>
                 </select>
@@ -752,7 +752,7 @@ const Inventory = () => {
                 <table className="w-full">
                   <thead className="bg-slate-50 border-b border-slate-200">
                     <tr>
-                      <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">Produit</th>
+                      <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">{vocabulary.productLabel}</th>
                       <th className="px-4 py-3 text-center text-xs font-semibold text-slate-600 uppercase">Stock Théorique</th>
                       <th className="px-4 py-3 text-center text-xs font-semibold text-slate-600 uppercase">Stock Réel</th>
                       <th className="px-4 py-3 text-center text-xs font-semibold text-slate-600 uppercase">Écart</th>
@@ -788,7 +788,7 @@ const Inventory = () => {
             <ClipboardList className="w-16 h-16 mx-auto mb-4 text-slate-300" />
             <h3 className="text-xl font-semibold text-slate-700 mb-2">Aucun inventaire en cours</h3>
             <p className="text-slate-500 mb-6">
-              Créez une nouvelle session pour commencer l&apos;inventaire physique de vos produits.
+              Créez une nouvelle session pour commencer l&apos;inventaire physique de vos {vocabulary.productLabelPlural.toLowerCase()}.
             </p>
             <Button
               onClick={() => setShowCreateDialog(true)}
@@ -825,7 +825,7 @@ const Inventory = () => {
                 <div className="flex items-center justify-between">
                   <Label>Catégories à inventorier</Label>
                   <span className="text-xs text-slate-500" data-testid="inventory-categories-count">
-                    {selectedCategoryIds.length === 0 ? 'Tous les produits' : `${selectedCategoryIds.length} catégorie${selectedCategoryIds.length > 1 ? 's' : ''}`}
+                    {selectedCategoryIds.length === 0 ? `Tous les ${vocabulary.productLabelPlural.toLowerCase()}` : `${selectedCategoryIds.length} catégorie${selectedCategoryIds.length > 1 ? 's' : ''}`}
                   </span>
                 </div>
                 <div className="mt-1 max-h-64 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100" data-testid="inventory-categories-list">
@@ -837,7 +837,7 @@ const Inventory = () => {
                       onChange={() => setSelectedCategoryIds([])}
                       data-testid="inventory-category-all"
                     />
-                    Tous les produits
+                    Tous les {vocabulary.productLabelPlural.toLowerCase()}
                   </label>
                   {categories.map(cat => (
                     <label key={cat.id} className="flex items-center gap-3 px-3 py-2 text-sm cursor-pointer hover:bg-slate-50">
@@ -890,7 +890,7 @@ const Inventory = () => {
                   <h4 className="font-medium text-slate-700 mb-2">Résumé des écarts</h4>
                   <div className="grid grid-cols-2 gap-4 text-sm">
                     <div>
-                      <span className="text-slate-500">Produits avec écart:</span>
+                      <span className="text-slate-500">{vocabulary.productLabelPlural} avec écart:</span>
                       <span className="font-medium ml-2">{currentSession.products_with_discrepancy || currentSession.stats?.items_with_discrepancy || 0}</span>
                     </div>
                     <div>
@@ -1135,11 +1135,11 @@ const Inventory = () => {
                 
                 {/* Liste des produits avec écarts */}
                 <div className="flex-1 overflow-auto">
-                  <h4 className="font-medium text-slate-700 mb-2">Produits avec écarts</h4>
+                  <h4 className="font-medium text-slate-700 mb-2">{vocabulary.productLabelPlural} avec écarts</h4>
                   <table className="w-full text-sm">
                     <thead className="bg-slate-100 sticky top-0">
                       <tr>
-                        <th className="px-3 py-2 text-left">Produit</th>
+                        <th className="px-3 py-2 text-left">{vocabulary.productLabel}</th>
                         <th className="px-3 py-2 text-center">Stock théorique</th>
                         <th className="px-3 py-2 text-center">Stock réel</th>
                         <th className="px-3 py-2 text-center">Écart</th>

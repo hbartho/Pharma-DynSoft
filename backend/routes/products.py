@@ -230,7 +230,8 @@ if DATABASE_TYPE == "postgresql":
         
         # Ajouter indicateurs de tri
         for product in products:
-            product['_needs_restock'] = product.get('stock', 0) <= product.get('min_stock', 10)
+            min_stock = product.get('min_stock')
+            product['_needs_restock'] = (product.get('stock') or 0) <= (min_stock if min_stock is not None else 10)
             
             exp_date_str = product.get('expiration_date')
             if exp_date_str:

@@ -1202,3 +1202,9 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Routes /insurance et /insurance-claims bloquées pour les boutiques (garde PharmacyOnly)
 - Cache React Query vidé à la connexion/déconnexion (évite d'afficher les données du compte précédent)
 - Texte modal shift : "Heure de la boutique" en mode shop
+
+## 2026-12-12 — Tickets & libellés boutique
+- lib/receipt.js `brandOf(settings)` : DynShop/#0284c7 vs DynPharma/#0d9488 ; tickets thermiques, reçu A4 (Sales), fiche d'inventaire (Inventory) adaptés
+- Logo de reçu par défaut boutique : /images/receipt-logo-shop.svg
+- Libellés boutique (articles/boutique/Vendeur/Gérant) : Products, Dashboard, Reports, Settings (switch "de garde" masqué), Users, ShiftSchedules, Supplies, Inventory, Sales, OpeningHoursEditor, LocalServerCard, SubscriptionBanner, CloudSyncCard
+- Fix backend : GET /api/products 500 si min_stock null (boutiques)

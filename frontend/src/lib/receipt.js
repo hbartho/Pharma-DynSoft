@@ -27,15 +27,15 @@ const RECEIPT_CSS = `
   .hd .ht { flex: 1; text-align: center; }
 `;
 
-const DEFAULT_LOGO = `${window.location.origin}/images/receipt-logo.png`;
+const defaultLogo = (settings = {}) => `${window.location.origin}/images/${settings?.business_type === 'shop' ? 'receipt-logo-shop.svg' : 'receipt-logo.png'}`;
 export const brandOf = (settings = {}) => (settings?.business_type === 'shop'
   ? { name: 'DynShop', color: '#0284c7' }
   : { name: 'DynPharma', color: '#0d9488' });
 
-export const receiptLogoSrc = (settings = {}) => settings.receipt_logo || DEFAULT_LOGO;
+export const receiptLogoSrc = (settings = {}) => settings.receipt_logo || defaultLogo(settings);
 
 const headerHtml = (settings) => `<div class="hd">
-  <img src="${esc(settings.receipt_logo || DEFAULT_LOGO)}" alt="" />
+  <img src="${esc(settings.receipt_logo || defaultLogo(settings))}" alt="" />
   <div class="ht">
     <h1>${esc(settings.pharmacy_name || brandOf(settings).name)}</h1>
     ${settings.pharmacy_address ? `<div class="muted">${esc(settings.pharmacy_address)}</div>` : ''}

@@ -315,13 +315,13 @@ const Settings = () => {
               <div>
                 <Label>Logo du reçu (haut à gauche du ticket)</Label>
                 <div className="mt-1 flex items-center gap-3">
-                  <img src={localSettings.receipt_logo || '/images/receipt-logo.png'} alt="Logo reçu" className="h-14 w-14 rounded border border-slate-200 object-contain bg-white" data-testid="settings-receipt-logo-preview" />
+                  <img src={localSettings.receipt_logo || (isShop ? '/images/receipt-logo-shop.svg' : '/images/receipt-logo.png')} alt="Logo reçu" className="h-14 w-14 rounded border border-slate-200 object-contain bg-white" data-testid="settings-receipt-logo-preview" />
                   <div className="flex flex-col gap-1">
                     <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleLogoChange} className="text-xs" data-testid="settings-receipt-logo-input" />
                     {localSettings.receipt_logo ? (
                       <button type="button" className="text-left text-xs text-red-600 hover:underline" onClick={() => setLocalSettings({ ...localSettings, receipt_logo: '' })} data-testid="settings-receipt-logo-reset">Revenir au logo par défaut</button>
                     ) : (
-                      <span className="text-xs text-slate-500">Logo par défaut (croix verte). PNG/JPEG, redimensionné automatiquement</span>
+                      <span className="text-xs text-slate-500">Logo par défaut ({isShop ? 'boutique bleue' : 'croix verte'}). PNG/JPEG, redimensionné automatiquement</span>
                     )}
                   </div>
                 </div>
