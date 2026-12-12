@@ -9,7 +9,7 @@ import uuid
 import os
 
 from auth import get_current_user, require_open_shift
-from models.returns import SaleReturn, SaleReturnCreate
+from models.returns import SaleReturnCreate
 
 router = APIRouter(prefix="/returns", tags=["Returns"])
 
@@ -21,9 +21,8 @@ if DATABASE_TYPE == "postgresql":
     from database.config import db_manager, USE_SUPABASE
     from database.models_tenant import SaleReturn as SaleReturnModel, Sale, StockMovement, Product, InsuranceClaim, InsuranceStatement, InsuranceCredit
     from routes.insurance import _refresh_statement_status
-    from database.models_tenant import StockMovementType, ReturnStatus
-    from database.repositories_extended import SaleRepository
-    from sqlalchemy import desc, text
+    from database.models_tenant import StockMovementType
+    from sqlalchemy import desc
     from sqlalchemy.orm import joinedload
     
     def get_session():

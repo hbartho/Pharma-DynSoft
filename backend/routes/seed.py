@@ -3,11 +3,9 @@ from database.tenant_context import get_current_tenant
 Database Seed Routes - Reset and populate with test data
 """
 from fastapi import APIRouter, Depends, HTTPException
-from datetime import datetime, timezone, timedelta
 from auth import require_role
 from sqlalchemy import text
 import uuid
-import random
 
 router = APIRouter(prefix="/seed", tags=["Seed"])
 
@@ -82,7 +80,6 @@ def reset_and_seed_database(
                     results["errors"].append(f"Delete {table}: {str(e)[:100]}")
         
         # ========== STEP 2: CREATE TEST DATA ==========
-        now = datetime.now(timezone.utc)
         cat_repo = CategoryRepository()
         supplier_repo = SupplierRepository()
         customer_repo = CustomerRepository()

@@ -2,10 +2,10 @@
 Routes - PostgreSQL Implementation
 """
 from fastapi import APIRouter, HTTPException, Depends, Query
-from typing import List, Optional
+from typing import Optional
 from datetime import datetime, timezone, timedelta
-from auth import require_role, get_current_user
-from models.product import Product, ProductCreate, ProductUpdate, ProductWithStock
+from auth import require_role
+from models.product import ProductCreate, ProductUpdate
 import os
 
 DATABASE_TYPE = os.environ.get("DATABASE_TYPE", "postgresql")
@@ -20,7 +20,7 @@ if DATABASE_TYPE == "postgresql":
     from database.config import db_manager, USE_SUPABASE
     from database.models_tenant import Product as ProductModel
     from services.text import normalize_product_name
-    from sqlalchemy import desc, or_
+    from sqlalchemy import or_
     
     def get_session():
         if USE_SUPABASE:

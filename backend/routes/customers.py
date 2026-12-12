@@ -3,7 +3,6 @@ Routes - PostgreSQL Implementation
 """
 from fastapi import APIRouter, HTTPException, Depends, Query
 from typing import List, Optional
-from datetime import datetime, timezone
 from auth import get_current_user, require_role, require_open_shift
 from models.customer import Customer, CustomerCreate, CustomerUpdate
 import os
@@ -19,7 +18,7 @@ if DATABASE_TYPE == "postgresql":
     from database.repositories import CustomerRepository
     from database.config import db_manager, USE_SUPABASE
     from database.models_tenant import Customer as CustomerModel, Debt as DebtModel, DebtStatus
-    from sqlalchemy import or_, desc, func
+    from sqlalchemy import or_, func
     
     def get_session():
         if USE_SUPABASE:

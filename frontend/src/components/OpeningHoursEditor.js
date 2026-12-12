@@ -28,8 +28,9 @@ export const defaultOpeningHours = () => ({
 });
 
 // Éditeur des horaires d'ouverture (7 jours, ouverture / fermeture / fermé)
-export const OpeningHoursEditor = ({ value, onChange, idPrefix = 'oh' }) => {
-  const { isShop } = useSettings();
+export const OpeningHoursEditor = ({ value, onChange, idPrefix = 'oh', business }) => {
+  const settingsCtx = useSettings();
+  const isShop = business ? business === 'shop' : settingsCtx.isShop;
   const biz = isShop ? 'boutique' : 'pharmacie';
   const hours = value || defaultOpeningHours();
   const setDay = (key, patch) => onChange({ ...hours, days: { ...hours.days, [key]: { ...hours.days[key], ...patch } } });

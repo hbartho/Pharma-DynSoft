@@ -3,7 +3,6 @@ Routes - PostgreSQL Implementation
 """
 from fastapi import APIRouter, HTTPException, Depends, Query
 from typing import List, Optional
-from datetime import datetime, timezone
 from auth import require_role, require_open_shift, get_current_user
 from models.supplier import Supplier, SupplierCreate, SupplierUpdate
 import os

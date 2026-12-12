@@ -3,7 +3,7 @@ from database.tenant_context import get_current_tenant
 Inventory Routes - PostgreSQL Implementation with Database Persistence
 """
 from fastapi import APIRouter, HTTPException, Depends, Query
-from typing import List, Optional
+from typing import Optional
 from datetime import datetime, timezone
 import uuid
 
@@ -19,9 +19,8 @@ router = APIRouter(prefix="/inventory", tags=["Inventory"])
 # PostgreSQL Implementation
 from database.config import db_manager, USE_SUPABASE
 from database.models_tenant import (
-    Product, Category, 
-    StockMovement as StockMovementModel, StockMovementType,
-    InventorySession as InventorySessionModel,
+    Product, StockMovement as StockMovementModel, 
+    StockMovementType, InventorySession as InventorySessionModel,
     InventoryItem as InventoryItemModel
 )
 from database.repositories import ProductRepository, CategoryRepository

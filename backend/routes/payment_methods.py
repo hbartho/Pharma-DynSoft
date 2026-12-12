@@ -3,14 +3,13 @@ Routes Payment Methods - PostgreSQL Implementation
 Gère les modes de paiement via la table settings
 """
 from fastapi import APIRouter, HTTPException, Depends
-from typing import List, Optional
+from typing import List
 from datetime import datetime, timezone
 import uuid
 import json
 
 from models.payment_method import (
-    PaymentMethod, PaymentMethodCreate, PaymentMethodUpdate,
-    SalePayment, SalePaymentCreate
+    PaymentMethodCreate, PaymentMethodUpdate, SalePaymentCreate
 )
 from auth import get_current_user
 import os
@@ -24,7 +23,6 @@ from database.tenant_context import get_current_tenant
 
 if DATABASE_TYPE == "postgresql":
     from database.config import db_manager, USE_SUPABASE
-    from sqlalchemy import text
     
     def get_session():
         if USE_SUPABASE:

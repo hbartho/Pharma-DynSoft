@@ -33,12 +33,12 @@ import { markupOf } from '../lib/pricing';
 
 const PriceManagement = () => {
   const { user } = useAuth();
+  if (user?.role !== 'admin') return <Navigate to="/dashboard" replace />;
+  return <PriceManagementContent />;
+};
+
+const PriceManagementContent = () => {
   const { formatAmount } = useSettings();
-  
-  // Redirect if not admin
-  if (user?.role !== 'admin') {
-    return <Navigate to="/dashboard" replace />;
-  }
 
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');

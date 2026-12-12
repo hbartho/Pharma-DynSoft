@@ -2,13 +2,12 @@
 Routes - PostgreSQL Implementation
 """
 from fastapi import APIRouter, HTTPException, Depends
-from typing import List
 from datetime import datetime, timezone, timedelta
 import uuid
 import os
 
 from auth import require_role, get_current_user, require_open_shift
-from models.sale import Sale, SaleCreate
+from models.sale import SaleCreate
 
 DATABASE_TYPE = os.environ.get("DATABASE_TYPE", "postgresql")
 
@@ -27,7 +26,7 @@ def generate_sale_number(tenant_id: str = None) -> str:
 if DATABASE_TYPE == "postgresql":
     # ============ PostgreSQL Implementation ============
     from database.repositories_extended import SaleRepository
-    from database.repositories import ProductRepository, CustomerRepository, SettingsRepository, UserRepository
+    from database.repositories import SettingsRepository, UserRepository
     from database.config import db_manager
     from database.tenant_context import get_current_tenant
     from database.models_tenant import DiscountHistory, DiscountSource, Product, Customer, Debt, DebtStatus, PromoCode, StockMovement, StockMovementType, InsuredMember, InsuredDependent, InsuranceClaim
@@ -128,9 +127,7 @@ if DATABASE_TYPE == "postgresql":
         Create a new sale (PostgreSQL version - simplified without lot management).
         REQUIRES: An open shift for the current user (admin exempt).
         """
-        user_id = current_user['user_id']
         employee_code = current_user.get('employee_code', 'N/A')
-        user_role = current_user.get('role', 'caissier')
         
         sale_repo = SaleRepository()
         settings_repo = SettingsRepository()

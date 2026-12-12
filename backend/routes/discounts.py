@@ -17,8 +17,8 @@ from database.tenant_context import get_current_tenant
 from database.models_tenant import (
     PromoCode, PromoCodeStatus, PromoCodeUsage,
     DiscountRule, DiscountRuleType,
-    DiscountHistory, DiscountSource,
-    Sale, Customer, Product
+    DiscountHistory, Sale,
+    Customer
 )
 from auth import get_current_user, require_role
 from sqlalchemy import func, or_

@@ -3,7 +3,7 @@ Routes - PostgreSQL Implementation
 """
 from fastapi import APIRouter, HTTPException, Depends, Query
 from typing import List, Optional
-from datetime import datetime, timezone, date
+from datetime import datetime, timezone
 from dateutil.relativedelta import relativedelta
 from pydantic import BaseModel
 from sqlalchemy.orm.attributes import flag_modified
@@ -11,8 +11,7 @@ import os
 import uuid
 
 from models.debt import (
-    Debt, DebtCreate, DebtPayment, DebtPaymentCreate,
-    CustomerDebtSummary, DebtDashboardStats
+    Debt, DebtPaymentCreate
 )
 from auth import get_current_user, require_open_shift
 

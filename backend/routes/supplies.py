@@ -2,13 +2,13 @@
 Routes - PostgreSQL Implementation
 """
 from fastapi import APIRouter, HTTPException, Depends, Query
-from typing import List, Optional
+from typing import Optional
 from datetime import datetime, timezone, timedelta
 import uuid
 import os
 
 from auth import require_role, get_current_user, require_open_shift
-from models.supply import Supply, SupplyCreate, SupplyUpdate, SupplyItem, SupplyItemCreate
+from models.supply import SupplyCreate
 
 DATABASE_TYPE = os.environ.get("DATABASE_TYPE", "postgresql")
 from database.tenant_context import get_current_tenant
@@ -19,7 +19,7 @@ router = APIRouter(prefix="/supplies", tags=["Supplies"])
 if DATABASE_TYPE == "postgresql":
     # ============ PostgreSQL Implementation ============
     from database.config import db_manager, USE_SUPABASE
-    from database.models_tenant import Supply as SupplyModel, SupplyItem as SupplyItemModel, Product, Category, Supplier, StockMovement, StockMovementType
+    from database.models_tenant import Supply as SupplyModel, SupplyItem as SupplyItemModel, Product, Supplier, StockMovement, StockMovementType
     ProductModel = Product
     from services.price_history import record_price_change
     from services.pricing import default_selling_price
@@ -690,7 +690,6 @@ if DATABASE_TYPE == "postgresql":
     ):
         """Valider un approvisionnement et mettre à jour les stocks"""
         employee_code = current_user.get("employee_code", "N/A")
-        product_repo = ProductRepository()
         
         with get_session() as session:
             supply = session.query(SupplyModel).filter(

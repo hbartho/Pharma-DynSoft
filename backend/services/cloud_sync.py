@@ -2,7 +2,6 @@
 Côté local (émetteur) : CloudSyncClient + scheduler nocturne. Côté cloud (récepteur) : fonctions apply_*.
 Le schéma public n'est jamais synchronisé.
 """
-import os
 import re
 import uuid
 import enum

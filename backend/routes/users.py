@@ -2,13 +2,11 @@
 Routes - PostgreSQL Implementation
 """
 from fastapi import APIRouter, HTTPException, Depends
-from typing import List
-from datetime import datetime, timezone
 import os
 import uuid
 
 from auth import hash_password, require_admin
-from models.user import User, UserCreate, UserUpdate, UserResponse
+from models.user import UserCreate, UserUpdate
 
 DATABASE_TYPE = os.environ.get("DATABASE_TYPE", "postgresql")
 

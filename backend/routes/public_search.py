@@ -1,5 +1,4 @@
 """Recherche publique (sans connexion) des pharmacies ayant un produit en stock."""
-import os
 import re
 import time
 import logging

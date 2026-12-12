@@ -9,7 +9,7 @@ import uuid
 import os
 
 from auth import require_role, get_current_user, require_open_shift
-from models.stock import StockMovement, StockMovementCreate, StockMovementType, StockSummary
+from models.stock import StockMovementCreate
 
 router = APIRouter(prefix="/stock", tags=["Stock"])
 
@@ -154,7 +154,6 @@ if DATABASE_TYPE == "postgresql":
             
             if search:
                 search_term = f"%{search}%"
-                from sqlalchemy import or_
                 query = query.filter(Product.name.ilike(search_term))
             
             if product_id:
@@ -263,7 +262,6 @@ if DATABASE_TYPE == "postgresql":
             
             if search:
                 search_term = f"%{search}%"
-                from sqlalchemy import or_
                 query = query.filter(Product.name.ilike(search_term))
             
             # Filtre par statut - NON DISPONIBLE pour StockMovement

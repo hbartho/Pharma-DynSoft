@@ -2,10 +2,10 @@
 Routes - PostgreSQL Implementation
 """
 from fastapi import APIRouter, HTTPException, Depends, Query
-from typing import List, Optional
+from typing import Optional
 from datetime import datetime, timezone, timedelta
 from auth import require_role, get_current_user
-from models.shift import Shift, ShiftOpen, ShiftClose, ShiftSummary
+from models.shift import ShiftOpen, ShiftClose
 import os
 import uuid
 
@@ -19,9 +19,9 @@ if DATABASE_TYPE == "postgresql":
     # ============ PostgreSQL Implementation ============
     from database.repositories_extended import ShiftRepository
     from database.repositories import SettingsRepository, UserRepository
-    from database.config import db_manager, USE_SUPABASE
+    from database.config import db_manager
     from database.models_tenant import Shift as ShiftModel
-    from sqlalchemy import desc, func
+    from sqlalchemy import desc
     
     def get_session():
         return db_manager.get_tenant_session(get_current_tenant())
@@ -317,11 +317,9 @@ if DATABASE_TYPE == "postgresql":
             raise HTTPException(status_code=404, detail="Aucun shift ouvert trouvé")
         
         # Montant attendu = fond de caisse + ventes encaissées (hors crédit) + remboursements dettes - retours
-        opening_amount = float(shift.get('opening_amount', 0))
         shift_for_totals = {**shift, "employee_code": current_user.get('employee_code')}
         with get_session() as session:
             totals = compute_shift_totals(session, shift_for_totals)
-        total_cash_sales = totals["total_cash_sales"]
         expected_amount = totals["expected_closing_amount"]
         
         closing_data = {
@@ -438,11 +436,9 @@ if DATABASE_TYPE == "postgresql":
     @router.get("/details/{shift_id}")
     def get_shift_details(shift_id: str, current_user: dict = Depends(get_current_user)):
         """Récupérer les détails complets d'un shift avec calculs."""
-        from database.repositories_extended import SaleRepository
         
         repo = ShiftRepository()
         user_repo = UserRepository()
-        sale_repo = SaleRepository()
         
         shift = repo.get_by_id_str(shift_id)
         if not shift:
@@ -455,8 +451,6 @@ if DATABASE_TYPE == "postgresql":
         
         with get_session() as session:
             totals = compute_shift_totals(session, {**shift, "employee_code": employee_code})
-        total_cash_sales = totals["total_cash_sales"]
-        total_sales_count = totals["total_sales_count"]
         
         # Calculer les montants
         opening_amount = float(shift.get('opening_amount', 0))

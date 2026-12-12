@@ -2,13 +2,13 @@
 Routes - PostgreSQL Implementation
 """
 from fastapi import APIRouter, HTTPException, Depends
-from typing import List, Optional
+from typing import Optional
 from datetime import datetime, timezone, timedelta
 import uuid
 import os
 
 from auth import get_current_user
-from models.pending_sale import PendingSale, PendingSaleCreate, PendingSaleUpdate
+from models.pending_sale import PendingSaleCreate, PendingSaleUpdate
 
 DATABASE_TYPE = os.environ.get("DATABASE_TYPE", "postgresql")
 from database.tenant_context import get_current_tenant

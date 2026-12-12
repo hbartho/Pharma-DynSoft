@@ -2,9 +2,9 @@
 Routes Stock Lots - PostgreSQL Implementation
 Gère les lots de stock via supply_items
 """
-from fastapi import APIRouter, HTTPException, Depends, Body
+from fastapi import APIRouter, HTTPException, Depends
 from typing import List, Optional
-from datetime import datetime, timezone
+from datetime import datetime
 from pydantic import BaseModel
 import uuid
 import os

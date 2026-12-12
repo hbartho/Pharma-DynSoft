@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import {
   Building2, Plus, Users, LogOut, Trash2, ShieldCheck, KeyRound, Loader2, Store, TrendingUp, CloudUpload, Copy, RotateCcw, Search, Clock, MapPin, UserRound, Database, Eye, EyeOff, X, Save,
   Wallet,
+  ShoppingBag,
 } from 'lucide-react';
 import { PharmacyResetDialog } from '../components/PharmacyResetDialog';
 import { SubscriptionsPanel } from '../components/platform/SubscriptionsPanel';
@@ -196,6 +197,10 @@ export default function PlatformAdmin() {
   };
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const listType = tab === 'shops' ? 'shop' : 'pharmacy';
+  const isShopList = listType === 'shop';
+  const listed = pharmacies.filter((p) => (p.business_type || 'pharmacy') === listType);
+  const openCreate = () => { setForm({ ...emptyForm, business_type: listType }); setShowCreate(true); };
 
   return (
     <div className="min-h-screen bg-slate-50" data-testid="platform-admin-page">
@@ -210,7 +215,7 @@ export default function PlatformAdmin() {
               <h1 className="text-lg font-bold" style={{ fontFamily: 'Manrope, sans-serif' }}>
                 DynSoft — Administration Plateforme
               </h1>
-              <p className="text-xs text-slate-400">Gestion des pharmacies · {user?.email}</p>
+              <p className="text-xs text-slate-400">Gestion des pharmacies et boutiques · {user?.email}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -233,8 +238,8 @@ export default function PlatformAdmin() {
             <div className="flex items-center gap-3">
               <Store className="w-5 h-5 text-teal-600" strokeWidth={1.5} />
               <div>
-                <p className="text-2xl font-bold text-slate-900" data-testid="total-pharmacies-count">{pharmacies.length}</p>
-                <p className="text-sm text-slate-500">Pharmacies</p>
+                <p className="text-2xl font-bold text-slate-900" data-testid="total-pharmacies-count">{pharmacies.filter((p) => (p.business_type || 'pharmacy') === 'pharmacy').length}</p>
+                <p className="text-sm text-slate-500">Pharmacies · <span className="text-sky-700 font-semibold" data-testid="total-shops-count">{pharmacies.filter((p) => p.business_type === 'shop').length}</span> boutiques</p>
               </div>
             </div>
           </div>
@@ -272,7 +277,7 @@ export default function PlatformAdmin() {
         {/* Classeurs */}
         <div>
         <div className="flex gap-1 border-b border-slate-200" data-testid="platform-tabs">
-          {[['pharmacies', 'Pharmacies', Store], ['subscriptions', 'Abonnements', Wallet]].map(([k, l, Icon]) => (
+          {[['pharmacies', 'Pharmacies', Store], ['shops', 'Boutiques', ShoppingBag], ['subscriptions', 'Abonnements', Wallet]].map(([k, l, Icon]) => (
             <button key={k} type="button" onClick={() => setTab(k)} data-testid={`platform-tab-${k}`}
               className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-t-lg border border-b-0 -mb-px transition-colors ${tab === k ? 'bg-white border-slate-200 text-teal-800' : 'bg-transparent border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-100'}`}>
               <Icon className="w-4 h-4" strokeWidth={1.5} /> {l}
@@ -283,14 +288,14 @@ export default function PlatformAdmin() {
         {tab === 'subscriptions' && <SubscriptionsPanel />}
 
         {/* Liste */}
-        <div className={`bg-white rounded-xl rounded-tl-none border border-slate-200 ${tab === 'pharmacies' ? '' : 'hidden'}`}>
+        <div className={`bg-white rounded-xl rounded-tl-none border border-slate-200 ${tab === 'subscriptions' ? 'hidden' : ''} ${isShopList ? 'theme-shop' : ''}`} data-testid={`platform-list-${listType}`}>
           <div className="p-5 border-b border-slate-100 flex items-center justify-between">
             <h2 className="text-lg font-semibold text-slate-900" style={{ fontFamily: 'Manrope, sans-serif' }}>
-              Pharmacies
+              {isShopList ? 'Boutiques' : 'Pharmacies'}
             </h2>
-            <Button className="bg-teal-600 hover:bg-teal-700" onClick={() => setShowCreate(true)} data-testid="create-pharmacy-button">
+            <Button className="bg-teal-600 hover:bg-teal-700" onClick={openCreate} data-testid={isShopList ? 'create-shop-button' : 'create-pharmacy-button'}>
               <Plus className="w-4 h-4 mr-2" strokeWidth={1.5} />
-              Nouvelle pharmacie
+              {isShopList ? 'Nouvelle boutique' : 'Nouvelle pharmacie'}
             </Button>
           </div>
 
@@ -299,13 +304,13 @@ export default function PlatformAdmin() {
               <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
               Chargement...
             </div>
-          ) : pharmacies.length === 0 ? (
+          ) : listed.length === 0 ? (
             <div className="p-10 text-center text-slate-500" data-testid="no-pharmacies-message">
-              Aucune pharmacie. Créez la première !
+              {isShopList ? 'Aucune boutique. Créez la première !' : 'Aucune pharmacie. Créez la première !'}
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {pharmacies.map((p) => (
+              {listed.map((p) => (
                 <div key={p.id} className="p-5 flex flex-col sm:flex-row sm:items-center gap-4" data-testid={`pharmacy-row-${p.slug}`}>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -445,15 +450,15 @@ CLOUD_SYNC_HOUR=2`}</div>
 
       {/* Dialog création */}
       <Dialog open={showCreate} onOpenChange={setShowCreate}>
-        <DialogContent className="max-w-6xl max-h-[92vh] overflow-y-auto p-0">
+        <DialogContent className={`max-w-6xl max-h-[92vh] overflow-y-auto p-0 ${form.business_type === 'shop' ? 'theme-shop' : ''}`}>
           <form onSubmit={handleCreate}>
             <div className="px-6 pt-6 pb-4 flex items-center gap-3">
               <div className="w-12 h-12 rounded-full bg-teal-600 flex items-center justify-center shrink-0">
                 <Store className="w-6 h-6 text-white" />
               </div>
               <DialogHeader className="text-left space-y-0.5">
-                <DialogTitle className="text-2xl font-bold text-slate-900" style={{ fontFamily: 'Manrope, sans-serif' }}>Nouvelle pharmacie</DialogTitle>
-                <DialogDescription>Renseignez les informations de la pharmacie et ses horaires d'ouverture.</DialogDescription>
+                <DialogTitle className="text-2xl font-bold text-slate-900" style={{ fontFamily: 'Manrope, sans-serif' }}>{form.business_type === 'shop' ? 'Nouvelle boutique' : 'Nouvelle pharmacie'}</DialogTitle>
+                <DialogDescription>Renseignez les informations de la {form.business_type === 'shop' ? 'boutique' : 'pharmacie'} et ses horaires d'ouverture.</DialogDescription>
               </DialogHeader>
             </div>
 
@@ -514,8 +519,8 @@ CLOUD_SYNC_HOUR=2`}</div>
                       <Input id="ph-phone" value={form.phone} onChange={set('phone')} required placeholder="+224 622 12 34 56" data-testid="pharmacy-phone-input" />
                     </div>
                     <div>
-                      <Label htmlFor="ph-email">Email pharmacie</Label>
-                      <Input id="ph-email" type="email" value={form.email} onChange={set('email')} placeholder="contact@pharmaciedumarche.com" />
+                      <Label htmlFor="ph-email">Email {form.business_type === 'shop' ? 'boutique' : 'pharmacie'}</Label>
+                      <Input id="ph-email" type="email" value={form.email} onChange={set('email')} placeholder={form.business_type === 'shop' ? 'contact@maboutique.com' : 'contact@pharmaciedumarche.com'} />
                     </div>
                   </div>
                   <div>
@@ -542,7 +547,7 @@ CLOUD_SYNC_HOUR=2`}</div>
                     </div>
                     <div className="mt-3">
                       <Label htmlFor="ad-email">Email admin *</Label>
-                      <Input id="ad-email" type="email" value={form.admin_email} onChange={set('admin_email')} required data-testid="admin-email-input" placeholder="admin@pharmaciedumarche.com" />
+                      <Input id="ad-email" type="email" value={form.admin_email} onChange={set('admin_email')} required data-testid="admin-email-input" placeholder={form.business_type === 'shop' ? 'admin@maboutique.com' : 'admin@pharmaciedumarche.com'} />
                     </div>
                     <div className="mt-3">
                       <Label htmlFor="ad-pw">Mot de passe admin * <span className="font-normal text-slate-500">(min. 6 caractères)</span></Label>
@@ -602,7 +607,7 @@ CLOUD_SYNC_HOUR=2`}</div>
               </div>
 
               {/* Colonne droite : horaires */}
-              <OpeningHoursEditor value={form.opening_hours} onChange={(v) => setForm({ ...form, opening_hours: v })} />
+              <OpeningHoursEditor value={form.opening_hours} onChange={(v) => setForm({ ...form, opening_hours: v })} business={form.business_type} />
             </div>
 
             <DialogFooter className="px-6 py-5 mt-2 flex-row justify-between sm:justify-between">
@@ -630,7 +635,7 @@ CLOUD_SYNC_HOUR=2`}</div>
           </DialogHeader>
           {hoursForm && (
             <form onSubmit={saveHours} className="space-y-4">
-              <OpeningHoursEditor value={hoursForm} onChange={setHoursForm} idPrefix={`pf-${hoursTarget?.slug}`} />
+              <OpeningHoursEditor value={hoursForm} onChange={setHoursForm} idPrefix={`pf-${hoursTarget?.slug}`} business={hoursTarget?.business_type || 'pharmacy'} />
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setHoursTarget(null)}>Annuler</Button>
                 <Button type="submit" className="bg-teal-700 hover:bg-teal-800" disabled={savingHours} data-testid="save-hours-btn">

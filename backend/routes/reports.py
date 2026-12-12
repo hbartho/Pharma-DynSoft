@@ -33,7 +33,7 @@ PAYMENT_METHOD_LABELS = {
 if DATABASE_TYPE == "postgresql":
     # ============ PostgreSQL Implementation ============
     from database.config import db_manager, USE_SUPABASE
-    from database.models_tenant import Sale, SaleStatus, PaymentMethod, Product, Prescription, PrescriptionStatus, Setting, SaleReturn
+    from database.models_tenant import Sale, SaleStatus, Product, Prescription, PrescriptionStatus, Setting, SaleReturn
     from sqlalchemy import func, and_
     
     def get_session():

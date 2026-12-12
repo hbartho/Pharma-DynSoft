@@ -190,7 +190,6 @@ def revoke_sync_token(slug: str, current_user: dict = Depends(require_super_admi
 @router.get("/pharmacies/stats")
 def pharmacies_stats(current_user: dict = Depends(require_super_admin)):
     """Chiffre d'affaires par pharmacie (jour, mois en cours, total) pour le super admin."""
-    from datetime import timedelta
     from zoneinfo import ZoneInfo
     from database.models_tenant import Sale, SaleStatus
     from database.repositories import SettingsRepository

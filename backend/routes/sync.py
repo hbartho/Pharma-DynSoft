@@ -7,7 +7,7 @@ from typing import Optional
 from datetime import datetime, timezone
 import os
 
-from auth import get_current_user, require_role
+from auth import get_current_user
 from models.sync import SyncData
 
 router = APIRouter(prefix="/sync", tags=["Synchronization"])
@@ -32,7 +32,7 @@ if DATABASE_TYPE == "postgresql":
     @router.post("/push")
     def sync_push(sync_data: SyncData, current_user: dict = Depends(get_current_user)):
         """Push changes to server (PostgreSQL). Produits : admin / pharmacien uniquement ; champs modifiables limités."""
-        from database.models_tenant import Product, Customer, Sale
+        from database.models_tenant import Product, Customer
         import uuid
         from fastapi import HTTPException
 

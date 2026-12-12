@@ -1,5 +1,4 @@
 """Envoi de SMS via l'API Orange (SMS Guinée) — OAuth2 client_credentials + cache du token."""
-import os
 import base64
 import logging
 import threading

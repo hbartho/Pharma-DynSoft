@@ -13,7 +13,7 @@ from database.tenant_context import get_current_tenant
 from database.models_tenant import (
     InsuranceCredit,
     Insurer, Employer, InsuredMember, InsuredDependent, InsuranceClaim, InsuranceStatement,
-    Customer, Debt, DebtStatus, Sale,
+    Customer, Debt, DebtStatus,
 )
 from models.insurance import (
     InsurerIn, EmployerIn, MemberIn, MemberUpdate, DependentIn, StatementIn, StatementPaymentIn, ClaimRejectIn,

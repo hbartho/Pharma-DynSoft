@@ -10,10 +10,8 @@ import os
 
 from auth import require_role, get_current_user
 from models.shift_schedule import (
-    ShiftSchedule, 
     ShiftScheduleCreate, 
-    ShiftScheduleUpdate,
-    ShiftScheduleBulkCreate,
+    ShiftScheduleUpdate, 
     ShiftEligibility
 )
 
@@ -30,7 +28,7 @@ if DATABASE_TYPE == "postgresql":
     from database.config import db_manager, USE_SUPABASE
     from database.models_tenant import ShiftSchedule as ShiftScheduleModel, User
     from database.repositories import UserRepository, SettingsRepository
-    from sqlalchemy import desc, and_
+    from sqlalchemy import and_
     
     def get_session():
         if USE_SUPABASE:
@@ -80,7 +78,6 @@ if DATABASE_TYPE == "postgresql":
                 query = query.filter(ShiftScheduleModel.user_id == uuid.UUID(user_id))
             
             if start_date:
-                from datetime import date as date_type
                 start = datetime.strptime(start_date, '%Y-%m-%d').date()
                 query = query.filter(ShiftScheduleModel.schedule_date >= start)
             if end_date:
@@ -244,7 +241,6 @@ if DATABASE_TYPE == "postgresql":
     ):
         """Récupérer la planification de l'utilisateur courant"""
         user_id = current_user['user_id']
-        from datetime import date as date_type
         
         tz_name = get_tenant_timezone(get_current_tenant())
         try:
@@ -279,7 +275,6 @@ if DATABASE_TYPE == "postgresql":
         if user.get('role') == 'admin':
             raise HTTPException(status_code=400, detail="Les administrateurs sont exempts de planification")
         
-        from datetime import date as date_type
         schedule_date = datetime.strptime(data.scheduled_date, '%Y-%m-%d').date()
         
         with get_session() as session:

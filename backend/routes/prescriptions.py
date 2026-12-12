@@ -18,7 +18,6 @@ router = APIRouter(prefix="/prescriptions", tags=["Prescriptions"])
 
 if DATABASE_TYPE == "postgresql":
     # ============ PostgreSQL Implementation ============
-    from database.repositories import ProductRepository, CustomerRepository
     from database.config import db_manager, USE_SUPABASE
     from database.models_tenant import Prescription as PrescriptionModel, PrescriptionStatus
     from sqlalchemy import desc, or_

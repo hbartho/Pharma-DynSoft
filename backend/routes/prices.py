@@ -8,8 +8,8 @@ from datetime import datetime, timezone
 import uuid
 import os
 
-from auth import require_role, get_current_user
-from models.price import PriceHistory, PriceHistoryCreate, PriceChangeType, PriceSummary
+from auth import get_current_user
+from models.price import PriceHistoryCreate, PriceChangeType
 
 router = APIRouter(prefix="/prices", tags=["Prices"])
 
@@ -21,8 +21,7 @@ from services.pricing import estimate_purchase_price
 if DATABASE_TYPE == "postgresql":
     from database.config import db_manager, USE_SUPABASE
     from database.models_tenant import Product
-    from database.repositories import ProductRepository
-    from sqlalchemy import desc, text
+    from sqlalchemy import desc
     
     def get_session():
         if USE_SUPABASE:

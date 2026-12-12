@@ -8,7 +8,7 @@ from datetime import datetime, date, timezone, timedelta
 from database.config import db_manager
 from database.models_tenant import SupplierDebt, Supplier, Supply, DebtStatus
 from database.tenant_context import get_current_tenant
-from auth import get_current_user, require_admin, require_role
+from auth import require_admin
 import uuid
 
 router = APIRouter(prefix="/api/supplier-debts", tags=["Supplier Debts"])
