@@ -43,6 +43,9 @@ class CloudCredentials(BaseModel):
     cloud_url: str = Field(min_length=8, max_length=300)
     slug: str = Field(min_length=2, max_length=50)
     token: str = Field(min_length=8, max_length=500)
+    sync_hour: int = Field(4, ge=0, le=23)
+    import_on_start: bool = False
+    two_factor_sms: bool = False
 
 
 def _clean(creds: CloudCredentials):
@@ -79,7 +82,8 @@ def _verify_on_cloud(url: str, slug: str, token: str) -> dict:
         raise HTTPException(status_code=400, detail=f"Le jeton correspond à la pharmacie « {data.get('slug')} » et non à « {slug} »")
     if not data.get("is_active", True):
         raise HTTPException(status_code=400, detail=f"La pharmacie « {slug} » est désactivée sur le cloud DynSoft")
-    return {"name": data.get("name") or slug, "slug": slug, "schema": schema, "subscription": data.get("subscription")}
+    return {"name": data.get("name") or slug, "slug": slug, "schema": schema, "subscription": data.get("subscription"),
+            "sms_defaults": data.get("sms_defaults") or {}}
 
 
 @router.get("/status")
@@ -100,7 +104,9 @@ def setup_status():
 def setup_verify(creds: CloudCredentials):
     if not needs_setup():
         raise HTTPException(status_code=403, detail="Serveur déjà installé")
-    return _verify_on_cloud(*_clean(creds))
+    info = _verify_on_cloud(*_clean(creds))
+    sms = info.pop("sms_defaults", {})
+    return {**info, "sms_available": bool(sms.get("client_id"))}
 
 
 def _run_import(env: dict):
@@ -141,11 +147,20 @@ def setup_install(creds: CloudCredentials):
             local_settings.set_value(k, v)
         if not local_settings.get("JWT_SECRET_KEY"):
             local_settings.set_value("JWT_SECRET_KEY", pysecrets.token_urlsafe(48))
-        if not local_settings.get("CLOUD_SYNC_HOUR"):
-            local_settings.set_value("CLOUD_SYNC_HOUR", "2")
+        local_settings.set_value("CLOUD_SYNC_HOUR", str(creds.sync_hour))
+        local_settings.set_value("CLOUD_IMPORT_ON_START", "1" if creds.import_on_start else "0")
+        local_settings.set_value("TWO_FACTOR_ENABLED", "1" if creds.two_factor_sms else "0")
+        local_settings.set_value("TWO_FACTOR_SMS_PROVIDER", "orange")
+        sms = info.get("sms_defaults") or {}
+        for key, field in (("ORANGE_SMS_CLIENT_ID", "client_id"), ("ORANGE_SMS_CLIENT_SECRET", "client_secret"), ("ORANGE_SMS_SENDER", "sender")):
+            if sms.get(field) and not local_settings.get(key):
+                local_settings.set_value(key, sms[field])
+        if not local_settings.get("ORANGE_SMS_SENDER"):
+            local_settings.set_value("ORANGE_SMS_SENDER", "tel:+2240000")
         _state["pharmacy_name"] = info["name"]
         env = {**os.environ, "CLOUD_SYNC_URL": url, "CLOUD_SYNC_SLUG": slug, "CLOUD_SYNC_TOKEN": token, "TENANT_SCHEMA": info["schema"]}
         threading.Thread(target=_run_import, args=(env,), daemon=True).start()
+    info.pop("sms_defaults", None)
     return {"started": True, "pharmacy": info}
 
 

@@ -43,7 +43,7 @@ def env_exports() -> int:
         except Exception as e:
             print(f"# persist_from_env ignoré : {e.__class__.__name__}")
     local_settings.refresh()
-    for key in ("TENANT_SCHEMA", "UVICORN_WORKERS"):
+    for key in ("TENANT_SCHEMA", "UVICORN_WORKERS", "CLOUD_IMPORT_ON_START"):
         value = local_settings.get(key)
         if value:
             print(f"export {key}='{value.replace(chr(39), '')}'")

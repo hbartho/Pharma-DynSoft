@@ -1230,3 +1230,8 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 ## 2026-12-12 — Plateforme : filtres
 - Abonnements : filtre Tous / Pharmacies / Boutiques (compteurs et encaissé recalculés), badge type par ligne ; API ajoute business_type + paid_this_year par commerce
 - Carte CA du mois : total + détail Pharmacies / Boutiques
+
+## 2026-12-12 — Assistant installation locale
+- Assistant : heure remontée cloud (défaut 4), import auto au démarrage (défaut 0), 2FA SMS (défaut 0)
+- Fournisseur orange + identifiants Orange par défaut fournis par le cloud (secrets cloud ORANGE_SMS_CLIENT_ID / ORANGE_SMS_CLIENT_SECRET / ORANGE_SMS_SENDER) via /api/cloud-sync/{slug}/license (jeton requis), stockés chiffrés en local
+- CLOUD_IMPORT_ON_START géré en base ; docker-entrypoint lance import_from_cloud --if-empty si =1

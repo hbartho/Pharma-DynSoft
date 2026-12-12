@@ -4,6 +4,7 @@ import api from '../services/api';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
+import { Switch } from '../components/ui/switch';
 
 const Step = ({ n, label, state }) => (
   <div className="flex items-center gap-2" data-testid={`setup-step-${n}`}>
@@ -15,7 +16,7 @@ const Step = ({ n, label, state }) => (
 );
 
 export default function SetupWizard({ status, onInstalled }) {
-  const [form, setForm] = useState({ cloud_url: status?.default_cloud_url || '', slug: '', token: '' });
+  const [form, setForm] = useState({ cloud_url: status?.default_cloud_url || '', slug: '', token: '', sync_hour: 4, import_on_start: false, two_factor_sms: false });
   const [verified, setVerified] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -134,6 +135,30 @@ export default function SetupWizard({ status, onInstalled }) {
                 {verified.subscription?.status && verified.subscription.status !== 'ok' && (
                   <p className="text-xs text-amber-700 mt-2">Abonnement : {verified.subscription.status === 'expiring' ? 'échéance proche' : verified.subscription.status === 'expired' ? 'échu (délai de grâce)' : verified.subscription.status}</p>
                 )}
+              </div>
+              <div className="rounded-xl border border-slate-200 p-4 space-y-4" data-testid="setup-options">
+                <p className="text-sm font-semibold text-slate-800">Paramètres du serveur</p>
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <Label htmlFor="setup-sync-hour">Heure de remontée vers le cloud</Label>
+                    <p className="text-xs text-slate-500">Envoi automatique des données chaque nuit (0 à 23 h)</p>
+                  </div>
+                  <Input id="setup-sync-hour" type="number" min={0} max={23} value={form.sync_hour} onChange={(e) => setForm({ ...form, sync_hour: Math.min(23, Math.max(0, parseInt(e.target.value || '0', 10))) })} className="w-20 text-center" data-testid="setup-sync-hour" />
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <Label htmlFor="setup-import-on-start">Import automatique au démarrage</Label>
+                    <p className="text-xs text-slate-500">Recopie les données du cloud si la base locale est vide au démarrage</p>
+                  </div>
+                  <Switch id="setup-import-on-start" checked={form.import_on_start} onCheckedChange={(v) => setForm({ ...form, import_on_start: !!v })} data-testid="setup-import-on-start" />
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <Label htmlFor="setup-two-factor">Double authentification par SMS</Label>
+                    <p className="text-xs text-slate-500">Code SMS (Orange) demandé à la connexion{verified.sms_available ? ' — identifiants Orange fournis par DynSoft' : ' — identifiants Orange non configurés sur le cloud'}</p>
+                  </div>
+                  <Switch id="setup-two-factor" checked={form.two_factor_sms} onCheckedChange={(v) => setForm({ ...form, two_factor_sms: !!v })} data-testid="setup-two-factor-sms" />
+                </div>
               </div>
               <p className="text-sm text-slate-600">L'installation va copier sur ce PC les produits, stocks, ventes, clients et comptes de la pharmacie depuis le cloud, puis redémarrer le serveur. Les employés se connecteront ensuite avec leurs identifiants habituels.</p>
               {error && <p className="text-sm text-red-600" data-testid="setup-error">{error}</p>}

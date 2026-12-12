@@ -74,7 +74,10 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
    automatiquement sur la pharmacie. La page de connexion apparaît : les employés utilisent leurs identifiants du cloud.
 
 Valeurs fixes (non sensibles) : utilisateur et base PostgreSQL `dynpharma`, port `80`, 2 processus backend.
-Le nombre de processus, l'heure de la remontée cloud, la 2FA SMS et les identifiants Orange se règlent ensuite dans
+L'assistant demande aussi, avant l'import : **heure de remontée cloud** (défaut 4 h), **import automatique au démarrage**
+(défaut non) et **double authentification SMS** (défaut non). Le fournisseur SMS (Orange) et ses identifiants sont fournis
+automatiquement par le cloud DynSoft (rien à saisir) et enregistrés chiffrés.
+Ces réglages, le nombre de processus et les identifiants Orange restent modifiables ensuite dans
 **Paramètres → Serveur local** (admin). Seul le port HTTP, qui dépend de Docker, peut être changé via un `.env` facultatif
 ne contenant que `APP_PORT=8080` (jamais de secret).
 
