@@ -139,6 +139,8 @@ app.include_router(public_search_router, prefix="/api")
 app.include_router(insurance_router, prefix="/api")
 app.include_router(platform_subscriptions_router, prefix="/api")
 app.include_router(subscription_status_router, prefix="/api")
+from routes.setup import router as setup_router  # noqa: E402
+app.include_router(setup_router, prefix="/api")
 
 
 @app.on_event("startup")

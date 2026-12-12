@@ -1,7 +1,9 @@
 @echo off
 REM Restaure une sauvegarde (.dump) dans la base locale. Glissez le fichier .dump sur ce script ou : restore.bat backups\fichier.dump
 cd /d "%~dp0"
-for /f "tokens=1,* delims==" %%a in ('findstr /R "^POSTGRES_USER= ^POSTGRES_DB=" .env') do set %%a=%%b
+set POSTGRES_USER=dynpharma
+set POSTGRES_DB=dynpharma
+if exist .env for /f "tokens=1,* delims==" %%a in ('findstr /R "^POSTGRES_USER= ^POSTGRES_DB=" .env') do if not "%%b"=="" set %%a=%%b
 
 if "%~1"=="" (
   echo Usage : restore.bat backups\fichier.dump

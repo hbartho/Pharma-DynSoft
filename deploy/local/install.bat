@@ -1,6 +1,7 @@
 @echo off
-REM Installation / mise a jour de DynPharma en local (Windows - Docker Desktop)
-REM Premiere installation : .env complet -> import cloud obligatoire -> parametres enregistres en base -> .env reduit aux acces PostgreSQL.
+REM Installation / mise a jour de DynPharma en local (Windows - Docker Desktop) - sans fichier .env.
+REM Les secrets (mot de passe PostgreSQL, cle de chiffrement) sont generes ici dans secrets\ ; la pharmacie, le jeton cloud
+REM et les options sont saisis dans l'assistant web au premier demarrage et enregistres chiffres en base.
 setlocal EnableDelayedExpansion
 cd /d "%~dp0"
 
@@ -11,52 +12,12 @@ if errorlevel 1 (
   exit /b 1
 )
 
-if not exist .env (
-  copy /y env.example.txt .env >nul
-  echo Fichier de configuration .env cree dans %CD%
-  echo ^>^>^> Ouvrez-le avec le Bloc-notes, remplacez toutes les valeurs CHANGEZ_MOI ^(et renseignez TENANT_SCHEMA, CLOUD_SYNC_*^), puis relancez install.bat
-  echo.
-  echo Ouverture du Bloc-notes...
-  start notepad .env
-  pause
-  exit /b 0
-)
-
-findstr /C:"CHANGEZ_MOI" .env >nul
-if not errorlevel 1 (
-  echo Le fichier .env contient encore des valeurs CHANGEZ_MOI. Modifiez-les avant de continuer.
-  pause
-  exit /b 1
-)
-
-set PG_USER=dynpharma
-set PG_DB=dynpharma
-set PG_PASS=
-set CLOUD_IMPORT_ON_START=
-set TENANT_SCHEMA=
-set CLOUD_SYNC_URL=
-set CLOUD_SYNC_SLUG=
-set CLOUD_SYNC_TOKEN=
-set APP_PORT=
-for /f "usebackq tokens=1,* delims==" %%a in (".env") do (
-  if /i "%%a"=="POSTGRES_USER" set PG_USER=%%b
-  if /i "%%a"=="POSTGRES_DB" set PG_DB=%%b
-  if /i "%%a"=="POSTGRES_PASSWORD" set PG_PASS=%%b
-  if /i "%%a"=="CLOUD_IMPORT_ON_START" set CLOUD_IMPORT_ON_START=%%b
-  if /i "%%a"=="TENANT_SCHEMA" set TENANT_SCHEMA=%%b
-  if /i "%%a"=="CLOUD_SYNC_URL" set CLOUD_SYNC_URL=%%b
-  if /i "%%a"=="CLOUD_SYNC_SLUG" set CLOUD_SYNC_SLUG=%%b
-  if /i "%%a"=="CLOUD_SYNC_TOKEN" set CLOUD_SYNC_TOKEN=%%b
-  if /i "%%a"=="APP_PORT" set APP_PORT=%%b
-)
-if "%APP_PORT%"=="" set APP_PORT=80
-
-REM Secrets Docker hors .env : mot de passe PostgreSQL (celui saisi dans .env, deplace dans un fichier protege) et cle maitre de chiffrement
 if not exist secrets mkdir secrets
+if not exist backups mkdir backups
 if not exist secrets\db_password (
-  if "!PG_PASS!"=="" for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')"`) do set PG_PASS=%%i
-  <nul set /p =!PG_PASS!> secrets\db_password
-  echo Mot de passe PostgreSQL enregistre dans secrets\db_password.
+  for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')"`) do set PW=%%i
+  <nul set /p =!PW!> secrets\db_password
+  echo Mot de passe PostgreSQL genere dans secrets\db_password.
 )
 if not exist secrets\master_key (
   for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')"`) do set MK=%%i
@@ -64,14 +25,32 @@ if not exist secrets\master_key (
   echo Cle de chiffrement generee dans secrets\master_key ^(ne la perdez pas : sans elle, reinstallation depuis le cloud^).
 )
 icacls secrets /inheritance:r /grant:r "%USERNAME%":(OI)(CI)F /grant:r *S-1-5-18:(OI)(CI)F /grant:r *S-1-5-32-544:(OI)(CI)F >nul 2>&1
-findstr /B /C:"POSTGRES_PASSWORD=" .env >nul 2>&1
-if not errorlevel 1 (
-  findstr /V /B /C:"POSTGRES_PASSWORD=" .env > .env.tmp
-  move /y .env.tmp .env >nul
-  echo POSTGRES_PASSWORD retire de .env ^(desormais dans secrets\db_password^).
+
+REM Ancienne installation configuree par .env : on ne garde que les valeurs non sensibles dont Docker a besoin, le reste est en base
+set PG_USER=dynpharma
+set PG_DB=dynpharma
+set APP_PORT=80
+set LEGACY_SCHEMA=
+set LEGACY_WORKERS=2
+if exist .env (
+  for /f "usebackq tokens=1,* delims==" %%a in (".env") do (
+    if /i "%%a"=="POSTGRES_USER" if not "%%b"=="" set PG_USER=%%b
+    if /i "%%a"=="POSTGRES_DB" if not "%%b"=="" set PG_DB=%%b
+    if /i "%%a"=="APP_PORT" if not "%%b"=="" set APP_PORT=%%b
+    if /i "%%a"=="TENANT_SCHEMA" set LEGACY_SCHEMA=%%b
+    if /i "%%a"=="UVICORN_WORKERS" if not "%%b"=="" set LEGACY_WORKERS=%%b
+    if /i "%%a"=="POSTGRES_PASSWORD" if not "%%b"=="" <nul set /p =%%b> secrets\db_password
+  )
+  findstr /B /C:"POSTGRES_USER=" /C:"POSTGRES_DB=" /C:"APP_PORT=" .env > .env.tmp 2>nul
+  for %%F in (.env.tmp) do if %%~zF GTR 0 (
+    move /y .env.tmp .env >nul
+    echo Fichier .env reduit aux valeurs non sensibles ^(utilisateur/nom de base, port^).
+  ) else (
+    del /q .env.tmp .env >nul 2>&1
+    echo Fichier .env supprime ^(plus necessaire^).
+  )
 )
 
-if not exist backups mkdir backups
 echo Demarrage de la base de donnees...
 docker compose up -d db
 if errorlevel 1 (
@@ -92,28 +71,11 @@ timeout /t 2 /nobreak >nul
 goto waitdb
 :dbok
 
-REM Premiere installation = aucune installation enregistree dans la base (et non : presence d'un dossier)
-set INSTALLED=
-for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2^>nul`) do set INSTALLED=%%i
-if "%INSTALLED%"=="" if not "%TENANT_SCHEMA%"=="" (
-  REM installation anterieure (sans table local_settings) : la pharmacie est deja en base
-  for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT 'legacy' FROM public.tenants WHERE database_name='%TENANT_SCHEMA%' LIMIT 1" 2^>nul`) do set INSTALLED=%%i
-)
-if not "%INSTALLED%"=="" (
-  set MODE=update
-  echo Installation existante detectee ^(base de donnees joignable^) : MISE A JOUR.
-) else (
-  set MODE=install
-  echo Aucune installation dans la base : PREMIERE INSTALLATION.
-  if not "%CLOUD_IMPORT_ON_START%"=="1" (
-    echo ABANDON : CLOUD_IMPORT_ON_START doit valoir 1 pour une premiere installation ^(import des donnees depuis le cloud^).
-    pause
-    exit /b 1
-  )
-  if "%TENANT_SCHEMA%"=="" (echo ABANDON : TENANT_SCHEMA manquant dans .env. & pause & exit /b 1)
-  if "%CLOUD_SYNC_URL%"=="" (echo ABANDON : CLOUD_SYNC_URL manquant dans .env. & pause & exit /b 1)
-  if "%CLOUD_SYNC_SLUG%"=="" (echo ABANDON : CLOUD_SYNC_SLUG manquant dans .env. & pause & exit /b 1)
-  if "%CLOUD_SYNC_TOKEN%"=="" (echo ABANDON : CLOUD_SYNC_TOKEN manquant dans .env. & pause & exit /b 1)
+if not "%LEGACY_SCHEMA%"=="" (
+  docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -c "CREATE TABLE IF NOT EXISTS public.local_settings (key VARCHAR(100) PRIMARY KEY, value TEXT, updated_at TIMESTAMPTZ);" >nul
+  docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -c "INSERT INTO public.local_settings (key, value, updated_at) VALUES ('TENANT_SCHEMA', '%LEGACY_SCHEMA%', now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();" >nul
+  docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -c "INSERT INTO public.local_settings (key, value, updated_at) VALUES ('UVICORN_WORKERS', '%LEGACY_WORKERS%', now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();" >nul
+  echo Pharmacie %LEGACY_SCHEMA% enregistree en base ^(le .env n'est plus utilise pour la configuration^).
 )
 
 echo Construction des images et demarrage (premiere fois : 5 a 15 minutes)...
@@ -137,27 +99,15 @@ goto waitapi
 
 set INSTALLED=
 for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2^>nul`) do set INSTALLED=%%i
-if "%INSTALLED%"=="" (
-  echo.
-  echo ECHEC : l'installation n'a pas pu etre finalisee ^(import cloud impossible : jeton, pharmacie ou connexion Internet^).
-  echo Dernieres lignes du journal backend :
-  docker compose logs --no-color --tail 30 backend
-  docker compose stop backend frontend >nul 2>&1
-  echo Corrigez deploy\local\.env puis relancez install.bat
-  pause
-  exit /b 1
-)
-
-REM Les parametres sont en base (chiffres) : on ne garde dans .env que ce dont Docker a besoin pour demarrer
-findstr /B /C:"JWT_SECRET_KEY=" /C:"CLOUD_SYNC_TOKEN=" /C:"ORANGE_SMS_CLIENT_SECRET=" /C:"SUPERADMIN_PASSWORD=" /C:"SUPER_ADMIN_PHONE=" /C:"ORANGE_SMS_CLIENT_ID=" .env >nul 2>&1
-if not errorlevel 1 (
-  findstr /B /C:"POSTGRES_USER=" /C:"POSTGRES_DB=" /C:"APP_PORT=" /C:"UVICORN_WORKERS=" /C:"TENANT_SCHEMA=" /C:"GITHUB_REPO=" .env > .env.tmp
-  move /y .env.tmp .env >nul
-  echo Parametres sensibles enregistres en base ^(chiffres^) et retires de .env ^(il ne contient plus que le port, le schema et le nom de la base^).
-)
-
 echo.
-echo DynPharma est demarre (%MODE%).
+if not "%INSTALLED%"=="" (
+  echo DynPharma est a jour et demarre.
+) else (
+  echo DynPharma est demarre : TERMINEZ L'INSTALLATION dans le navigateur.
+  echo   ^> Ouvrez http://localhost:%APP_PORT% : l'assistant demande l'identifiant de la pharmacie et le jeton de synchronisation
+  echo     ^(fournis par DynSoft dans /platform^), verifie le jeton sur le cloud, importe la pharmacie puis redemarre.
+  start http://localhost:%APP_PORT%
+)
 echo   Sur ce PC : http://localhost:%APP_PORT%
 echo   Depuis un autre poste du reseau : http://ADRESSE_IP_DE_CE_PC:%APP_PORT%   (voir ipconfig)
 echo.

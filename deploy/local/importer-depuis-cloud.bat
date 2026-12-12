@@ -6,7 +6,7 @@ set /p OK=Continuer ? (oui/non) :
 if /i not "%OK%"=="oui" exit /b 0
 docker compose exec backend python scripts/import_from_cloud.py --force
 if errorlevel 1 (
-  echo Echec de l'import. Verifiez la connexion Internet et le jeton de synchronisation (parametres CLOUD_SYNC_* en base, ou dans .env pour les redefinir).
+  echo Echec de l'import. Verifiez la connexion Internet et le jeton de synchronisation (Parametres > Serveur local).
 ) else (
   echo Import termine. Les utilisateurs se connectent avec leurs identifiants du cloud.
 )

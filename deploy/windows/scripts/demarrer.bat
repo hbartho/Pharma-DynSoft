@@ -9,7 +9,8 @@ if errorlevel 1 (
   exit /b 1
 )
 docker compose up -d
-for /f "tokens=1,* delims==" %%a in ('findstr /B "APP_PORT=" .env') do set APP_PORT=%%b
+set APP_PORT=
+if exist .env for /f "tokens=1,* delims==" %%a in ('findstr /B "APP_PORT=" .env') do set APP_PORT=%%b
 if "%APP_PORT%"=="" set APP_PORT=80
 echo Attente du serveur...
 set /a N=0

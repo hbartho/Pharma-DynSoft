@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from './lib/queryClient';
@@ -39,6 +39,8 @@ import DiscountHistory from './pages/DiscountHistory';
 import PlatformAdmin from './pages/PlatformAdmin';
 import PWAInstallPrompt from './components/PWAInstallPrompt';
 import { hasPageAccess, firstAccessiblePath } from './config/pagesAccess';
+import SetupWizard from './pages/SetupWizard';
+import api from './services/api';
 
 // Garde d'accès par page : respecte les permissions personnalisées de l'utilisateur
 const PermissionGate = ({ children }) => {
@@ -115,6 +117,23 @@ const RoleProtectedRoute = ({ children, allowedRoles }) => {
     return <PermissionGate>{children}</PermissionGate>;
   }
 
+  return children;
+};
+
+// Serveur local non installé : l'assistant d'installation remplace toute l'application
+const SetupGate = ({ children }) => {
+  const [status, setStatus] = useState(undefined);
+  const load = React.useCallback(async () => {
+    try {
+      const res = await api.get('/setup/status');
+      setStatus(res.data);
+    } catch (e) {
+      setStatus(null);
+    }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  if (status === undefined) return null;
+  if (status?.needs_setup) return <SetupWizard status={status} onInstalled={() => { setStatus(null); window.location.href = '/login'; }} />;
   return children;
 };
 
@@ -338,7 +357,9 @@ function App() {
           <OfflineProvider>
             <BrowserRouter>
               <ConfirmProvider>
-                <AppRoutes />
+                <SetupGate>
+                  <AppRoutes />
+                </SetupGate>
                 <Toaster position="top-right" richColors />
                 <PWAInstallPrompt />
               </ConfirmProvider>

@@ -1,7 +1,8 @@
 """Cycle d'installation d'un serveur local.
 
-  python scripts/local_install.py preflight   → 'first-install' | 'update' ; code 2 si la première installation doit être abandonnée
-  python scripts/local_install.py finalize    → copie les paramètres du .env en base et marque l'installation terminée
+  python scripts/local_install.py env         → lignes `export CLE='valeur'` (TENANT_SCHEMA, UVICORN_WORKERS) lues en base, pour le conteneur
+  python scripts/local_install.py preflight   → 'update' | 'setup' (serveur local non installé : assistant web) | 'first-install' (serveur multi-pharmacies)
+  python scripts/local_install.py finalize    → copie les éventuels paramètres d'environnement en base et marque l'installation terminée
   python scripts/local_install.py status      → 'installed' | 'not-installed'
 """
 import os
@@ -28,6 +29,28 @@ def _legacy_installed() -> bool:
         return False
 
 
+def _is_local_server() -> bool:
+    return os.environ.get("LOCAL_SERVER") == "1" or bool(FORCED_SCHEMA)
+
+
+def env_exports() -> int:
+    """Paramètres de démarrage lus en base (après install) ou repris d'un ancien .env (puis enregistrés en base)."""
+    if local_settings.is_installed() or _legacy_installed():
+        if not local_settings.is_installed():
+            local_settings.mark_installed()
+        try:
+            local_settings.persist_from_env()
+        except Exception as e:
+            print(f"# persist_from_env ignoré : {e.__class__.__name__}")
+    local_settings.refresh()
+    for key in ("TENANT_SCHEMA", "UVICORN_WORKERS"):
+        value = local_settings.get(key)
+        if value:
+            print(f"export {key}='{value.replace(chr(39), '')}'")
+    print(f"export DYNPHARMA_INSTALLED='{'1' if local_settings.is_installed() else '0'}'")
+    return 0
+
+
 def preflight() -> int:
     if local_settings.is_installed():
         print("update")
@@ -36,22 +59,11 @@ def preflight() -> int:
         local_settings.mark_installed()
         print("update")
         return 0
+    if _is_local_server():
+        # Serveur local non installé : l'assistant web (routes/setup.py) prend le relais ; aucun paramètre dans le .env
+        print("setup")
+        return 0
     print("first-install")
-    if not FORCED_SCHEMA:
-        return 0  # serveur multi-pharmacies : pas d'import cloud obligatoire
-    problems = []
-    if (os.environ.get("CLOUD_IMPORT_ON_START") or "0").strip() != "1":
-        problems.append("CLOUD_IMPORT_ON_START doit valoir 1 pour une première installation (import des données de la pharmacie depuis le cloud)")
-    for key in ("CLOUD_SYNC_URL", "CLOUD_SYNC_SLUG", "CLOUD_SYNC_TOKEN"):
-        if not (os.environ.get(key) or "").strip():
-            problems.append(f"{key} manquant dans le .env")
-    if not problems:
-        problems.extend(_check_cloud_access())
-    if problems:
-        print("ABANDON DE L'INSTALLATION :")
-        for p in problems:
-            print(f"  - {p}")
-        return 2
     return 0
 
 
@@ -105,6 +117,8 @@ def main():
     cmd = (sys.argv[1] if len(sys.argv) > 1 else "status").lower()
     if cmd == "preflight":
         sys.exit(preflight())
+    if cmd == "env":
+        sys.exit(env_exports())
     if cmd == "finalize":
         sys.exit(finalize())
     print("installed" if local_settings.is_installed() else "not-installed")

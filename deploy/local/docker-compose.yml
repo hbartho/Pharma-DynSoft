@@ -1,6 +1,6 @@
 name: dynpharma
 
-# Secrets hors .env : générés par install.sh / install.bat dans deploy/local/secrets/ (droits restreints)
+# Secrets générés par install.sh / install.bat dans deploy/local/secrets/ (droits restreints). Aucun fichier .env n'est nécessaire.
 secrets:
   db_password:
     file: ./secrets/db_password
@@ -32,6 +32,8 @@ services:
       context: ../../backend
     restart: unless-stopped
     environment:
+      # Aucun secret ici : mot de passe BD et clé maître dans les secrets Docker, pharmacie / jeton cloud / SMS saisis
+      # dans l'assistant web au premier démarrage et chiffrés en base. Les ${...} ont une valeur par défaut : pas de .env requis.
       POSTGRES_USER: ${POSTGRES_USER:-dynpharma}
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password
       MASTER_KEY_FILE: /run/secrets/master_key
@@ -39,23 +41,9 @@ services:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       DATABASE_TYPE: postgresql
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
-      SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-}
-      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
-      TENANT_SCHEMA: ${TENANT_SCHEMA:-}
-      CLOUD_SYNC_URL: ${CLOUD_SYNC_URL:-}
-      CLOUD_SYNC_SLUG: ${CLOUD_SYNC_SLUG:-}
-      CLOUD_SYNC_TOKEN: ${CLOUD_SYNC_TOKEN:-}
-      CLOUD_SYNC_HOUR: ${CLOUD_SYNC_HOUR:-}
-      CLOUD_IMPORT_ON_START: ${CLOUD_IMPORT_ON_START:-0}
-      GITHUB_REPO: ${GITHUB_REPO:-hbartho/Pharma-DynSoft}
-      UVICORN_WORKERS: ${UVICORN_WORKERS:-2}
-      TWO_FACTOR_ENABLED: ${TWO_FACTOR_SMS:-}
-      TWO_FACTOR_SMS_PROVIDER: ${TWO_FACTOR_SMS_PROVIDER:-}
-      ORANGE_SMS_CLIENT_ID: ${ORANGE_SMS_CLIENT_ID:-}
-      ORANGE_SMS_CLIENT_SECRET: ${ORANGE_SMS_CLIENT_SECRET:-}
-      ORANGE_SMS_SENDER: ${ORANGE_SMS_SENDER:-}
-      SUPER_ADMIN_PHONE: ${SUPER_ADMIN_PHONE:-}
+      LOCAL_SERVER: "1"
+      DEFAULT_CLOUD_URL: https://pharmacy-deploy.emergent.host
+      GITHUB_REPO: hbartho/Pharma-DynSoft
       TZ: Africa/Conakry
     secrets:
       - db_password

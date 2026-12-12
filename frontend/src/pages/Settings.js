@@ -18,6 +18,7 @@ import { useConfirm } from '../components/ConfirmDialog';
 import OfflineIndicator from '../components/OfflineIndicator';
 import SyncQueuePanel from '../components/SyncQueuePanel';
 import { CloudSyncCard } from '../components/CloudSyncCard';
+import { LocalServerCard } from '../components/LocalServerCard';
 
 const Settings = () => {
   const confirm = useConfirm();
@@ -285,6 +286,7 @@ const Settings = () => {
         </div>
 
         <CloudSyncCard />
+        <LocalServerCard />
 
         <div className="lg:columns-2 gap-6 [&>div]:break-inside-avoid [&>div]:mb-6" data-testid="settings-cards">
           {/* Paramètres généraux */}

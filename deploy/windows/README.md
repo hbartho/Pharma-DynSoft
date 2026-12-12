@@ -5,23 +5,18 @@ Produit `Setup-DynSoftPharma-<version>.exe` qui installe de bout en bout le serv
 
 ## Ce que fait l'installateur
 1. Vérifie Docker Desktop (lien de téléchargement si absent).
-2. **Première installation** ou **Mise à jour** (choix exclusif) :
-   - Première installation refusée si un `.env` existe déjà dans le dossier (protection des données) ;
-   - Mise à jour refusée si aucune installation n'est trouvée dans le dossier.
-3. Première installation → assistant : nom + identifiant (slug), compte super-admin local, URL cloud + **jeton obligatoire**,
-   accès PostgreSQL (utilisateur / mot de passe / base, ex. `postgres`), port (80). Génère `deploy\local\.env` (`TENANT_SCHEMA=t_<slug>`,
-   `CLOUD_IMPORT_ON_START=1`) → import automatique de la pharmacie au premier démarrage, pharmacie forcée **active** en local.
-   Au premier démarrage, le mot de passe PostgreSQL est déplacé dans `deploy\local\secrets\db_password` (fichier protégé), une clé
-   de chiffrement `secrets\master_key` est créée et les paramètres sensibles sont chiffrés en base : le `.env` ne contient plus aucun secret.
-   Mise à jour → aucune question, `.env` conservé, `CLOUD_IMPORT_ON_START=0` (jamais de réimport).
-4. Copie le code (`backend`, `frontend`, `deploy\local`) dans `C:\DynSoftPharma`, lance `docker compose up -d --build`,
-   attend l'API puis ouvre le navigateur.
-5. Au premier démarrage, le backend **importe la pharmacie depuis le cloud** (schéma `t_<slug>` + fiche pharmacie + comptes),
-   via `GET /api/cloud-sync/<slug>/export` authentifié par le jeton. Le schéma `public` du cloud (autres pharmacies) n'est pas copié.
-   À la fin, l'installateur affiche le résultat de l'import (réussi / ignoré car base déjà remplie / échec avec consigne).
-6. Raccourcis : Ouvrir, Démarrer, Arrêter, Sauvegarder, Importer depuis le cloud, Journal, Guide PDF.
-7. Mise à jour : relancer un `.exe` plus récent sur le même dossier → le `.env` est conservé, les images sont reconstruites, les migrations s'appliquent.
-8. Désinstallation : arrêt des conteneurs, question « supprimer aussi la base ? ».
+2. Une seule question : le **port** (80 par défaut). Aucun identifiant, aucun jeton, aucun mot de passe saisi ni écrit
+   dans un fichier : **plus de `.env`**.
+3. Copie le code (`backend`, `frontend`, `deploy\local`) dans `C:\DynSoftPharma`, génère `deploy\local\secrets\db_password`
+   et `secrets\master_key` (fichiers protégés), lance `docker compose up -d --build` puis attend l'API.
+4. **Première installation** (détectée par la base : aucune installation enregistrée) → le navigateur s'ouvre sur
+   l'**assistant web** : identifiant de la pharmacie + jeton de synchronisation (générés par DynSoft dans `/platform`).
+   Le serveur vérifie le jeton sur le cloud, enregistre les paramètres **chiffrés en base**, importe la pharmacie
+   (schéma `t_<slug>` + fiche + comptes) puis redémarre sur la pharmacie.
+   **Mise à jour** (base existante) → aucune question, images reconstruites, migrations appliquées, rien réimporté.
+   Une ancienne installation configurée par `.env` est reprise automatiquement (pharmacie mémorisée en base, `.env` réduit ou supprimé).
+5. Raccourcis : Ouvrir, Démarrer, Arrêter, Sauvegarder, Importer depuis le cloud, Journal, Guide PDF.
+6. Désinstallation : arrêt des conteneurs, question « supprimer aussi la base ? ».
 
 ## Produire le .exe
 - **Automatique (GitHub Actions)** : pousser un tag `v1.2.0` (ou lancer manuellement le workflow « Installateur Windows »).

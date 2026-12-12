@@ -1,0 +1,167 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ShieldCheck, Cloud, KeyRound, Building2, CheckCircle2, Loader2, AlertTriangle, RefreshCw } from 'lucide-react';
+import api from '../services/api';
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+
+const Step = ({ n, label, state }) => (
+  <div className="flex items-center gap-2" data-testid={`setup-step-${n}`}>
+    <span className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${state === 'done' ? 'bg-teal-600 text-white' : state === 'active' ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-500'}`}>
+      {state === 'done' ? <CheckCircle2 className="w-4 h-4" /> : n}
+    </span>
+    <span className={`text-sm ${state === 'active' ? 'font-semibold text-white' : state === 'done' ? 'text-slate-300' : 'text-slate-500'}`}>{label}</span>
+  </div>
+);
+
+export default function SetupWizard({ status, onInstalled }) {
+  const [form, setForm] = useState({ cloud_url: status?.default_cloud_url || '', slug: '', token: '' });
+  const [verified, setVerified] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [progress, setProgress] = useState(null);
+  const [restarting, setRestarting] = useState(false);
+  const timer = useRef(null);
+  const phase = restarting ? 'restart' : progress?.phase === 'done' ? 'done' : progress ? 'import' : verified ? 'confirm' : 'form';
+
+  useEffect(() => () => clearInterval(timer.current), []);
+
+  const verify = async (e) => {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try {
+      const res = await api.post('/setup/verify', form);
+      setVerified(res.data);
+    } catch (err) {
+      setError(err?.response?.data?.detail || 'Vérification impossible');
+    } finally { setBusy(false); }
+  };
+
+  const pollProgress = () => {
+    timer.current = setInterval(async () => {
+      try {
+        const res = await api.get('/setup/progress');
+        setProgress(res.data);
+        if (res.data.phase === 'done') {
+          clearInterval(timer.current);
+          setTimeout(() => { setRestarting(true); waitRestart(); }, 2500);
+        } else if (res.data.phase === 'failed') {
+          clearInterval(timer.current);
+        }
+      } catch (err) {
+        // backend en cours de redémarrage : on continue d'attendre
+      }
+    }, 1500);
+  };
+
+  const waitRestart = () => {
+    timer.current = setInterval(async () => {
+      try {
+        const res = await api.get('/setup/status');
+        if (res.data.installed && !res.data.needs_setup && res.data.phase !== 'done') {
+          clearInterval(timer.current);
+          onInstalled();
+        }
+      } catch (err) { /* pas encore redémarré */ }
+    }, 2000);
+  };
+
+  const install = async () => {
+    setBusy(true); setError('');
+    try {
+      await api.post('/setup/install', form);
+      setProgress({ phase: 'importing', log: [], error: '' });
+      pollProgress();
+    } catch (err) {
+      setError(err?.response?.data?.detail || "Lancement de l'installation impossible");
+    } finally { setBusy(false); }
+  };
+
+  const retry = () => { clearInterval(timer.current); setProgress(null); setVerified(null); setError(''); };
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4" data-testid="setup-wizard">
+      <div className="w-full max-w-3xl grid md:grid-cols-[240px_1fr] rounded-2xl overflow-hidden border border-slate-800 shadow-2xl">
+        <aside className="bg-slate-900 p-6 space-y-6">
+          <div>
+            <p className="text-xs uppercase tracking-[0.2em] text-teal-400">DynPharma</p>
+            <h1 className="text-xl font-bold mt-1">Installation du serveur local</h1>
+          </div>
+          <div className="space-y-3">
+            <Step n={1} label="Liaison au cloud" state={phase === 'form' ? 'active' : 'done'} />
+            <Step n={2} label="Vérification" state={phase === 'confirm' ? 'active' : phase === 'form' ? 'todo' : 'done'} />
+            <Step n={3} label="Import de la pharmacie" state={phase === 'import' ? 'active' : ['done', 'restart'].includes(phase) ? 'done' : 'todo'} />
+            <Step n={4} label="Redémarrage" state={phase === 'restart' ? 'active' : phase === 'done' ? 'active' : 'todo'} />
+          </div>
+          <div className="rounded-lg bg-slate-800/70 p-3 text-xs text-slate-300 flex gap-2">
+            <ShieldCheck className="w-4 h-4 text-teal-400 shrink-0 mt-0.5" />
+            <span>Aucun fichier de configuration : le jeton est vérifié sur le cloud puis enregistré <b>chiffré</b> dans la base locale{status?.encryption ? '' : ' (clé de chiffrement absente !)'}.</span>
+          </div>
+        </aside>
+
+        <main className="bg-white text-slate-900 p-8">
+          {phase === 'form' && (
+            <form onSubmit={verify} className="space-y-5" data-testid="setup-form">
+              <div>
+                <h2 className="text-lg font-semibold flex items-center gap-2"><Cloud className="w-5 h-5 text-teal-700" /> Relier ce serveur à la pharmacie</h2>
+                <p className="text-sm text-slate-500 mt-1">L'identifiant et le jeton de synchronisation sont fournis par DynSoft (plateforme cloud → pharmacie → jeton).</p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="setup-cloud-url">Adresse du cloud</Label>
+                <Input id="setup-cloud-url" value={form.cloud_url} onChange={(e) => setForm({ ...form, cloud_url: e.target.value })} placeholder="https://..." required data-testid="setup-cloud-url" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="setup-slug">Identifiant de la pharmacie</Label>
+                <Input id="setup-slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase() })} placeholder="ex. noormin" required autoFocus data-testid="setup-slug" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="setup-token">Jeton de synchronisation</Label>
+                <Input id="setup-token" type="password" value={form.token} onChange={(e) => setForm({ ...form, token: e.target.value })} placeholder="Collez le jeton" required data-testid="setup-token" />
+              </div>
+              {error && <p className="text-sm text-red-600 flex items-start gap-2" data-testid="setup-error"><AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />{error}</p>}
+              <Button type="submit" disabled={busy} className="w-full bg-slate-900 hover:bg-slate-800 rounded-full" data-testid="setup-verify-button">
+                {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <KeyRound className="w-4 h-4 mr-2" />} Vérifier sur le cloud
+              </Button>
+            </form>
+          )}
+
+          {phase === 'confirm' && (
+            <div className="space-y-5" data-testid="setup-confirm">
+              <h2 className="text-lg font-semibold flex items-center gap-2"><Building2 className="w-5 h-5 text-teal-700" /> Pharmacie reconnue</h2>
+              <div className="rounded-xl border border-teal-200 bg-teal-50 p-4">
+                <p className="text-xl font-bold text-teal-900" data-testid="setup-pharmacy-name">{verified.name}</p>
+                <p className="text-sm text-teal-800 mt-1">Identifiant <span className="font-mono">{verified.slug}</span> · base dédiée <span className="font-mono">{verified.schema}</span></p>
+                {verified.subscription?.status && verified.subscription.status !== 'ok' && (
+                  <p className="text-xs text-amber-700 mt-2">Abonnement : {verified.subscription.status === 'expiring' ? 'échéance proche' : verified.subscription.status === 'expired' ? 'échu (délai de grâce)' : verified.subscription.status}</p>
+                )}
+              </div>
+              <p className="text-sm text-slate-600">L'installation va copier sur ce PC les produits, stocks, ventes, clients et comptes de la pharmacie depuis le cloud, puis redémarrer le serveur. Les employés se connecteront ensuite avec leurs identifiants habituels.</p>
+              {error && <p className="text-sm text-red-600" data-testid="setup-error">{error}</p>}
+              <div className="flex gap-3">
+                <Button variant="outline" onClick={() => setVerified(null)} className="rounded-full" data-testid="setup-back-button">Modifier</Button>
+                <Button onClick={install} disabled={busy} className="flex-1 bg-teal-700 hover:bg-teal-800 rounded-full" data-testid="setup-install-button">
+                  {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null} Installer la pharmacie
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {(phase === 'import' || phase === 'done' || phase === 'restart') && (
+            <div className="space-y-4" data-testid="setup-progress">
+              <h2 className="text-lg font-semibold flex items-center gap-2">
+                {progress?.phase === 'failed' ? <AlertTriangle className="w-5 h-5 text-red-600" /> : <Loader2 className="w-5 h-5 text-teal-700 animate-spin" />}
+                {phase === 'restart' ? 'Redémarrage du serveur…' : progress?.phase === 'done' ? 'Import terminé' : progress?.phase === 'failed' ? "Échec de l'installation" : `Import de ${progress?.pharmacy_name || verified?.name || 'la pharmacie'}…`}
+              </h2>
+              {progress?.error && <p className="text-sm text-red-600" data-testid="setup-progress-error">{progress.error}</p>}
+              <pre className="bg-slate-950 text-slate-200 text-xs rounded-lg p-3 h-56 overflow-auto font-mono whitespace-pre-wrap break-all" data-testid="setup-log">{(progress?.log || []).join('\n') || 'Connexion au cloud…'}</pre>
+              {phase === 'restart' && <p className="text-sm text-slate-600">Le serveur recharge la pharmacie importée ; la page de connexion s'affichera automatiquement.</p>}
+              {progress?.phase === 'failed' && (
+                <Button variant="outline" onClick={retry} className="rounded-full" data-testid="setup-retry-button"><RefreshCw className="w-4 h-4 mr-2" /> Recommencer</Button>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
