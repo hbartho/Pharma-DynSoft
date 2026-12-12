@@ -1217,3 +1217,8 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Recherche insensible aux accents (Paracétamol = Paracetamol)
 - PharmacyFinder prop business ; accueil Boutique affiche la recherche articles/boutiques ; /recherche?biz=shop en DynShop bleu
 - Switch mobile lisible (fond sombre)
+
+## 2026-12-12 — Nettoyage + onglet Boutiques
+- Backend : imports/variables inutilisés supprimés (routes, services) ; scripts de test jetables supprimés (backend/tests/setup_*, cleanup_*, peek_*, toggle_*), test_reports/pytest
+- PriceManagement : correction des hooks appelés après un return conditionnel
+- /platform : onglets Pharmacies | Boutiques | Abonnements (abonnements inchangés) ; création pré-remplie selon l onglet ; textes boutique (toasts, dialogues, horaires)

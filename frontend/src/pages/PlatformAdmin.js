@@ -123,7 +123,7 @@ export default function PlatformAdmin() {
   const toggleActive = async (pharmacy) => {
     try {
       await api.put(`/platform/pharmacies/${pharmacy.slug}`, { is_active: !pharmacy.is_active });
-      toast.success(pharmacy.is_active ? 'Pharmacie désactivée' : 'Pharmacie activée');
+      toast.success(`${(pharmacy.business_type === 'shop' ? 'Boutique' : 'Pharmacie')} ${pharmacy.is_active ? 'désactivée' : 'activée'}`);
       loadPharmacies();
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Erreur');
@@ -148,7 +148,7 @@ export default function PlatformAdmin() {
   const togglePublicSearch = async (pharmacy) => {
     try {
       await api.put(`/platform/pharmacies/${pharmacy.slug}`, { public_search_enabled: !pharmacy.public_search_enabled });
-      toast.success(pharmacy.public_search_enabled ? 'Pharmacie retirée de la recherche publique' : 'Pharmacie visible dans la recherche publique');
+      toast.success(`${(pharmacy.business_type === 'shop' ? 'Boutique' : 'Pharmacie')} ${pharmacy.public_search_enabled ? 'retirée de la recherche publique' : 'visible dans la recherche publique'}`);
       loadPharmacies();
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Erreur');
@@ -158,7 +158,7 @@ export default function PlatformAdmin() {
   const handleDelete = async () => {
     try {
       await api.delete(`/platform/pharmacies/${deleteTarget.slug}`, { params: { confirm: deleteConfirm } });
-      toast.success('Pharmacie supprimée définitivement');
+      toast.success(`${deleteTarget.business_type === 'shop' ? 'Boutique' : 'Pharmacie'} supprimée définitivement`);
       setDeleteTarget(null);
       setDeleteConfirm('');
       loadPharmacies();
@@ -239,7 +239,7 @@ export default function PlatformAdmin() {
               <Store className="w-5 h-5 text-teal-600" strokeWidth={1.5} />
               <div>
                 <p className="text-2xl font-bold text-slate-900" data-testid="total-pharmacies-count">{pharmacies.filter((p) => (p.business_type || 'pharmacy') === 'pharmacy').length}</p>
-                <p className="text-sm text-slate-500">Pharmacies · <span className="text-sky-700 font-semibold" data-testid="total-shops-count">{pharmacies.filter((p) => p.business_type === 'shop').length}</span> boutiques</p>
+                <p className="text-sm text-slate-500">Pharmacies · <span className="text-sky-700 font-semibold" data-testid="total-shops-count">{pharmacies.filter((p) => p.business_type === 'shop').length}</span> boutique{pharmacies.filter((p) => p.business_type === 'shop').length > 1 ? 's' : ''}</p>
               </div>
             </div>
           </div>
@@ -697,7 +697,7 @@ CLOUD_SYNC_HOUR=2`}</div>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Réinitialiser un mot de passe</DialogTitle>
-            <DialogDescription>Pharmacie : {resetTarget?.name}</DialogDescription>
+            <DialogDescription>{resetTarget?.business_type === 'shop' ? 'Boutique' : 'Pharmacie'} : {resetTarget?.name}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleResetPassword} className="space-y-4">
             <div>
