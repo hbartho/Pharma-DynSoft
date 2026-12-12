@@ -68,7 +68,6 @@ def _to_dict_product(product: Product) -> Dict[str, Any]:
         "name": product.name,
         "internal_reference": product.internal_reference,
         "barcode": product.barcode,
-        "cip": product.cip,
         "description": product.description,
         "purchase_price": product.purchase_price,
         "price": product.price,
@@ -454,7 +453,6 @@ class ProductRepository(BaseRepository):
                     or_(
                         Product.name.ilike(search_pattern),
                         Product.barcode.ilike(search_pattern),
-                        Product.cip.ilike(search_pattern),
                         Product.internal_reference.ilike(search_pattern)
                     )
                 )
@@ -493,7 +491,6 @@ class ProductRepository(BaseRepository):
                 name=data['name'],
                 internal_reference=data.get('internal_reference'),
                 barcode=data.get('barcode'),
-                cip=data.get('cip'),
                 description=data.get('description'),
                 purchase_price=float(data.get('purchase_price', 0)),
                 price=float(data.get('price', 0)),

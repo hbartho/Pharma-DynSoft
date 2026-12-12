@@ -165,7 +165,6 @@ class Product(Base, UUIDMixin, TimestampMixin):
     name = Column(String(255), nullable=False, index=True)
     internal_reference = Column(String(100), unique=True, nullable=True, index=True)
     barcode = Column(String(100), nullable=True, index=True)
-    cip = Column(String(50), nullable=True, index=True)  # Code CIP (commandes fournisseur)
     description = Column(Text, nullable=True)
     
     # Prix

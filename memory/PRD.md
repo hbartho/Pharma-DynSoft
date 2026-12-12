@@ -1045,9 +1045,8 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 
 ## 2026-12 — PDF assureur détaillé, champ CIP produit, renommage DynPharma
 - Bordereau PDF (`GET /api/insurance/statements/{id}/pdf`) : sous chaque vente, lignes produit (qté × PU, montant, « Remboursable » / « Non remboursable ») + sous-total remboursable / non remboursable / base remboursable.
-- Nouveau champ produit `cip` (migration tenant `0009_product_cip`) : saisie dans la fiche produit (Produits), recherche, badge « CIP » sur la carte, alias d'import approvisionnement (`CIP`, `codecip`, `cip7`, `cip13`) + colonne CIP du modèle. Le CSV « Réappro CSV » exporte désormais `cip` (plus le code-barres) ; les produits sans CIP sont signalés.
+- Réappro CSV : la colonne CIP du fichier = champ `barcode` du produit, qui contient le **CIP** depuis l'import initial (fichier Laborex `CIP / Description / DCI / Catégorie`). Un champ `cip` séparé avait été ajouté puis **retiré à la demande de l'utilisateur** (migration 0009 rétrogradée et supprimée). Le libellé de la fiche produit est désormais « CIP / Code-barres ».
 - Nom produit : « DynSoft Pharma » → « DynPharma » partout (UI, PDF, manifest, docs, guide PDF régénéré). Les identifiants techniques (`dynsoft-pharma` cache SW, `DynSoftPharmaDB`, `Setup-DynSoftPharma`) sont inchangés ; « DynSoft » seul (l'éditeur) est conservé.
-- À faire côté exploitation : renseigner le CIP des produits (fiche ou import) — les CIP ne sont pas déduits du code-barres.
 
 ## 2026-12 — Retours ventes assurées : répartition par produit
 - `routes/returns.py` (`_insurer_ratio`, `_refundable_line_amount`) : produit **non remboursable** → 100 % remboursé au client ; produit **remboursable** → réparti client / assureur selon la proportion réelle de la vente (part assurance d'origine ÷ total facturé des lignes remboursables, donc plafond et rabais pris en compte ; repli : taux de la carte). Appliqué au retour et à l'aperçu `POST /api/returns/preview`.

@@ -7,13 +7,13 @@ import { Search, Trash2, Download, AlertTriangle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../services/api';
 
-const toLine = (p, qty) => ({ id: p.id, name: p.name, cip: p.cip || '', stock: p.stock || 0, min_stock: p.min_stock || 0, qty });
+const toLine = (p, qty) => ({ id: p.id, name: p.name, barcode: p.barcode || '', stock: p.stock || 0, min_stock: p.min_stock || 0, qty });
 
 const ReorderLine = React.memo(({ line, selected, onQty, onRemove, inputRef }) => (
   <tr className={`border-t border-slate-100 ${selected ? 'bg-teal-50' : ''}`} data-testid={`reorder-line-${line.id}`}>
     <td className="px-3 py-2 text-slate-800">{line.name}</td>
     <td className="px-3 py-2 font-mono text-xs">
-      {line.cip || <span className="text-red-600 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> sans CIP</span>}
+      {line.barcode || <span className="text-red-600 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> sans CIP</span>}
     </td>
     <td className="px-3 py-2 text-right text-slate-600">{line.stock} <span className="text-xs text-slate-400">/ {line.min_stock}</span></td>
     <td className="px-3 py-2 text-right">
@@ -99,7 +99,7 @@ export const ReorderExportDialog = ({ open, onOpenChange }) => {
   const pickProduct = (p) => {
     const exists = linesRef.current.some(l => l.id === p.id);
     if (!exists) {
-      if (!p.cip) toast.warning(`${p.name} n'a pas de code CIP (à renseigner dans la fiche produit)`);
+      if (!p.barcode) toast.warning(`${p.name} n'a pas de code CIP`);
       setLines(prev => [...prev, toLine(p, Math.max((p.min_stock || 0) - (p.stock || 0), 1))]);
     }
     setSelectedId(null);
@@ -122,9 +122,9 @@ export const ReorderExportDialog = ({ open, onOpenChange }) => {
   const removeLine = useCallback((id) => setLines(prev => prev.filter(l => l.id !== id)), []);
 
   const exportCsv = () => {
-    const valid = lines.filter(l => l.cip && Number(l.qty) > 0);
+    const valid = lines.filter(l => l.barcode && Number(l.qty) > 0);
     if (valid.length === 0) { toast.error('Aucune ligne valide (CIP et quantité > 0 requis)'); return; }
-    const csv = ['CIP,Quantite', ...valid.map(l => `${l.cip},${Math.round(Number(l.qty))}`)].join('\r\n');
+    const csv = ['CIP,Quantite', ...valid.map(l => `${l.barcode},${Math.round(Number(l.qty))}`)].join('\r\n');
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -134,7 +134,7 @@ export const ReorderExportDialog = ({ open, onOpenChange }) => {
     if (valid.length < lines.length) toast.warning(`${lines.length - valid.length} ligne(s) ignorée(s) sans CIP ou quantité`);
   };
 
-  const validCount = lines.filter(l => l.cip && Number(l.qty) > 0).length;
+  const validCount = lines.filter(l => l.barcode && Number(l.qty) > 0).length;
   const visibleLines = onlyFilled ? lines.filter(l => Number(l.qty) > 0 || l.id === selectedId) : lines;
 
   return (
@@ -171,7 +171,7 @@ export const ReorderExportDialog = ({ open, onOpenChange }) => {
                   >
                     <span>
                       <span className="font-medium text-slate-800">{p.name}</span>
-                      <span className="ml-2 text-xs text-slate-500">CIP: {p.cip || '—'}</span>
+                      <span className="ml-2 text-xs text-slate-500">CIP: {p.barcode || '—'}</span>
                       {inList && <span className="ml-2 text-xs text-teal-700 font-medium">déjà dans la liste</span>}
                     </span>
                     <span className="text-xs text-slate-500 whitespace-nowrap">Stock {p.stock ?? 0} / min {p.min_stock ?? 0}</span>

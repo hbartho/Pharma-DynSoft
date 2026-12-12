@@ -56,7 +56,6 @@ if DATABASE_TYPE == "postgresql":
                     or_(
                         ProductModel.name.ilike(search_term),
                         ProductModel.barcode.ilike(search_term),
-                        ProductModel.cip.ilike(search_term),
                         ProductModel.internal_reference.ilike(search_term)
                     )
                 )
@@ -118,7 +117,7 @@ if DATABASE_TYPE == "postgresql":
                 from sqlalchemy import case
                 prefix = f"{search.strip()}%"
                 query = query.order_by(
-                    case((ProductModel.name.ilike(prefix), 0), (ProductModel.barcode.ilike(prefix), 1), (ProductModel.cip.ilike(prefix), 1), else_=2),
+                    case((ProductModel.name.ilike(prefix), 0), (ProductModel.barcode.ilike(prefix), 1), else_=2),
                     ProductModel.name.asc(),
                 )
             else:
@@ -144,7 +143,6 @@ if DATABASE_TYPE == "postgresql":
                     "name": p.name,
                     "internal_reference": p.internal_reference,
                     "barcode": p.barcode,
-                    "cip": p.cip,
                     "description": p.description,
                     "category_id": str(p.category_id) if p.category_id else None,
                     "unit_id": str(p.unit_id) if p.unit_id else None,
@@ -299,7 +297,7 @@ if DATABASE_TYPE == "postgresql":
             "low_stock": {
                 "count": len(low_stock_products),
                 "threshold": low_stock_threshold,
-                "products": [{"id": p['id'], "name": p['name'], "barcode": p.get('barcode'), "cip": p.get('cip'), "stock": p['stock'], "min_stock": p['min_stock']} for p in low_stock_products]
+                "products": [{"id": p['id'], "name": p['name'], "barcode": p.get('barcode'), "stock": p['stock'], "min_stock": p['min_stock']} for p in low_stock_products]
             },
             "near_expiration": {
                 "count": len(near_exp),

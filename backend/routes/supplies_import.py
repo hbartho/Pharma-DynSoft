@@ -18,23 +18,22 @@ from database.tenant_context import get_current_tenant
 router = APIRouter(prefix="/supplies/import", tags=["Supplies Import"])
 
 TEMPLATE_COLUMNS = [
-    ("reference", "Référence"), ("barcode", "Code-barres"), ("cip", "CIP"), ("product", "Produit"),
+    ("reference", "Référence"), ("barcode", "Code-barres"), ("product", "Produit"),
     ("quantity", "Quantité"), ("unit_price", "Prix cession HT"), ("selling_price", "Prix public"),
     ("expiration", "Date péremption"), ("lot", "N° lot"), ("tva", "TVA %"),
 ]
 TEMPLATE_EXAMPLES = [
-    ["", "", "", "Paracétamol 500mg", 20, 1000, 1500, "2027-12-31", "LOT-PAR-2411", 0],
-    ["", "6181234567890", "", "", 10, 2500, 3500, "31/08/2027", "", 0],
-    ["REF-AMOX1G", "", "", "", 30, 1800, "", "2028-03-15", "AMX-0325", 0],
-    ["", "", "2264909", "", 12, 900, 1300, "30/06/2027", "", 0],
-    ["", "", "", "Ibuprofène 400mg", 8, 900, 1300, "2027-11-30", "IBU-B2", 0],
+    ["", "", "Paracétamol 500mg", 20, 1000, 1500, "2027-12-31", "LOT-PAR-2411", 0],
+    ["", "6181234567890", "", 10, 2500, 3500, "31/08/2027", "", 0],
+    ["REF-AMOX1G", "", "", 30, 1800, "", "2028-03-15", "AMX-0325", 0],
+    ["", "", "Ibuprofène 400mg", 12, 900, 1300, "30/06/2027", "", 0],
+    ["", "", "Ibuprofène 400mg", 8, 900, 1300, "2027-11-30", "IBU-B2", 0],
 ]
 
 # Alias de colonnes acceptés (comparés après normalisation : minuscules, sans accents, sans espaces)
 ALIASES = {
     "reference": ["reference", "ref", "refinterne", "referenceinterne", "code", "codeproduit"],
     "barcode": ["codebarres", "codebarre", "barcode", "ean", "ean13", "cb"],
-    "cip": ["cip", "codecip", "cip7", "cip13", "cipproduit"],
     "product": ["produit", "product", "nom", "designation", "libelle", "nomproduit", "article"],
     "quantity": ["quantite", "qte", "qty", "quantity", "nombre"],
     "unit_price": ["prixcessionht", "prixcession", "prixachat", "pu", "puht", "prixunitaire", "unitprice", "purchaseprice", "cession", "prixappro"],
@@ -137,12 +136,12 @@ def download_template(format: str = Query(default="xlsx"), current_user: dict = 
     for cell in ws[1]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="0F766E")
-    for col, width in zip("ABCDEFGHIJ", (14, 16, 12, 34, 10, 16, 14, 16, 14, 8)):
+    for col, width in zip("ABCDEFGHI", (14, 16, 34, 10, 16, 14, 16, 14, 8)):
         ws.column_dimensions[col].width = width
     notes = wb.create_sheet("Aide")
     for line in [
-        "Une ligne par produit. Colonnes obligatoires : Produit (ou Référence / Code-barres / CIP), Quantité, Prix cession HT, Date péremption.",
-        "Le produit est reconnu par Référence, puis Code-barres, puis CIP, puis Nom exact. Les produits inconnus sont signalés et ignorés.",
+        "Une ligne par produit. Colonnes obligatoires : Produit (ou Référence / Code-barres), Quantité, Prix cession HT, Date péremption.",
+        "Le produit est reconnu par Référence, puis Code-barres, puis Nom exact. Les produits inconnus sont signalés et ignorés.",
         "Prix public vide = inchangé. N° lot vide = repère automatique. Dates : AAAA-MM-JJ ou JJ/MM/AAAA.",
         "Même produit avec plusieurs dates de péremption = une ligne par lot (voir Ibuprofène dans l'exemple).",
         "Les lignes d'exemple sont à remplacer par vos produits : elles ne correspondent pas forcément à votre catalogue.",
@@ -170,7 +169,7 @@ def preview_import(file: UploadFile = File(...), current_user: dict = Depends(ge
         raise HTTPException(status_code=400, detail="Fichier vide : il faut une ligne d'en-tête et au moins une ligne de produit")
     mapping = map_columns([str(c or "") for c in rows[0]])
     missing = [k for k in ("quantity", "unit_price") if k not in mapping]
-    if not any(k in mapping for k in ("reference", "barcode", "cip", "product")):
+    if not any(k in mapping for k in ("reference", "barcode", "product")):
         missing.insert(0, "product")
     if missing:
         labels = dict(TEMPLATE_COLUMNS)
@@ -180,7 +179,6 @@ def preview_import(file: UploadFile = File(...), current_user: dict = Depends(ge
         products = session.query(Product).filter(Product.is_active == True).all()  # noqa: E712
         by_ref = {norm(p.internal_reference): p for p in products if p.internal_reference}
         by_barcode = {norm(p.barcode): p for p in products if p.barcode}
-        by_cip = {norm(p.cip): p for p in products if p.cip}
         by_name = {norm(p.name): p for p in products if p.name}
         by_name_raw = {p.name.strip().lower(): p for p in products if p.name}
 
@@ -190,15 +188,13 @@ def preview_import(file: UploadFile = File(...), current_user: dict = Depends(ge
 
         result = []
         for line_no, row in enumerate(rows[1:], start=2):
-            ref, barcode, cip, name = get(row, "reference"), get(row, "barcode"), get(row, "cip"), get(row, "product")
+            ref, barcode, name = get(row, "reference"), get(row, "barcode"), get(row, "product")
             product = None
             matched_by = None
             if ref and norm(ref) in by_ref:
                 product, matched_by = by_ref[norm(ref)], "référence"
             elif barcode and norm(barcode) in by_barcode:
                 product, matched_by = by_barcode[norm(barcode)], "code-barres"
-            elif cip and norm(cip) in by_cip:
-                product, matched_by = by_cip[norm(cip)], "CIP"
             elif name and (str(name).strip().lower() in by_name_raw or norm(name) in by_name):
                 product = by_name_raw.get(str(name).strip().lower()) or by_name[norm(name)]
                 matched_by = "nom"
@@ -210,7 +206,7 @@ def preview_import(file: UploadFile = File(...), current_user: dict = Depends(ge
             lot = str(get(row, "lot") or "").strip()
             errors = []
             if not product:
-                errors.append(f"Produit introuvable ({ref or barcode or cip or name or 'vide'})")
+                errors.append(f"Produit introuvable ({ref or barcode or name or 'vide'})")
             if qty is None or qty <= 0 or int(qty) != qty:
                 errors.append("Quantité invalide")
             if unit_price is None or unit_price < 0:
@@ -225,7 +221,7 @@ def preview_import(file: UploadFile = File(...), current_user: dict = Depends(ge
                 "errors": errors,
                 "matched_by": matched_by,
                 "product_id": str(product.id) if product else None,
-                "product_name": product.name if product else (str(name or ref or barcode or cip or "").strip() or None),
+                "product_name": product.name if product else (str(name or ref or barcode or "").strip() or None),
                 "current_price": product.price if product else None,
                 "quantity": int(qty) if qty and qty > 0 else None,
                 "unit_price": unit_price,
