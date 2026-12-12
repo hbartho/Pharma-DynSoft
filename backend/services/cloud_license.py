@@ -4,7 +4,9 @@ Toutes les heures (et à chaque synchronisation), le serveur interroge GET /api/
 si la pharmacie est désactivée sur le cloud, elle l'est aussi en local (connexions refusées) ; réactivée → rétablie.
 Sans Internet, le dernier état connu est conservé.
 """
+import json
 import logging
+from typing import Optional
 from datetime import datetime, timezone
 
 import requests
@@ -17,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 SUSPENDED_KEY = "REMOTE_SUSPENDED"
 CHECKED_KEY = "REMOTE_STATUS_CHECKED_AT"
+SUBSCRIPTION_KEY = "REMOTE_SUBSCRIPTION"
 CHECK_EVERY_SECONDS = 3600
 
 
@@ -58,4 +61,15 @@ def check_remote_status() -> dict:
         return {"checked": False, "reason": f"http {r.status_code}"}
     data = r.json()
     _apply(cloud_sync.CLOUD_SYNC_SLUG, bool(data.get("is_active")), data.get("message") or "")
+    if data.get("subscription") is not None:
+        local_settings.set_value(SUBSCRIPTION_KEY, json.dumps(data["subscription"]))
     return {"checked": True, "is_active": bool(data.get("is_active"))}
+
+
+def cached_subscription() -> Optional[dict]:
+    """Dernier état d'abonnement reçu du cloud (serveur local)."""
+    raw = local_settings.get(SUBSCRIPTION_KEY)
+    try:
+        return json.loads(raw) if raw else None
+    except ValueError:
+        return None

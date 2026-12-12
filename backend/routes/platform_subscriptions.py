@@ -1,4 +1,5 @@
-"""Suivi des mensualités (abonnement DynSoft) de chaque pharmacie — super admin."""
+"""Abonnement annuel DynSoft de chaque pharmacie — super admin.
+Avertissement 30 jours avant l'échéance, désactivation automatique 30 jours après (services.subscription)."""
 import uuid
 from datetime import date, datetime, timezone
 from typing import Optional, List
@@ -9,17 +10,19 @@ from pydantic import BaseModel, Field
 from database.config import db_manager
 from database.models_master import Tenant, SubscriptionPayment
 from routes.platform import require_super_admin
+from auth import get_current_user
+from services import subscription as sub
 
 router = APIRouter(prefix="/platform/subscriptions", tags=["Platform"])
 
 
 class SubscriptionConfig(BaseModel):
-    monthly_fee: float = Field(..., ge=0)
-    start_month: str = Field(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$")  # AAAA-MM du premier mois dû
+    annual_fee: float = Field(..., ge=0)
+    start_date: date  # début de la première année d'abonnement
 
 
 class SubscriptionPaymentIn(BaseModel):
-    period: str = Field(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    period: str = Field(..., pattern=r"^\d{4}$")  # année d'abonnement couverte (année de début de la période)
     amount: float = Field(..., gt=0)
     method: str = "cash"
     reference: Optional[str] = None
@@ -27,45 +30,13 @@ class SubscriptionPaymentIn(BaseModel):
     paid_at: Optional[date] = None
 
 
-def _months(start: str, end: str) -> List[str]:
-    y, m = int(start[:4]), int(start[5:7])
-    ey, em = int(end[:4]), int(end[5:7])
-    out = []
-    while (y, m) <= (ey, em):
-        out.append(f"{y:04d}-{m:02d}")
-        m += 1
-        if m > 12:
-            y, m = y + 1, 1
-    return out
-
-
 def _payment_dict(p: SubscriptionPayment) -> dict:
     return {"id": str(p.id), "period": p.period, "amount": float(p.amount), "method": p.method, "reference": p.reference,
             "notes": p.notes, "paid_at": p.paid_at.isoformat(), "recorded_by": p.recorded_by}
 
 
-def _summary(tenant: Tenant, payments: List[SubscriptionPayment], today: date) -> dict:
-    cfg = (tenant.settings or {}).get("subscription") or {}
-    fee = float(cfg.get("monthly_fee") or 0)
-    start = cfg.get("start_month")
-    current = today.strftime("%Y-%m")
-    paid_by_period: dict = {}
-    for p in payments:
-        paid_by_period[p.period] = paid_by_period.get(p.period, 0.0) + float(p.amount)
-    due = _months(start, current) if start and start <= current else []
-    unpaid = [m for m in due if paid_by_period.get(m, 0.0) + 0.01 < fee] if fee > 0 else []
-    overdue = [m for m in unpaid if m < current]
-    last = max(payments, key=lambda p: (p.paid_at, p.created_at or datetime.min.replace(tzinfo=timezone.utc)), default=None)
-    return {
-        "slug": tenant.slug, "name": tenant.name, "is_active": bool(tenant.is_active),
-        "monthly_fee": fee, "start_month": start, "configured": bool(start and fee > 0),
-        "months_due": len(due), "unpaid_months": unpaid, "overdue_months": overdue,
-        "overdue_amount": round(sum(fee - paid_by_period.get(m, 0.0) for m in overdue), 2),
-        "current_month_paid": current not in unpaid if due else True,
-        "total_paid": round(sum(float(p.amount) for p in payments), 2),
-        "last_payment": _payment_dict(last) if last else None,
-        "status": "overdue" if overdue else ("due" if unpaid else ("ok" if start and fee > 0 else "unconfigured")),
-    }
+def _payments(session, slug: str) -> List[SubscriptionPayment]:
+    return session.query(SubscriptionPayment).filter(SubscriptionPayment.tenant_slug == slug).all()
 
 
 @router.get("")
@@ -73,15 +44,15 @@ def list_subscriptions(current_user: dict = Depends(require_super_admin)):
     today = datetime.now(timezone.utc).date()
     with db_manager.get_master_session() as session:
         tenants = session.query(Tenant).order_by(Tenant.name).all()
-        payments = session.query(SubscriptionPayment).all()
         by_slug: dict = {}
-        for p in payments:
+        for p in session.query(SubscriptionPayment).all():
             by_slug.setdefault(p.tenant_slug, []).append(p)
-        items = [_summary(t, by_slug.get(t.slug, []), today) for t in tenants]
-        return {"items": items, "today": today.isoformat(),
-                "overdue_count": sum(1 for i in items if i["status"] == "overdue"),
-                "overdue_amount": round(sum(i["overdue_amount"] for i in items), 2),
-                "paid_this_month": round(sum(float(p.amount) for p in payments if p.paid_at.strftime("%Y-%m") == today.strftime("%Y-%m")), 2)}
+        items = [sub.enforce(session, t, by_slug.get(t.slug, []), today) for t in tenants]
+        year = today.strftime("%Y")
+        return {"items": items, "today": today.isoformat(), "warning_days": sub.WARNING_DAYS, "grace_days": sub.GRACE_DAYS,
+                "expiring_count": sum(1 for i in items if i["status"] == "expiring"),
+                "expired_count": sum(1 for i in items if i["status"] in ("expired", "suspended")),
+                "paid_this_year": round(sum(float(p.amount) for ps in by_slug.values() for p in ps if p.paid_at.strftime("%Y") == year), 2)}
 
 
 @router.put("/{slug}")
@@ -91,11 +62,12 @@ def configure_subscription(slug: str, data: SubscriptionConfig, current_user: di
         if not tenant:
             raise HTTPException(status_code=404, detail="Pharmacie non trouvée")
         settings = dict(tenant.settings or {})
-        settings["subscription"] = {"monthly_fee": data.monthly_fee, "start_month": data.start_month}
+        prev = settings.get("subscription") or {}
+        settings["subscription"] = {"annual_fee": data.annual_fee, "start_date": data.start_date.isoformat(),
+                                    **({"auto_suspended": True, "suspended_at": prev.get("suspended_at")} if prev.get("auto_suspended") else {})}
         tenant.settings = settings
-        session.commit()
-        payments = session.query(SubscriptionPayment).filter(SubscriptionPayment.tenant_slug == slug).all()
-        return _summary(tenant, payments, datetime.now(timezone.utc).date())
+        session.flush()
+        return sub.enforce(session, tenant, _payments(session, slug), datetime.now(timezone.utc).date())
 
 
 @router.get("/{slug}/payments")
@@ -118,9 +90,9 @@ def add_payment(slug: str, data: SubscriptionPaymentIn, current_user: dict = Dep
             recorded_by=current_user.get("email") or current_user.get("employee_code"),
         )
         session.add(p)
-        session.commit()
-        payments = session.query(SubscriptionPayment).filter(SubscriptionPayment.tenant_slug == slug).all()
-        return {"payment": _payment_dict(p), "summary": _summary(tenant, payments, datetime.now(timezone.utc).date())}
+        session.flush()
+        summary = sub.enforce(session, tenant, _payments(session, slug), datetime.now(timezone.utc).date())
+        return {"payment": _payment_dict(p), "summary": summary}
 
 
 @router.delete("/{slug}/payments/{payment_id}")
@@ -134,5 +106,25 @@ def delete_payment(slug: str, payment_id: str, current_user: dict = Depends(requ
         if not p:
             raise HTTPException(status_code=404, detail="Paiement non trouvé")
         session.delete(p)
-        session.commit()
+        session.flush()
+        tenant = session.query(Tenant).filter(Tenant.slug == slug).first()
+        sub.enforce(session, tenant, _payments(session, slug), datetime.now(timezone.utc).date())
         return {"message": "Paiement supprimé"}
+
+
+status_router = APIRouter(prefix="/subscription", tags=["Subscription"])
+
+
+@status_router.get("/status")
+def my_subscription_status(current_user: dict = Depends(get_current_user)):
+    """État de l'abonnement de la pharmacie connectée (bandeau d'avertissement). Cloud : calcul direct ; local : dernier état reçu du cloud."""
+    from database.tenant_context import FORCED_SCHEMA, get_current_tenant
+    if FORCED_SCHEMA:
+        from services.cloud_license import cached_subscription
+        data = cached_subscription()
+        return data or {"status": "unknown"}
+    slug = get_current_tenant()
+    if not slug or slug == "public":
+        return {"status": "none"}
+    data = sub.tenant_status(slug) or {"status": "none"}
+    return {k: data.get(k) for k in ("status", "paid_until", "days_left", "warning_days", "grace_days", "next_period", "annual_fee")}

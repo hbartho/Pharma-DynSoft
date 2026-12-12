@@ -1037,3 +1037,8 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 
 ## 2026-12 — Vente assurée : taux verrouillé
 - Champ renommé « Taux (%) », en lecture seule (valeur = taux de la carte de l assuré) ; backend `routes/sales.py` ignore tout taux envoyé et utilise member.coverage_rate.
+
+## 2026-12 — Accès cloud admins seulement + abonnement annuel
+- Login cloud (sans TENANT_SCHEMA) : rôles autres que admin/super_admin → 403 « accès en ligne réservé aux administrateurs ». En local, tous les rôles.
+- `services/subscription.py` : abonnement annuel (settings.subscription = {annual_fee, start_date}), paiements par année (period = AAAA), paid_until = années consécutives payées ; statuts ok / expiring (≤30 j) / expired (grâce 30 j) / suspended (>30 j → tenant.is_active=False, auto_suspended) ; réactivation automatique au paiement. `enforce()` appelé dans /platform/subscriptions (liste, config, paiement, suppression), dans /cloud-sync/{slug}/license (payload `subscription`) et dans `GET /api/subscription/status` (cloud : calcul ; local : cache REMOTE_SUBSCRIPTION via cloud_license).
+- Frontend : SubscriptionsPanel annuel (onglet « Abonnements »), `SubscriptionBanner` dans Layout pour les admins (amber ≤30 j avant, rouge après échéance avec compte à rebours de désactivation). Les anciens paramétrages mensuels apparaissent « Non paramétré » (à reconfigurer) ; anciens paiements AAAA-MM conservés dans l historique.

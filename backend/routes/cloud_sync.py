@@ -92,9 +92,17 @@ def verify_sync_token(slug: str, x_sync_token: str = Header(default="")) -> Tena
 def cloud_license(slug: str, x_sync_token: str = Header(default="")):
     """Statut d'activation de la pharmacie, consulté par son serveur local (jeton valide même si désactivée)."""
     tenant = _tenant_by_token(slug, x_sync_token, require_active=False)
-    return {"slug": slug, "name": tenant.name, "is_active": bool(tenant.is_active),
+    from services import subscription as sub
+    subscription = sub.tenant_status(slug) or {}
+    is_active = subscription.get("is_active", bool(tenant.is_active))
+    if subscription.get("status") == "suspended":
+        message = f"Abonnement DynSoft échu depuis plus de {sub.GRACE_DAYS} jours (fin de couverture : {subscription.get('paid_until')}) : pharmacie désactivée. Contactez DynSoft pour régulariser."
+    else:
+        message = None if is_active else "Cette pharmacie est désactivée sur le cloud DynSoft. Contactez DynSoft."
+    return {"slug": slug, "name": tenant.name, "is_active": is_active,
             "schema": tenant.database_name or tenant_schema_name(slug),
-            "message": None if tenant.is_active else "Cette pharmacie est désactivée sur le cloud DynSoft. Contactez DynSoft."}
+            "message": message,
+            "subscription": {k: subscription.get(k) for k in ("status", "paid_until", "days_left", "warning_days", "grace_days", "next_period", "annual_fee")}}
 
 
 @router.get("/{slug}/state")

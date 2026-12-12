@@ -271,7 +271,7 @@ export default function PlatformAdmin() {
         {/* Classeurs */}
         <div>
         <div className="flex gap-1 border-b border-slate-200" data-testid="platform-tabs">
-          {[['pharmacies', 'Pharmacies', Store], ['subscriptions', 'Mensualités', Wallet]].map(([k, l, Icon]) => (
+          {[['pharmacies', 'Pharmacies', Store], ['subscriptions', 'Abonnements', Wallet]].map(([k, l, Icon]) => (
             <button key={k} type="button" onClick={() => setTab(k)} data-testid={`platform-tab-${k}`}
               className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-t-lg border border-b-0 -mb-px transition-colors ${tab === k ? 'bg-white border-slate-200 text-teal-800' : 'bg-transparent border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-100'}`}>
               <Icon className="w-4 h-4" strokeWidth={1.5} /> {l}

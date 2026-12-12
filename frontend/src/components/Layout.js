@@ -60,6 +60,7 @@ import {
 } from './ui/tooltip';
 import logoImage from '../images/logo.jpg';
 import logoSidebar from '../images/logo-sidebar.png';
+import { SubscriptionBanner } from './SubscriptionBanner';
 
 const Layout = ({ children }) => {
   const location = useLocation();
@@ -895,6 +896,7 @@ const Layout = ({ children }) => {
             </div>
           </div>
         )}
+        <SubscriptionBanner role={user?.role} />
         <div className="flex-1 p-8">{children}</div>
         <Footer />
       </main>

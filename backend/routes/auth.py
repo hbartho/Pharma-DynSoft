@@ -185,6 +185,11 @@ if DATABASE_TYPE == "postgresql":
         # Vérifier si l'utilisateur est actif
         if user.get('is_active') == False:
             raise HTTPException(status_code=401, detail="Ce compte est désactivé")
+
+        # En ligne (cloud), seuls les administrateurs se connectent ; les autres utilisent le serveur local de la pharmacie
+        from database.tenant_context import FORCED_SCHEMA
+        if not FORCED_SCHEMA and str(user.get('role') or '').lower() not in ('admin', 'super_admin'):
+            raise HTTPException(status_code=403, detail="L'accès en ligne est réservé aux administrateurs. Connectez-vous depuis le serveur local de votre pharmacie.")
         
         # Normaliser les données utilisateur avant de créer le token
         user = normalize_user_data(user)
