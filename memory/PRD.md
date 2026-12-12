@@ -1065,3 +1065,6 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 
 ## 2026-12 — Relevé PDF de carte d'assuré
 - `GET /api/insurance/members/{id}/history/pdf?start&end` (A4 portrait) : en-tête pharmacie + assuré (carte, assureur, entreprise), synthèse (ventes, part assurance, part assuré, rejets, retours, plafond / consommé / restant), ventes détaillées par produit (remboursable / non, statut, bordereau), retours (produits, remboursé à l'assuré / part assureur). Bouton « Relevé PDF » dans la fenêtre Historique (respecte le filtre de dates).
+
+## 2026-12 — Alerte plafond à la vente
+- `SaleInsuranceBlock.js` : dès la sélection d'un client assuré avec plafond, bandeau ambre si (consommé + part assurance de la vente en cours) ≥ 80 % du plafond de la période (« Plafond du mois bientôt atteint : X % consommé, après cette vente : Y % ») ; rouge « Plafond atteint » quand la vente dépasse le reste disponible (part assurance limitée, client paie le surplus). Basé sur `used_in_period` / `ceiling_amount` renvoyés par `/insurance/members/by-customer/{id}`.

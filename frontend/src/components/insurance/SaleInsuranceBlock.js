@@ -66,6 +66,25 @@ export const SaleInsuranceBlock = ({ customerId, cart, products, total, value, o
         </label>
       </div>
       {!member.is_valid && <p className="text-xs text-red-600 inline-flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5" /> Carte inactive ou expirée : vente sans prise en charge.</p>}
+      {(() => {
+        if (member.ceiling_amount == null || !(member.ceiling_amount > 0)) return null;
+        const used = Number(member.used_in_period || 0);
+        const projected = used + (value.enabled && preview ? Number(preview.covered || 0) : 0);
+        const pct = Math.round((used / member.ceiling_amount) * 100);
+        const projectedPct = Math.round((projected / member.ceiling_amount) * 100);
+        if (projectedPct < 80) return null;
+        const exhausted = projected >= member.ceiling_amount;
+        const periodLabel = member.ceiling_period === 'month' ? 'du mois' : member.ceiling_period === 'year' ? 'de l’année' : '';
+        return (
+          <div className={`rounded-md border px-3 py-2 text-xs flex items-start gap-2 ${exhausted ? 'bg-red-50 border-red-200 text-red-800' : 'bg-amber-50 border-amber-200 text-amber-800'}`} data-testid="sale-insurance-ceiling-alert">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold">{exhausted ? `Plafond ${periodLabel} atteint` : `Plafond ${periodLabel} bientôt atteint`} : {pct}% consommé ({formatAmount(used)} / {formatAmount(member.ceiling_amount)})</p>
+              <p>{value.enabled && preview ? <>Après cette vente : <b>{projectedPct}%</b>{exhausted ? ' — la part assurance est limitée au reste disponible, le client paie le surplus.' : '.'}</> : <>Reste disponible : <b>{formatAmount(member.remaining_ceiling)}</b>.</>}</p>
+            </div>
+          </div>
+        );
+      })()}
       {value.enabled && (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
