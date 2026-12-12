@@ -59,10 +59,10 @@ export const SaleInsuranceBlock = ({ customerId, cart, products, total, value, o
             {member.employer_name && <span className="text-teal-700"> · {member.employer_name}</span>}
           </div>
         </div>
-        <label className="inline-flex items-center gap-2 text-sm cursor-pointer select-none">
+        <label className="inline-flex items-center gap-2 text-sm cursor-pointer select-none whitespace-nowrap">
           <input type="checkbox" className="h-4 w-4 accent-teal-700" checked={!!value.enabled} disabled={disabled || !member.is_valid}
             onChange={(e) => onChange({ ...value, enabled: e.target.checked, member })} data-testid="sale-insurance-toggle" />
-          Prise en charge
+          <span className={`font-semibold ${value.enabled ? 'text-teal-800' : 'text-slate-500'}`} data-testid="sale-insurance-toggle-label">{value.enabled ? 'Active' : 'Inactive'}</span>
         </label>
       </div>
       {!member.is_valid && <p className="text-xs text-red-600 inline-flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5" /> Carte inactive ou expirée : vente sans prise en charge.</p>}
