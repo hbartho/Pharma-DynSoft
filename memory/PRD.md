@@ -1195,3 +1195,10 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Mode Boutique passé d'orange à bleu/sky (icône magasin, "Gérez votre commerce en toute simplicité")
 - Animation au survol du logo (zoom + légère rotation)
 - Endpoint public GET /api/public/stats (nombre pharmacies/boutiques actives) affiché sur l'accueil
+
+## 2026-12-12 — Thème boutique connecté
+- Palette Tailwind `teal` + `primary` → variables CSS --brand-*; classe `theme-shop` (sky) posée sur <html> quand une boutique est connectée
+- SettingsContext recharge les settings à chaque changement d'utilisateur (avant : restait sur pharmacie)
+- Routes /insurance et /insurance-claims bloquées pour les boutiques (garde PharmacyOnly)
+- Cache React Query vidé à la connexion/déconnexion (évite d'afficher les données du compte précédent)
+- Texte modal shift : "Heure de la boutique" en mode shop

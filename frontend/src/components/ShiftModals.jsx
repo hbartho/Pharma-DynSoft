@@ -235,7 +235,7 @@ export function OpenShiftModal({ isOpen, onClose, onSuccess }) {
               </p>
             ) : (
               <p className="text-xs text-slate-500 mt-2">
-                Heure de la pharmacie ({settings?.timezone || DEFAULT_TZ}) — actuellement {nowTimeInTz(settings?.timezone || DEFAULT_TZ)}. Vous recevrez des alertes 30min et 5min avant la fin du shift.
+                Heure de la {settings?.business_type === 'shop' ? 'boutique' : 'pharmacie'} ({settings?.timezone || DEFAULT_TZ}) — actuellement {nowTimeInTz(settings?.timezone || DEFAULT_TZ)}. Vous recevrez des alertes 30min et 5min avant la fin du shift.
               </p>
             )}
           </div>

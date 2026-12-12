@@ -1,6 +1,7 @@
 import React, { createContext, useState, useContext, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import { useAutoLogout } from '../hooks/useAutoLogout';
+import { queryClient } from '../lib/queryClient';
 import { getUserData, saveUserData, clearUserData } from '../services/indexedDB';
 import { syncData, forceFullSync } from '../services/syncService';
 import api from '../services/api';
@@ -82,6 +83,7 @@ export const AuthProvider = ({ children }) => {
 
   const completeLogin = async (data) => {
     const { access_token, user: userData } = data;
+    queryClient.clear();
     await saveUserData(userData, access_token);
     setUser(userData);
     setToken(access_token);
@@ -120,6 +122,7 @@ export const AuthProvider = ({ children }) => {
       }
       const { access_token, user: userData } = response.data;
       
+      queryClient.clear();
       await saveUserData(userData, access_token);
       setUser(userData);
       setToken(access_token);
@@ -148,6 +151,7 @@ export const AuthProvider = ({ children }) => {
 
   const logout = useCallback(async (opts = {}) => {
     await clearUserData();
+    queryClient.clear();
     sessionStorage.removeItem('adminShiftModalDismissed');
     setUser(null);
     setToken(null);
