@@ -38,6 +38,25 @@ export const useStockLots = (options = {}) => {
 };
 
 /**
+ * Lots de stock paginés côté serveur (Gestion des prix)
+ */
+export const useStockLotsPaginated = ({ page = 1, limit = 10, search, supplyId, refetchInterval = false } = {}) => {
+  return useQuery({
+    queryKey: [...stockLotKeys.all, 'paginated', { page, limit, search: search || '', supplyId: supplyId || '' }],
+    queryFn: async () => {
+      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+      if (search) params.append('search', search);
+      if (supplyId) params.append('supply_id', supplyId);
+      const response = await api.get(`/stock-lots/paginated?${params.toString()}`);
+      return response.data;
+    },
+    refetchInterval,
+    refetchIntervalInBackground: false,
+    placeholderData: (prev) => prev,
+  });
+};
+
+/**
  * Get stock lots for a specific supply
  */
 export const useStockLotsBySupply = (supplyId) => {
@@ -111,6 +130,7 @@ export const useBulkUpdateStockLots = () => {
 
 export default {
   useStockLots,
+  useStockLotsPaginated,
   useStockLotsBySupply,
   useUpdateStockLot,
   useBulkUpdateStockLots,

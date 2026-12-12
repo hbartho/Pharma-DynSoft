@@ -23,7 +23,7 @@ import {
   ChevronsLeft,
   ChevronsRight
 } from 'lucide-react';
-import { useStockLots, useBulkUpdateStockLots, useUpdateStockLot } from '../hooks/useStockLots';
+import { useStockLotsPaginated, useBulkUpdateStockLots, useUpdateStockLot } from '../hooks/useStockLots';
 import { useSupplies } from '../hooks/useSupplies';
 import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
@@ -53,12 +53,15 @@ const PriceManagement = () => {
   const itemsPerPage = 10;
 
   // Fetch data - Auto-refresh every 30 seconds
-  const { data: stockLots = [], isLoading, refetch, isFetching } = useStockLots({ 
+  const { data: lotsPage, isLoading, refetch, isFetching } = useStockLotsPaginated({
+    page: currentPage,
+    limit: itemsPerPage,
     supplyId: selectedSupplyId !== 'all' ? selectedSupplyId : undefined,
     search: debouncedSearch || undefined,
-    activeOnly: true,
     refetchInterval: 30000 // 30 secondes
   });
+  const stockLots = lotsPage?.items || [];
+  const totalLots = lotsPage?.total || 0;
   const { data: supplies = [] } = useSupplies();
   const bulkUpdate = useBulkUpdateStockLots();
   const updateLot = useUpdateStockLot();
@@ -66,25 +69,17 @@ const PriceManagement = () => {
   // Filter validated supplies for the dropdown
   const validatedSupplies = supplies.filter(s => s.status === 'validated');
 
-  // Filter lots by search
-  const filteredLots = stockLots.filter(lot => {
-    const matchesSearch = !searchQuery || 
-      lot.product_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      lot.lot_number?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      lot.supplier_name?.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesSearch;
-  });
-
-  // Pagination calculations
-  const totalPages = Math.ceil(filteredLots.length / itemsPerPage);
+  // Pagination côté serveur
+  const filteredLots = stockLots;
+  const paginatedLots = stockLots;
+  const totalPages = lotsPage?.pages || 1;
   const startIndex = (currentPage - 1) * itemsPerPage;
-  const endIndex = startIndex + itemsPerPage;
-  const paginatedLots = filteredLots.slice(startIndex, endIndex);
+  const endIndex = startIndex + stockLots.length;
 
   // Reset to page 1 when search or filter changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, selectedSupplyId]);
+  }, [debouncedSearch, selectedSupplyId]);
 
   // Check if there are unsaved changes
   const hasChanges = Object.keys(editedPrices).length > 0;
@@ -430,7 +425,7 @@ const PriceManagement = () => {
           {filteredLots.length > 0 && (
             <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
               <div className="text-sm text-slate-500">
-                Affichage {startIndex + 1}-{Math.min(endIndex, filteredLots.length)} sur {filteredLots.length} lot(s)
+                Affichage {totalLots === 0 ? 0 : startIndex + 1}-{endIndex} sur {totalLots} lot(s)
               </div>
               
               {/* Pagination controls */}

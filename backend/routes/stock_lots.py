@@ -152,6 +152,40 @@ if DATABASE_TYPE == "postgresql":
             
             return with_remaining(result, session)
     
+    @router.get("/paginated", response_model=dict)
+    def get_stock_lots_paginated(
+        page: int = 1,
+        limit: int = 10,
+        search: Optional[str] = None,
+        supply_id: Optional[str] = None,
+        include_empty: bool = False,
+        current_user: dict = Depends(get_current_user)
+    ):
+        """Lots de stock page par page (Gestion des prix) : filtrage et découpage côté serveur."""
+        from sqlalchemy import or_
+        from sqlalchemy.orm import joinedload
+        page, limit = max(1, page), max(1, min(limit, 200))
+        with get_session() as session:
+            query = session.query(SupplyItem).join(Supply).join(Product)
+            if supply_id:
+                try:
+                    query = query.filter(SupplyItem.supply_id == uuid.UUID(supply_id))
+                except ValueError:
+                    pass
+            if search and search.strip():
+                term = f"%{search.strip()}%"
+                query = query.filter(or_(Product.name.ilike(term), SupplyItem.product_name.ilike(term), SupplyItem.lot_number.ilike(term), Product.barcode.ilike(term)))
+            if not include_empty:
+                query = query.filter(SupplyItem.quantity > 0)
+            total = query.count()
+            items = query.options(
+                joinedload(SupplyItem.supply).joinedload(Supply.supplier),
+                joinedload(SupplyItem.product).joinedload(Product.category),
+            ).order_by(desc(Supply.supply_date), Product.name, SupplyItem.id).offset((page - 1) * limit).limit(limit).all()
+            lots = [lot_to_dict(it, it.supply, it.product, it.supply.supplier if it.supply else None) for it in items]
+            return {"items": with_remaining(lots, session), "total": total, "page": page, "limit": limit,
+                    "pages": max(1, (total + limit - 1) // limit)}
+
     @router.get("/expiring", response_model=List[dict])
     def get_expiring_lots(
         days: int = 90,

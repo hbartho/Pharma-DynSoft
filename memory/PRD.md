@@ -1054,3 +1054,6 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 ## 2026-12 — Gestion des prix : produits manquants (SEKALGIC, t_noormin)
 - Cause : `GET /api/stock-lots` tronquait à **500 lots** les plus récents (`limit(500)`) ; t_noormin a 2006 lots en stock, le lot SEKALGIC CP B/12 était au rang 1374 → invisible. Vérifié en lecture seule sur la base.
 - Correctif (`routes/stock_lots.py`) : plus de troncature, chargement `joinedload` (fin du N+1), filtres serveur `search` (nom, nom de lot, code CIP/code-barres) et `supply_id`. Frontend (`useStockLots`, `PriceManagement.js`) : la recherche est envoyée au serveur (debounce 300 ms), données précédentes conservées pendant le rechargement.
+
+## 2026-12 — Gestion des prix : pagination serveur
+- `GET /api/stock-lots/paginated?page&limit&search&supply_id` → `{items,total,page,limit,pages}` (tri : approvisionnement le plus récent, puis nom). Hook `useStockLotsPaginated` ; `PriceManagement.js` ne charge plus que la page courante (10 lots), la recherche et le filtre approvisionnement sont appliqués côté serveur. Mesuré sur t_noormin : ~1 s par page pour 2 006 lots, indépendant du volume. Les modifications de prix saisies restent conservées en changeant de page jusqu'à « Enregistrer ».
