@@ -28,12 +28,16 @@ const RECEIPT_CSS = `
 `;
 
 const DEFAULT_LOGO = `${window.location.origin}/images/receipt-logo.png`;
+export const brandOf = (settings = {}) => (settings?.business_type === 'shop'
+  ? { name: 'DynShop', color: '#0284c7' }
+  : { name: 'DynPharma', color: '#0d9488' });
+
 export const receiptLogoSrc = (settings = {}) => settings.receipt_logo || DEFAULT_LOGO;
 
 const headerHtml = (settings) => `<div class="hd">
   <img src="${esc(settings.receipt_logo || DEFAULT_LOGO)}" alt="" />
   <div class="ht">
-    <h1>${esc(settings.pharmacy_name || 'DynPharma')}</h1>
+    <h1>${esc(settings.pharmacy_name || brandOf(settings).name)}</h1>
     ${settings.pharmacy_address ? `<div class="muted">${esc(settings.pharmacy_address)}</div>` : ''}
     ${settings.pharmacy_phone ? `<div class="muted">Tél : ${esc(settings.pharmacy_phone)}</div>` : ''}
   </div>
@@ -120,7 +124,7 @@ ${duplicate ? '<div class="c b">*** DUPLICATA ***</div><hr/>' : ''}
 <div class="c bc">${barcodeSvg(saleNumber)}<div class="muted">${esc(saleNumber)}</div></div>
 <hr/>
 <div class="c foot">${esc(settings.receipt_footer || 'Merci de votre visite')}</div>
-<div class="c pw">Produit par DynPharma</div>
+<div class="c pw">Produit par ${brandOf(settings).name}</div>
 <script>window.onload=function(){window.focus();window.print();setTimeout(function(){window.close()},800);};</script>
 </body></html>`;
 };
@@ -170,7 +174,7 @@ ${duplicate ? '<div class="c b">*** DUPLICATA ***</div>' : ''}
 <div class="c bc">${barcodeSvg(number)}<div class="muted">${esc(number)}</div></div>
 <hr/>
 <div class="c foot">${esc(settings.receipt_footer || 'Merci de votre visite')}</div>
-<div class="c pw">Produit par DynPharma</div>
+<div class="c pw">Produit par ${brandOf(settings).name}</div>
 <script>window.onload=function(){window.focus();window.print();setTimeout(function(){window.close()},800);};</script>
 </body></html>`;
 };
@@ -221,7 +225,7 @@ ${shift.closing_notes ? `<div class="muted">Note : ${esc(shift.closing_notes)}</
 <hr/>
 <div class="c muted">Signature caissier : ________________</div>
 <div class="c foot">${esc(settings.receipt_footer || 'Merci de votre visite')}</div>
-<div class="c pw">Produit par DynPharma</div>
+<div class="c pw">Produit par ${brandOf(settings).name}</div>
 <script>window.onload=function(){window.focus();window.print();setTimeout(function(){window.close()},800);};</script>
 </body></html>`;
 };

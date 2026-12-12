@@ -622,7 +622,7 @@ const Products = () => {
               Produits
             </h1>
             <p className="text-sm sm:text-base text-slate-600" style={{ fontFamily: 'Inter, sans-serif' }}>
-              Gestion des médicaments • {totalProducts} produit{totalProducts > 1 ? 's' : ''}
+              {isShop ? 'Gestion des articles' : 'Gestion des médicaments'} • {totalProducts} {isShop ? 'article' : 'produit'}{totalProducts > 1 ? 's' : ''}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">

@@ -53,7 +53,7 @@ const Reports = () => {
               Rapports
             </h1>
             <p className="text-slate-600" style={{ fontFamily: 'Inter, sans-serif' }}>
-              Statistiques et analyses de votre pharmacie
+              Statistiques et analyses de votre {settings?.business_type === 'shop' ? 'boutique' : 'pharmacie'}
             </p>
           </div>
           {isWithinScheduledHours && (

@@ -1,3 +1,4 @@
+import { useSettings } from '../contexts/SettingsContext';
 import React, { useEffect, useState, useCallback } from 'react';
 import { CloudUpload, Loader2, RefreshCw, CheckCircle, AlertTriangle } from 'lucide-react';
 import { Button } from './ui/button';
@@ -7,6 +8,8 @@ import { toast } from 'sonner';
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString('fr-FR') : '—');
 
 export const CloudSyncCard = () => {
+  const { isShop } = useSettings();
+  const biz = isShop ? 'boutique' : 'pharmacie';
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -58,7 +61,7 @@ export const CloudSyncCard = () => {
             </div>
             {status.remote_suspended && (
               <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1 mt-1" data-testid="cloud-remote-suspended">
-                Pharmacie désactivée par le cloud DynSoft : les connexions des employés sont refusées. {status.remote_message || 'Contactez DynSoft.'}
+                {isShop ? 'Boutique' : 'Pharmacie'} désactivée par le cloud DynSoft : les connexions des employés sont refusées. {status.remote_message || 'Contactez DynSoft.'}
               </p>
             )}
             {status.last_error && <p className="text-xs text-red-600 mt-1" data-testid="cloud-sync-error">Erreur : {status.last_error}</p>}

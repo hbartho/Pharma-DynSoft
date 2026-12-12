@@ -132,7 +132,7 @@ const Dashboard = () => {
             subtitle={stats.stock_valuation_method === 'fifo' ? 'FIFO' : stats.stock_valuation_method === 'lifo' ? 'LIFO' : 'Moy. Pond.'}
           />
           <StatsCard
-            title="Produits en stock"
+            title={isShop ? "Articles en stock" : "Produits en stock"}
             value={stats.total_products}
             icon={Package}
             color="blue"
@@ -242,7 +242,7 @@ const Dashboard = () => {
                   </div>
                   <div>
                     <p className="text-sm text-slate-600" style={{ fontFamily: 'Inter, sans-serif' }}>
-                      Produits à réapprovisionner
+                      {isShop ? 'Articles à réapprovisionner' : 'Produits à réapprovisionner'}
                     </p>
                     <p className="text-2xl font-bold text-slate-900" style={{ fontFamily: 'Manrope, sans-serif' }}>
                       {stats.low_stock_count}
@@ -266,7 +266,7 @@ const Dashboard = () => {
                   </div>
                   <div>
                     <p className="text-sm text-slate-600" style={{ fontFamily: 'Inter, sans-serif' }}>
-                      Produits en péremption
+                      {isShop ? 'Articles en péremption' : 'Produits en péremption'}
                     </p>
                     <p className="text-2xl font-bold text-slate-900" style={{ fontFamily: 'Manrope, sans-serif' }}>
                       {stats.expiring_products_count || 0}

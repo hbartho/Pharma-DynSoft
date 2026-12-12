@@ -17,7 +17,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { useCategories } from '../hooks/useCategories';
 import { useConfirm } from '../components/ConfirmDialog';
-import { esc } from '../lib/receipt';
+import { esc, brandOf } from '../lib/receipt';
 
 // Hook pour l'inventaire avec rafraîchissement intelligent
 const useCurrentInventory = (options = {}) => {
@@ -150,7 +150,7 @@ const useRefreshTheoretical = () => {
 const Inventory = () => {
   const confirm = useConfirm();
   const { user } = useAuth();
-  const { formatAmount } = useSettings();
+  const { formatAmount, settings: bizSettings, vocabulary } = useSettings();
   const queryClient = useQueryClient();
   
   // State
@@ -333,12 +333,12 @@ const Inventory = () => {
         <style>
           body { font-family: Arial, sans-serif; margin: 20px; font-size: 12px; }
           h1 { text-align: center; font-size: 18px; margin-bottom: 5px; }
-          h2 { font-size: 14px; background: #f0f0f0; padding: 8px; margin-top: 20px; margin-bottom: 10px; border-left: 4px solid #0d9488; }
+          h2 { font-size: 14px; background: #f0f0f0; padding: 8px; margin-top: 20px; margin-bottom: 10px; border-left: 4px solid ${brandOf(bizSettings).color}; }
           .header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #333; padding-bottom: 10px; }
           .header p { margin: 5px 0; color: #666; }
           table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
           th, td { border: 1px solid #333; padding: 8px; text-align: left; }
-          th { background: #0d9488; color: white; font-weight: bold; }
+          th { background: ${brandOf(bizSettings).color}; color: white; font-weight: bold; }
           .col-product { width: 50%; }
           .col-actual { width: 25%; text-align: center; }
           .col-verified { width: 25%; text-align: center; }
@@ -356,10 +356,11 @@ const Inventory = () => {
       </head>
       <body>
         <div class="header">
+          <p style="font-weight:bold;color:${brandOf(bizSettings).color}">${esc(bizSettings?.pharmacy_name || brandOf(bizSettings).name)}</p>
           <h1>FICHE D'INVENTAIRE PHYSIQUE</h1>
           <p><strong>Session:</strong> ${esc(currentSession?.name || 'Inventaire du ' + sessionDate)}</p>
           <p><strong>Date:</strong> ${sessionDate}</p>
-          <p><strong>Total produits:</strong> ${currentSession?.items?.length || 0}</p>
+          <p><strong>Total ${vocabulary.productLabelPlural.toLowerCase()}:</strong> ${currentSession?.items?.length || 0}</p>
         </div>
     `;
     
@@ -367,11 +368,11 @@ const Inventory = () => {
     Object.keys(itemsByCategory).sort().forEach(categoryName => {
       const items = itemsByCategory[categoryName];
       html += `
-        <h2>${esc(categoryName)} (${items.length} produits)</h2>
+        <h2>${esc(categoryName)} (${items.length} ${vocabulary.productLabelPlural.toLowerCase()})</h2>
         <table>
           <thead>
             <tr>
-              <th class="col-product">Produit</th>
+              <th class="col-product">${vocabulary.productLabel}</th>
               <th class="col-actual">Stock Réel</th>
               <th class="col-verified">Stock Réel vérifié</th>
             </tr>

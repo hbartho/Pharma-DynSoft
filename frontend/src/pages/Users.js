@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { useSettings } from '../contexts/SettingsContext';
 import Layout from '../components/Layout';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -64,6 +65,7 @@ const generateEmployeeCode = (role, existingCodes = []) => {
 
 const Users = () => {
   const { user } = useAuth();
+  const { getRoleLabel, isShop } = useSettings();
   const [searchQuery, setSearchQuery] = useState('');
   const [showDialog, setShowDialog] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
@@ -352,7 +354,7 @@ const Users = () => {
             return (
               <div key={role.value} className={`flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full ${role.color}`}>
                 <Icon className="w-3 h-3 sm:w-4 sm:h-4" strokeWidth={1.5} />
-                <span className="text-xs sm:text-sm font-medium">{role.label}</span>
+                <span className="text-xs sm:text-sm font-medium">{getRoleLabel(role.value)}</span>
                 <span className="text-xs opacity-75">({count})</span>
               </div>
             );
@@ -432,7 +434,7 @@ const Users = () => {
                   <div className="mb-4 flex items-center gap-2 flex-wrap">
                     <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium ${roleInfo.color}`}>
                       <Icon className="w-3.5 h-3.5" strokeWidth={1.5} />
-                      {roleInfo.label}
+                      {getRoleLabel(u.role)}
                     </span>
                     {Array.isArray(u.permissions) && u.permissions.length > 0 && (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-violet-50 text-violet-700" title={`${u.permissions.length} accès configurés`}>
@@ -556,7 +558,7 @@ const Users = () => {
                 required
                 disabled={!!editingUser}
                 data-testid="user-email-input"
-                placeholder="jean.dupont@pharmacie.fr"
+                placeholder={isShop ? 'jean.dupont@boutique.fr' : 'jean.dupont@pharmacie.fr'}
                 className="mt-1"
               />
               {editingUser && (
@@ -579,7 +581,7 @@ const Users = () => {
                       <SelectItem key={role.value} value={role.value}>
                         <div className="flex items-center gap-2">
                           <role.icon className="w-4 h-4" />
-                          {role.label}
+                          {getRoleLabel(role.value)}
                         </div>
                       </SelectItem>
                     ))}

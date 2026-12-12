@@ -1,3 +1,4 @@
+import { useSettings } from '../contexts/SettingsContext';
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CalendarClock } from 'lucide-react';
@@ -7,6 +8,8 @@ const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('fr-FR') : '');
 
 // Bandeau abonnement annuel (admins) : avertissement ≤ 30 j avant l'échéance, alerte après l'échéance
 export const SubscriptionBanner = ({ role }) => {
+  const { isShop } = useSettings();
+  const biz = isShop ? 'boutique' : 'pharmacie';
   const isAdmin = role === 'admin' || role === 'super_admin';
   const { data } = useQuery({
     queryKey: ['subscription-status'],
@@ -21,7 +24,7 @@ export const SubscriptionBanner = ({ role }) => {
       {expired ? <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" /> : <CalendarClock className="w-5 h-5 shrink-0 mt-0.5" />}
       <div>
         {expired ? (
-          <p><b>Abonnement DynSoft échu depuis le {fmtDate(data.paid_until)}.</b> {graceLeft > 0 ? <>La pharmacie sera <b>désactivée automatiquement dans {graceLeft} jour{graceLeft > 1 ? 's' : ''}</b> si l'année {data.next_period} n'est pas réglée.</> : 'Contactez DynSoft pour régulariser.'}</p>
+          <p><b>Abonnement DynSoft échu depuis le {fmtDate(data.paid_until)}.</b> {graceLeft > 0 ? <>La {biz} sera <b>désactivée automatiquement dans {graceLeft} jour{graceLeft > 1 ? 's' : ''}</b> si l'année {data.next_period} n'est pas réglée.</> : 'Contactez DynSoft pour régulariser.'}</p>
         ) : (
           <p><b>Abonnement DynSoft : échéance le {fmtDate(data.paid_until)}</b> (dans {data.days_left} jour{data.days_left > 1 ? 's' : ''}). Pensez à régler l'année {data.next_period} pour éviter toute interruption.</p>
         )}

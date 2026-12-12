@@ -28,7 +28,7 @@ import { SkeletonSalesPage } from '../components/ui/skeleton-shimmer';
 import { useAuth } from '../contexts/AuthContext';
 import { ReceiptPromptDialog } from '../components/ReceiptPromptDialog';
 import { CreditLimitAlert } from '../components/CreditLimitAlert';
-import { printReceipt, receiptLogoSrc, esc } from '../lib/receipt';
+import { printReceipt, receiptLogoSrc, esc, brandOf } from '../lib/receipt';
 import { useConfirm } from '../components/ConfirmDialog';
 import { searchProducts } from '../lib/productSearch';
 import { SaleInsuranceBlock } from '../components/insurance/SaleInsuranceBlock';
@@ -376,7 +376,7 @@ const Sales = () => {
 
   const addToCart = (product) => {
     if (product.stock <= 0) {
-      toast.error('Produit en rupture de stock');
+      toast.error(`${appSettings?.business_type === 'shop' ? 'Article' : 'Produit'} en rupture de stock`);
       return;
     }
     
@@ -1271,12 +1271,12 @@ const Sales = () => {
             text-align: left; 
             margin-bottom: 30px; 
             padding-bottom: 20px; 
-            border-bottom: 2px solid #0d9488;
+            border-bottom: 2px solid ${brandOf(appSettings).color};
           }
           .header img { width: 80px; height: 80px; object-fit: contain; flex: 0 0 auto; }
           .header .ht { flex: 1; }
           .header h1 { 
-            color: #0d9488; 
+            color: ${brandOf(appSettings).color}; 
             font-size: 28px; 
             margin-bottom: 5px;
           }
@@ -1285,7 +1285,7 @@ const Sales = () => {
             font-size: 14px;
           }
           .header .sub { font-size: 13px; color: #64748b; }
-          .header .doc { margin-left: auto; text-align: right; font-size: 18px; font-weight: 700; color: #0d9488; text-transform: uppercase; letter-spacing: 1px; }
+          .header .doc { margin-left: auto; text-align: right; font-size: 18px; font-weight: 700; color: ${brandOf(appSettings).color}; text-transform: uppercase; letter-spacing: 1px; }
           .info-grid { 
             display: grid; 
             grid-template-columns: 1fr 1fr; 
@@ -1378,7 +1378,7 @@ const Sales = () => {
             font-weight: 600;
           }
           .total-row { 
-            background: #0d9488; 
+            background: ${brandOf(appSettings).color}; 
             color: white;
           }
           .total-row td { 
@@ -1406,7 +1406,7 @@ const Sales = () => {
         <div class="header">
           <img src="${receiptLogoSrc(appSettings)}" alt="Logo" />
           <div class="ht">
-            <h1>${esc(appSettings?.pharmacy_name || 'DynPharma')}</h1>
+            <h1>${esc(appSettings?.pharmacy_name || brandOf(appSettings).name)}</h1>
             ${appSettings?.pharmacy_address ? `<p class="sub">${esc(appSettings.pharmacy_address)}</p>` : ''}
             ${appSettings?.pharmacy_phone ? `<p class="sub">Tél : ${esc(appSettings.pharmacy_phone)}</p>` : ''}
           </div>
@@ -1482,7 +1482,7 @@ const Sales = () => {
         <div class="footer">
           <p>${esc(appSettings?.receipt_footer || 'Merci de votre visite')}</p>
           <p style="margin-top: 5px;">Document généré le ${new Date().toLocaleString('fr-FR')}</p>
-          <p class="powered">Produit par DynPharma</p>
+          <p class="powered">Produit par ${brandOf(appSettings).name}</p>
         </div>
         <script>window.onload=function(){window.focus();window.print();};</script>
       </body>

@@ -1,3 +1,4 @@
+import { useSettings } from '../contexts/SettingsContext';
 import React from 'react';
 import { Clock, CalendarDays } from 'lucide-react';
 import { Switch } from './ui/switch';
@@ -28,6 +29,8 @@ export const defaultOpeningHours = () => ({
 
 // Éditeur des horaires d'ouverture (7 jours, ouverture / fermeture / fermé)
 export const OpeningHoursEditor = ({ value, onChange, idPrefix = 'oh' }) => {
+  const { isShop } = useSettings();
+  const biz = isShop ? 'boutique' : 'pharmacie';
   const hours = value || defaultOpeningHours();
   const setDay = (key, patch) => onChange({ ...hours, days: { ...hours.days, [key]: { ...hours.days[key], ...patch } } });
   const disabledAll = !hours.enabled;
@@ -84,7 +87,7 @@ export const OpeningHoursEditor = ({ value, onChange, idPrefix = 'oh' }) => {
       </div>
       <div className="m-4 flex items-start gap-2 rounded-lg bg-sky-50 border border-sky-100 px-3 py-2.5 text-xs text-sky-800">
         <CalendarDays className="w-4 h-4 mt-0.5 shrink-0" />
-        <span>Les horaires seront affichés sur la fiche de la pharmacie et permettront aux clients de connaître les heures d'ouverture.</span>
+        <span>Les horaires seront affichés sur la fiche de la {biz} et permettront aux clients de connaître les heures d'ouverture.</span>
       </div>
     </div>
   );

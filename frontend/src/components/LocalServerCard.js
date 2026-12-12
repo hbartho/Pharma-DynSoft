@@ -1,3 +1,4 @@
+import { useSettings } from '../contexts/SettingsContext';
 import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Server, Save, Loader2, ShieldCheck, ShieldAlert, DatabaseBackup, HardDrive, AlertTriangle } from 'lucide-react';
@@ -49,6 +50,8 @@ const Field = ({ id, label, hint, children }) => (
 );
 
 export const LocalServerCard = () => {
+  const { isShop } = useSettings();
+  const biz = isShop ? 'boutique' : 'pharmacie';
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ['setup', 'local-config'], queryFn: async () => (await api.get('/setup/local-config')).data, retry: 0 });
   const [form, setForm] = useState(null);
@@ -74,7 +77,7 @@ export const LocalServerCard = () => {
       <div className="flex items-start justify-between gap-3 mb-4">
         <div>
           <h3 className="font-semibold text-slate-900 flex items-center gap-2"><Server className="w-4 h-4 text-slate-700" /> Serveur local</h3>
-          <p className="text-xs text-slate-500 mt-0.5">Pharmacie <span className="font-mono">{data.slug || '—'}</span> ({data.tenant_schema}) · cloud {data.cloud_url || '—'}{data.installed_at ? ` · installé le ${new Date(data.installed_at).toLocaleDateString('fr-FR')}` : ''}</p>
+          <p className="text-xs text-slate-500 mt-0.5">{isShop ? 'Boutique' : 'Pharmacie'} <span className="font-mono">{data.slug || '—'}</span> ({data.tenant_schema}) · cloud {data.cloud_url || '—'}{data.installed_at ? ` · installé le ${new Date(data.installed_at).toLocaleDateString('fr-FR')}` : ''}</p>
         </div>
         <span className={`inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-full ${data.encryption && data.env_file_free ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`} data-testid="local-server-security">
           {data.encryption && data.env_file_free ? <ShieldCheck className="w-3.5 h-3.5" /> : <ShieldAlert className="w-3.5 h-3.5" />}

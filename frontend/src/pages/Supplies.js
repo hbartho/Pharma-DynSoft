@@ -129,6 +129,7 @@ const Supplies = () => {
   const { data: categories = [], isLoading: categoriesLoading } = useCategories();
   const { data: units = [], isLoading: unitsLoading } = useUnits();
   const { data: appSettings = { currency: 'GNF' } } = useSettingsQuery();
+  const isShopBiz = appSettings?.business_type === 'shop';
   
   // Filter active suppliers and products
   const suppliers = allSuppliers.filter(s => s.is_active !== false);
@@ -992,7 +993,7 @@ const Supplies = () => {
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="font-medium text-slate-900 flex items-center gap-2">
                       <Package className="w-5 h-5 text-teal-600" />
-                      Produits à approvisionner
+                      {isShopBiz ? 'Articles' : 'Produits'} à approvisionner
                     </h3>
                     <Button
                       type="button"
@@ -2155,7 +2156,7 @@ const Supplies = () => {
               <div className="border rounded-lg overflow-hidden">
                 <div className="bg-slate-100 px-4 py-2 border-b">
                   <h4 className="font-semibold text-slate-700">
-                    Produits à approvisionner ({supplyToValidate.items?.length || 0})
+                    {isShopBiz ? 'Articles' : 'Produits'} à approvisionner ({supplyToValidate.items?.length || 0})
                   </h4>
                 </div>
                 <div className="max-h-64 overflow-y-auto">

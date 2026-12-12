@@ -22,7 +22,7 @@ import { LocalServerCard } from '../components/LocalServerCard';
 
 const Settings = () => {
   const confirm = useConfirm();
-  const { refreshSettings } = useSettings();
+  const { refreshSettings, isShop } = useSettings();
   const { isOnline, isSyncing, performSync, forceFullSync, pendingChangesCount, lastSyncTime, getTimeSinceLastSync } = useOffline();
   
   // React Query hooks
@@ -240,7 +240,7 @@ const Settings = () => {
               Paramètres
             </h1>
             <p className="text-slate-600" style={{ fontFamily: 'Inter, sans-serif' }}>
-              Configuration de la pharmacie
+              Configuration de la {isShop ? 'boutique' : 'pharmacie'}
             </p>
           </div>
           <Button 
@@ -302,12 +302,12 @@ const Settings = () => {
 
             <div className="space-y-4">
               <div>
-                <Label htmlFor="pharmacy_name">Nom de la pharmacie</Label>
+                <Label htmlFor="pharmacy_name">Nom de la {isShop ? 'boutique' : 'pharmacie'}</Label>
                 <Input
                   id="pharmacy_name"
                   value={localSettings.pharmacy_name}
                   onChange={(e) => setLocalSettings({ ...localSettings, pharmacy_name: e.target.value })}
-                  placeholder="Ma Pharmacie"
+                  placeholder={isShop ? 'Ma Boutique' : 'Ma Pharmacie'}
                   className="mt-1"
                 />
               </div>
@@ -644,16 +644,16 @@ const Settings = () => {
           <div className="p-6 rounded-xl bg-white border border-slate-100" data-testid="settings-public-profile">
             <h3 className="text-lg font-semibold text-slate-900 mb-1 flex items-center gap-2" style={{ fontFamily: 'Manrope, sans-serif' }}>
               <Clock className="w-5 h-5 text-teal-700" />
-              Fiche publique : horaires et garde
+              {isShop ? 'Fiche publique : horaires' : 'Fiche publique : horaires et garde'}
             </h3>
-            <p className="text-sm text-slate-500 mb-4">Affichés aux clients dans la recherche de pharmacies sur la page de connexion.</p>
-            <div className={`flex items-center justify-between rounded-lg border p-3 mb-4 ${localSettings.on_duty ? 'border-amber-300 bg-amber-50' : 'border-slate-200'}`}>
+            <p className="text-sm text-slate-500 mb-4">{isShop ? 'Horaires affichés sur la fiche publique de votre boutique.' : 'Affichés aux clients dans la recherche de pharmacies sur la page de connexion.'}</p>
+            {!isShop && <div className={`flex items-center justify-between rounded-lg border p-3 mb-4 ${localSettings.on_duty ? 'border-amber-300 bg-amber-50' : 'border-slate-200'}`}>
               <div>
                 <Label htmlFor="on_duty" className="font-medium">Pharmacie de garde</Label>
                 <p className="text-xs text-slate-500">Affiche « De garde — ouverte 24h/24 » et vous classe comme ouverte quel que soit l'horaire</p>
               </div>
               <Switch id="on_duty" checked={localSettings.on_duty} onCheckedChange={(v) => setLocalSettings({ ...localSettings, on_duty: !!v })} data-testid="settings-on-duty" />
-            </div>
+            </div>}
             <OpeningHoursEditor value={localSettings.opening_hours} onChange={(v) => setLocalSettings({ ...localSettings, opening_hours: v })} idPrefix="settings-oh" />
           </div>
 
