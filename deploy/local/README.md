@@ -1,4 +1,4 @@
-# Pack d'installation locale DynSoft Pharma
+# Pack d'installation locale DynPharma
 
 Tout est dans ce dossier. Lire **GUIDE_INSTALLATION_LOCALE.pdf** (ou .md).
 

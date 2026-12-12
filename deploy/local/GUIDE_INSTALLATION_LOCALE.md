@@ -1,6 +1,6 @@
-# DynSoft Pharma – Guide d'installation locale (sans Internet)
+# DynPharma – Guide d'installation locale (sans Internet)
 
-Ce guide explique comment installer DynSoft Pharma sur un PC de la pharmacie afin que
+Ce guide explique comment installer DynPharma sur un PC de la pharmacie afin que
 l'application fonctionne **sans connexion Internet**, accessible depuis tous les postes
 du réseau local (Wi-Fi ou câble).
 

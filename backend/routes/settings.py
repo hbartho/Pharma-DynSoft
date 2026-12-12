@@ -23,7 +23,7 @@ if DATABASE_TYPE == "postgresql":
         repo = SettingsRepository()
         settings = repo.get_all()
         return {
-            "pharmacy_name": settings.get("pharmacy_name", "DynSoft Pharma"),
+            "pharmacy_name": settings.get("pharmacy_name", "DynPharma"),
             "currency": settings.get("currency", "GNF")
         }
     
@@ -36,7 +36,7 @@ if DATABASE_TYPE == "postgresql":
         # Récupérer le nom de la pharmacie - utiliser une valeur par défaut si vide
         pharmacy_name = settings.get("pharmacy_name", "").strip()
         if not pharmacy_name:
-            pharmacy_name = "DynSoft Pharma"
+            pharmacy_name = "DynPharma"
         
         # Pour PostgreSQL multi-tenant, chaque base = une agence
         return [{

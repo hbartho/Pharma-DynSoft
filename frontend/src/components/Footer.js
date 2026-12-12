@@ -1,5 +1,5 @@
 /**
- * Composant Footer avec branding DynSoft Pharma + version (dernière release GitHub, sinon version applicative)
+ * Composant Footer avec branding DynPharma + version (dernière release GitHub, sinon version applicative)
  */
 
 import React from 'react';
@@ -36,7 +36,7 @@ const Footer = () => {
       <img
         style={{ width: '20px', height: '20px', marginRight: '8px' }}
         src={require('../images/logo.jpg')}
-        alt="DynSoft Pharma Logo"
+        alt="DynPharma Logo"
       />
       <p
         style={{
@@ -48,7 +48,7 @@ const Footer = () => {
           margin: 0,
         }}
       >
-        Made by DynSoft Pharma
+        Made by DynPharma
         {release?.url ? (
           <a href={release.url} target="_blank" rel="noreferrer" title={title} style={{ color: '#64748b', marginLeft: 8, textDecoration: 'none' }} data-testid="app-version">{label}</a>
         ) : (

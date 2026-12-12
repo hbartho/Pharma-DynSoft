@@ -153,6 +153,7 @@ const Products = () => {
     name: '',
     internal_reference: '',
     barcode: '',
+    cip: '',
     description: '',
     category_id: '',
     unit_id: '',
@@ -262,6 +263,7 @@ const Products = () => {
       name: formData.name,
       internal_reference: formData.internal_reference || null,
       barcode: formData.barcode || null,
+      cip: formData.cip ? formData.cip.trim() : null,
       description: formData.description || null,
       category_id: formData.category_id || null,
       unit_id: formData.unit_id || null,
@@ -410,6 +412,7 @@ const Products = () => {
       name: product.name,
       internal_reference: product.internal_reference || '',
       barcode: product.barcode || '',
+      cip: product.cip || '',
       description: product.description || '',
       category_id: product.category_id || '',
       unit_id: product.unit_id || '',
@@ -445,6 +448,7 @@ const Products = () => {
       name: '',
       internal_reference: '',
       barcode: '',
+      cip: '',
       description: '',
       category_id: '',
       unit_id: '',
@@ -518,6 +522,7 @@ const Products = () => {
     productSearchInForm && (
       p.name?.toLowerCase().includes(productSearchInForm.toLowerCase()) ||
       p.barcode?.toLowerCase().includes(productSearchInForm.toLowerCase()) ||
+      p.cip?.toLowerCase().includes(productSearchInForm.toLowerCase()) ||
       p.internal_reference?.toLowerCase().includes(productSearchInForm.toLowerCase())
     )
   );
@@ -931,7 +936,8 @@ const Products = () => {
                                 <p className="font-medium text-slate-900">{product.name}</p>
                                 <p className="text-xs text-slate-500">
                                   {product.internal_reference && <span className="mr-2">Réf: {product.internal_reference}</span>}
-                                  {product.barcode && <span>Code: {product.barcode}</span>}
+                                  {product.barcode && <span className="mr-2">Code: {product.barcode}</span>}
+                                  {product.cip && <span>CIP: {product.cip}</span>}
                                 </p>
                               </div>
                               <span className="text-teal-700 font-medium">{formatAmount(product.price)}</span>
@@ -974,15 +980,27 @@ const Products = () => {
                     </div>
                   </div>
 
-                  {/* Code-barres */}
-                  <div>
-                    <Label htmlFor="barcode">Code-barres</Label>
-                    <Input
-                      id="barcode"
-                      value={formData.barcode}
-                      onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
-                      data-testid="product-barcode-input"
-                    />
+                  {/* Code-barres et CIP */}
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label htmlFor="barcode">Code-barres</Label>
+                      <Input
+                        id="barcode"
+                        value={formData.barcode}
+                        onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
+                        data-testid="product-barcode-input"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="cip">CIP <span className="text-xs text-slate-400 font-normal">(commandes fournisseur)</span></Label>
+                      <Input
+                        id="cip"
+                        value={formData.cip}
+                        onChange={(e) => setFormData({ ...formData, cip: e.target.value })}
+                        placeholder="Ex: 2264909"
+                        data-testid="product-cip-input"
+                      />
+                    </div>
                   </div>
 
                   {/* Description */}
@@ -1274,6 +1292,11 @@ const Products = () => {
                     {product.barcode && (
                       <span className="bg-slate-100 px-1.5 py-0.5 rounded">
                         {product.barcode}
+                      </span>
+                    )}
+                    {product.cip && (
+                      <span className="bg-teal-50 text-teal-800 px-1.5 py-0.5 rounded" data-testid={`product-cip-${product.id}`}>
+                        CIP {product.cip}
                       </span>
                     )}
                   </div>

@@ -1,5 +1,5 @@
 """
-DynSoft Pharma - Backend Server
+DynPharma - Backend Server
 A modular FastAPI application for pharmacy management.
 PostgreSQL-only backend (MongoDB removed)
 """
@@ -58,7 +58,7 @@ logger = logging.getLogger(__name__)
 
 # Create FastAPI application
 app = FastAPI(
-    title="DynSoft Pharma API",
+    title="DynPharma API",
     description="API for pharmacy management system",
     version="1.0.0",
     docs_url=None,
@@ -159,7 +159,7 @@ async def shutdown_event():
 @app.get("/")
 async def root():
     """Root endpoint"""
-    return {"message": "DynSoft Pharma API", "version": "1.0.0"}
+    return {"message": "DynPharma API", "version": "1.0.0"}
 
 @app.get("/health")
 @app.get("/api/health")

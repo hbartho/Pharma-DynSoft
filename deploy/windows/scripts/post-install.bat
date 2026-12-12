@@ -1,5 +1,5 @@
 @echo off
-REM Lance (ou met a jour) DynSoft Pharma apres l'installation : base, detection premiere installation (en base),
+REM Lance (ou met a jour) DynPharma apres l'installation : base, detection premiere installation (en base),
 REM build des images, demarrage, attente de l'API, finalisation (parametres en base, .env reduit).
 REM %1 = install | update (indicatif : le mode reel est determine par la base de donnees)
 setlocal EnableDelayedExpansion

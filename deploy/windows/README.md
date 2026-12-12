@@ -1,4 +1,4 @@
-# Installateur Windows (.exe) — DynSoft Pharma serveur local
+# Installateur Windows (.exe) — DynPharma serveur local
 
 Produit `Setup-DynSoftPharma-<version>.exe` qui installe de bout en bout le serveur local d'une pharmacie
 (Docker Desktop doit être installé au préalable ; PostgreSQL tourne **dans** Docker, inutile de l'installer).

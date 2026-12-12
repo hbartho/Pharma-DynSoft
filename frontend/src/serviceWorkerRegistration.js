@@ -1,5 +1,5 @@
 /**
- * Service Worker Registration pour DynSoft Pharma PWA
+ * Service Worker Registration pour DynPharma PWA
  * Gère l'enregistrement et la mise à jour du service worker
  */
 

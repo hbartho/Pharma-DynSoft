@@ -1,5 +1,5 @@
 /**
- * Service des opérations offline pour DynSoft Pharma
+ * Service des opérations offline pour DynPharma
  * Gère les opérations CRUD en mode hors ligne avec queue de synchronisation
  */
 

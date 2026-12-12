@@ -759,7 +759,7 @@ if DATABASE_TYPE == "postgresql":
 
         data = _accounting_data(start_date, end_date)
         settings = SettingsRepository().get_all()
-        pharmacy_name = (settings.get("pharmacy_name") or "").strip() or "DynSoft Pharma"
+        pharmacy_name = (settings.get("pharmacy_name") or "").strip() or "DynPharma"
         currency = settings.get("currency", "GNF")
 
         def fmt(v):

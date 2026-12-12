@@ -19,6 +19,7 @@ class Product(BaseModel):
     name: str
     internal_reference: Optional[str] = None  # Référence interne
     barcode: Optional[str] = None
+    cip: Optional[str] = None
     description: Optional[str] = None
     category_id: Optional[str] = None
     unit_id: Optional[str] = None  # Unité de produit (Boîte, Flacon...)
@@ -39,6 +40,7 @@ class ProductCreate(BaseModel):
     name: str
     internal_reference: Optional[str] = None
     barcode: Optional[str] = None
+    cip: Optional[str] = None
     description: Optional[str] = None
     category_id: Optional[str] = None
     unit_id: Optional[str] = None
@@ -50,6 +52,7 @@ class ProductUpdate(BaseModel):
     name: Optional[str] = None
     internal_reference: Optional[str] = None
     barcode: Optional[str] = None
+    cip: Optional[str] = None
     description: Optional[str] = None
     category_id: Optional[str] = None
     unit_id: Optional[str] = None
@@ -66,6 +69,7 @@ class ProductWithStock(BaseModel):
     name: str
     internal_reference: Optional[str] = None
     barcode: Optional[str] = None
+    cip: Optional[str] = None
     description: Optional[str] = None
     category_id: Optional[str] = None
     unit_id: Optional[str] = None

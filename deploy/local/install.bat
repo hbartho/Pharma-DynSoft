@@ -1,5 +1,5 @@
 @echo off
-REM Installation / mise a jour de DynSoft Pharma en local (Windows - Docker Desktop)
+REM Installation / mise a jour de DynPharma en local (Windows - Docker Desktop)
 REM Premiere installation : .env complet -> import cloud obligatoire -> parametres enregistres en base -> .env reduit aux acces PostgreSQL.
 setlocal EnableDelayedExpansion
 cd /d "%~dp0"
@@ -157,7 +157,7 @@ if not errorlevel 1 (
 )
 
 echo.
-echo DynSoft Pharma est demarre (%MODE%).
+echo DynPharma est demarre (%MODE%).
 echo   Sur ce PC : http://localhost:%APP_PORT%
 echo   Depuis un autre poste du reseau : http://ADRESSE_IP_DE_CE_PC:%APP_PORT%   (voir ipconfig)
 echo.

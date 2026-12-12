@@ -167,7 +167,7 @@ def create_sync_token(slug: str, current_user: dict = Depends(require_super_admi
         tenant.settings = settings
         session.commit()
     invalidate_sync_info(slug)
-    return {"slug": slug, "token": token, "cloud_url_hint": "URL publique de DynSoft Pharma (ex. https://votre-domaine)"}
+    return {"slug": slug, "token": token, "cloud_url_hint": "URL publique de DynPharma (ex. https://votre-domaine)"}
 
 
 @router.delete("/pharmacies/{slug}/sync-token")

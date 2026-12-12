@@ -1392,7 +1392,7 @@ const Sales = () => {
         <div class="header">
           <img src="${receiptLogoSrc(appSettings)}" alt="Logo" />
           <div class="ht">
-            <h1>${esc(appSettings?.pharmacy_name || 'DynSoft Pharma')}</h1>
+            <h1>${esc(appSettings?.pharmacy_name || 'DynPharma')}</h1>
             ${appSettings?.pharmacy_address ? `<p class="sub">${esc(appSettings.pharmacy_address)}</p>` : ''}
             ${appSettings?.pharmacy_phone ? `<p class="sub">Tél : ${esc(appSettings.pharmacy_phone)}</p>` : ''}
           </div>
@@ -1468,7 +1468,7 @@ const Sales = () => {
         <div class="footer">
           <p>${esc(appSettings?.receipt_footer || 'Merci de votre visite')}</p>
           <p style="margin-top: 5px;">Document généré le ${new Date().toLocaleString('fr-FR')}</p>
-          <p class="powered">Produit par DynSoft Pharma</p>
+          <p class="powered">Produit par DynPharma</p>
         </div>
         <script>window.onload=function(){window.focus();window.print();};</script>
       </body>

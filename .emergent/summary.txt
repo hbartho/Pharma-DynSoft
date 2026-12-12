@@ -6,7 +6,7 @@ The initial goal was to build a pharmacy management application. In this session
 2.  **UI/UX Improvement:** Restructure the flat sidebar navigation into a grouped, collapsible (accordion-style) menu for better organization.
 3.  **Functionality:** Implement automatic data synchronization upon user login.
 4.  **Functionality (PWA/Offline):** Ensure the application can work offline by fetching data from a local cache (IndexedDB) when the network connection is lost.
-5.  **Branding:** Remove a Made by DynSoft Pharma badge from the UI.
+5.  **Branding:** Remove a Made by DynPharma badge from the UI.
 6.  **PWA Feature:** Add a custom banner to prompt users to install the application on their devices.
 7.  **Branding:** Update the application's favicon and PWA icon with a new logo provided by the user.
 8.  **Bug Fix:** Correct a calculation inconsistency where a percentage-based discount was being rounded incorrectly.

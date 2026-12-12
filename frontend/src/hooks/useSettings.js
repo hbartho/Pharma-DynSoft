@@ -113,7 +113,7 @@ export const useExpirationAlertDays = () => {
  * Obtenir le nom de la pharmacie
  */
 export const usePharmacyName = () => {
-  return useSettingValue('pharmacy_name', 'DynSoft Pharma');
+  return useSettingValue('pharmacy_name', 'DynPharma');
 };
 
 export default {

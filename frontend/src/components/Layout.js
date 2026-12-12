@@ -308,8 +308,8 @@ const Layout = ({ children }) => {
 
   useEffect(() => {
     const roleLabels = { admin: 'Administrateur', pharmacien: 'Pharmacien', caissier: 'Caissier' };
-    document.title = user ? `${displayName} · ${roleLabels[user.role] || user.role} — DynSoft Pharma` : 'DynSoft Pharma';
-    return () => { document.title = 'DynSoft Pharma'; };
+    document.title = user ? `${displayName} · ${roleLabels[user.role] || user.role} — DynPharma` : 'DynPharma';
+    return () => { document.title = 'DynPharma'; };
   }, [user, displayName]);
 
   const handleLogout = async () => {

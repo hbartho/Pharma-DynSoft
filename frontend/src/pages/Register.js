@@ -51,7 +51,7 @@ const Register = () => {
         <div className="absolute inset-0 bg-gradient-to-br from-teal-900/90 to-emerald-900/90"></div>
         <div className="relative z-10 flex flex-col justify-center px-16 text-white">
           <h1 className="text-5xl font-bold mb-4" style={{ fontFamily: 'Manrope, sans-serif' }}>
-            DynSoft Pharma
+            DynPharma
           </h1>
           <p className="text-xl text-teal-50">
             Gestion moderne de pharmacie avec fonctionnement offline
@@ -66,7 +66,7 @@ const Register = () => {
             <h2 className="text-3xl font-bold text-slate-900 mb-2" style={{ fontFamily: 'Manrope, sans-serif' }}>
               Créer un compte
             </h2>
-            <p className="text-slate-600">Commencez avec DynSoft Pharma</p>
+            <p className="text-slate-600">Commencez avec DynPharma</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4" data-testid="register-form">

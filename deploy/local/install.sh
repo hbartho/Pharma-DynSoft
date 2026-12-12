@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installation / mise à jour de DynSoft Pharma en local (Linux / macOS)
+# Installation / mise à jour de DynPharma en local (Linux / macOS)
 # Première installation : .env complet → import cloud obligatoire → paramètres enregistrés en base → .env réduit aux accès PostgreSQL.
 set -e
 cd "$(dirname "$0")"
@@ -114,7 +114,7 @@ fi
 PORT=$(envval APP_PORT)
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo
-echo "DynSoft Pharma est démarré ($MODE)."
+echo "DynPharma est démarré ($MODE)."
 echo "  Sur ce PC        : http://localhost:${PORT:-80}"
 [ -n "$IP" ] && echo "  Depuis un autre poste du réseau : http://${IP}:${PORT:-80}"
 echo

@@ -1,10 +1,10 @@
-; Installateur Windows DynSoft Pharma (Inno Setup 6) - serveur local d'une pharmacie (Docker Desktop requis)
+; Installateur Windows DynPharma (Inno Setup 6) - serveur local d'une pharmacie (Docker Desktop requis)
 ; Compilation : iscc DynSoftPharma.iss /DAppVersion=1.2.0   (ou via GitHub Actions : .github/workflows/build-installer.yml)
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
-#define AppName "DynSoft Pharma"
+#define AppName "DynPharma"
 #define AppPublisher "DynSoft"
 #define AppURL "https://pharmacy-deploy.emergent.host"
 #define RepoRoot "..\.."
@@ -131,7 +131,7 @@ procedure InitializeWizard;
 begin
   ModePage := CreateInputOptionPage(wpWelcome, 'Type d''opération',
     'Première installation ou mise à jour ?',
-    'Choisissez « Première installation » sur un PC où DynSoft Pharma n''a jamais été installé : la pharmacie est configurée ' +
+    'Choisissez « Première installation » sur un PC où DynPharma n''a jamais été installé : la pharmacie est configurée ' +
     'puis ses données sont importées automatiquement depuis le cloud au premier démarrage.' + #13#10#13#10 +
     'Choisissez « Mise à jour » pour installer une nouvelle version sur un serveur déjà en service : la configuration et la base ' +
     'de données locales sont conservées, aucune donnée n''est réimportée.', True, False);
@@ -195,12 +195,12 @@ begin
   Result := True;
   if CurPageID = wpSelectDir then begin
     if IsUpdate and HasDocker and (not DbExists) then begin
-      MsgBox('Aucune base de données DynSoft Pharma n''a été trouvée sur ce PC (Docker).' + #13#10#13#10 +
+      MsgBox('Aucune base de données DynPharma n''a été trouvée sur ce PC (Docker).' + #13#10#13#10 +
              'Revenez en arrière et sélectionnez « Première installation » : la pharmacie sera importée depuis le cloud.', mbError, MB_OK);
       Result := False;
     end
     else if (not IsUpdate) and DbExists then begin
-      MsgBox('Une base de données DynSoft Pharma existe déjà sur ce PC (Docker).' + #13#10#13#10 +
+      MsgBox('Une base de données DynPharma existe déjà sur ce PC (Docker).' + #13#10#13#10 +
              'Pour ne pas écraser ses données, revenez en arrière et sélectionnez « Mise à jour ».', mbError, MB_OK);
       Result := False;
     end

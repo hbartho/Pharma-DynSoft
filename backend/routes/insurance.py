@@ -535,7 +535,7 @@ def statement_pdf(statement_id: str, current_user: dict = Depends(require_role(A
 
     settings = SettingsRepository().get_all()
     pharmacy = {k: (settings.get(k) or "").strip() for k in ("pharmacy_name", "pharmacy_address", "pharmacy_phone", "pharmacy_email")}
-    pharmacy["pharmacy_name"] = pharmacy["pharmacy_name"] or "DynSoft Pharma"
+    pharmacy["pharmacy_name"] = pharmacy["pharmacy_name"] or "DynPharma"
 
     def gnf(v) -> str:
         return f"{float(v or 0):,.0f}".replace(",", " ") + " GNF"
@@ -554,6 +554,17 @@ def statement_pdf(statement_id: str, current_user: dict = Depends(require_role(A
         insurer_lines = [insurer.name if insurer else (st["insurer_name"] or "")]
         if insurer:
             insurer_lines += [x for x in (insurer.contact_name, insurer.address, insurer.phone, insurer.email) if x]
+        # Détail des produits de chaque vente : remboursables / non remboursables
+        from database.models_tenant import SaleItem
+        sale_ids = [_uuid(c["sale_id"]) for c in st["claims"]]
+        items_by_sale: dict = {}
+        if sale_ids:
+            for it in session.query(SaleItem).filter(SaleItem.sale_id.in_(sale_ids)).all():
+                amount = float(it.final_subtotal if it.final_subtotal is not None else it.subtotal or 0)
+                items_by_sale.setdefault(str(it.sale_id), []).append({
+                    "name": it.product_name, "qty": int(it.quantity or 0), "unit_price": float(it.unit_price or 0),
+                    "amount": amount, "refundable": not bool(getattr(it.product, "non_refundable", False)) if it.product else True,
+                })
 
     styles = getSampleStyleSheet()
     h1 = ParagraphStyle("h1", parent=styles["Title"], fontSize=15, alignment=0, spaceAfter=2, textColor=colors.HexColor("#0f172a"))
@@ -579,24 +590,48 @@ def statement_pdf(statement_id: str, current_user: dict = Depends(require_role(A
                               ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
 
     rows = [["Date", "N° vente", "Bénéficiaire", "Assuré / Carte", "Taux", "Montant vente", "Part assurance", "Rejeté", "Net dû"]]
+    item_cell = ParagraphStyle("ic", parent=cell, fontSize=7.2, leading=9, textColor=colors.HexColor("#475569"))
+    item_ok = ParagraphStyle("iok", parent=item_cell, textColor=colors.HexColor("#0f766e"))
+    item_no = ParagraphStyle("ino", parent=item_cell, textColor=colors.HexColor("#b91c1c"))
+    item_rows, sale_rows, subtotal_rows = [], [], []
     tot_sale = tot_cov = tot_rej = tot_net = 0.0
     for c in st["claims"]:
         sale_total = float(c["covered_amount"]) + float(c["patient_amount"])
         tot_sale += sale_total; tot_cov += float(c["covered_amount"]); tot_rej += float(c["rejected_amount"]); tot_net += float(c["net_amount"])
         assured = " / ".join(x for x in (c.get("customer_name"), c.get("card_number")) if x)
+        sale_rows.append(len(rows))
         rows.append([d(c["sale_date"]), c["sale_number"] or "", Paragraph(c["beneficiary_name"] or "", cell), Paragraph(assured, cell),
                      f"{float(c['coverage_rate']):.0f} %", gnf(sale_total), gnf(c["covered_amount"]), gnf(c["rejected_amount"]) if c["rejected_amount"] else "—", gnf(c["net_amount"])])
+        items = items_by_sale.get(c["sale_id"], [])
+        refundable_sum = sum(i["amount"] for i in items if i["refundable"])
+        non_refundable_sum = sum(i["amount"] for i in items if not i["refundable"])
+        for it in items:
+            item_rows.append(len(rows))
+            rows.append(["", "", Paragraph(f"• {it['name']}", item_cell), Paragraph(f"{it['qty']} × {gnf(it['unit_price'])}", item_cell), "",
+                         Paragraph(gnf(it["amount"]), item_cell),
+                         Paragraph("Remboursable" if it["refundable"] else "Non remboursable", item_ok if it["refundable"] else item_no), "", ""])
+        if items:
+            subtotal_rows.append(len(rows))
+            rows.append(["", "", Paragraph(f"Remboursable : <b>{gnf(refundable_sum)}</b>" + (f" &nbsp;·&nbsp; Non remboursable : <b>{gnf(non_refundable_sum)}</b>" if non_refundable_sum else ""), item_cell),
+                         "", "", Paragraph(f"Base remboursable : <b>{gnf(c['eligible_amount'])}</b>", item_cell), "", "", ""])
     rows.append(["", "", f"TOTAL ({len(st['claims'])} vente(s))", "", "", gnf(tot_sale), gnf(tot_cov), gnf(tot_rej) if tot_rej else "—", gnf(tot_net)])
     table = Table(rows, colWidths=[1.9 * cm, 2.6 * cm, 4.6 * cm, 4.6 * cm, 1.3 * cm, 2.6 * cm, 2.6 * cm, 2.1 * cm, 2.7 * cm], repeatRows=1)
-    table.setStyle(TableStyle([
+    table_style = [
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f766e")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"), ("FONTSIZE", (0, 0), (-1, -1), 8),
         ("ALIGN", (4, 1), (-1, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -2), [colors.white, colors.HexColor("#f8fafc")]),
         ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd5e1")),
         ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#ccfbf1")), ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
         ("SPAN", (2, -1), (4, -1)),
-    ]))
+    ]
+    for r in sale_rows:
+        table_style += [("BACKGROUND", (0, r), (-1, r), colors.HexColor("#f1f5f9")), ("FONTNAME", (0, r), (-1, r), "Helvetica-Bold")]
+    for r in item_rows:
+        table_style += [("TOPPADDING", (0, r), (-1, r), 1), ("BOTTOMPADDING", (0, r), (-1, r), 1), ("SPAN", (6, r), (8, r)), ("ALIGN", (6, r), (8, r), "LEFT")]
+    for r in subtotal_rows:
+        table_style += [("SPAN", (2, r), (4, r)), ("SPAN", (5, r), (8, r)), ("TOPPADDING", (0, r), (-1, r), 1), ("BOTTOMPADDING", (0, r), (-1, r), 3),
+                        ("LINEBELOW", (0, r), (-1, r), 0.6, colors.HexColor("#94a3b8"))]
+    table.setStyle(TableStyle(table_style))
 
     if st.get("credits"):
         elements_credits = [["Date", "Retour", "Vente d'origine", "Bénéficiaire", "Motif", "Avoir"]]
@@ -634,7 +669,7 @@ def statement_pdf(statement_id: str, current_user: dict = Depends(require_role(A
     sig = Table([[Paragraph("Pour la pharmacie<br/><br/><br/><br/>Cachet et signature", small), Paragraph("Pour l'assureur<br/><br/><br/><br/>Date, cachet et signature", small)]], colWidths=[12 * cm, 12 * cm])
     sig.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 10)]))
     elements += [Spacer(1, 0.8 * cm), sig, Spacer(1, 0.3 * cm),
-                 Paragraph(f"Document généré le {datetime.now().strftime('%d/%m/%Y à %H:%M')} par {current_user.get('employee_code') or 'DynSoft Pharma'}", muted)]
+                 Paragraph(f"Document généré le {datetime.now().strftime('%d/%m/%Y à %H:%M')} par {current_user.get('employee_code') or 'DynPharma'}", muted)]
 
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=1.5 * cm, rightMargin=1.5 * cm, topMargin=1.2 * cm, bottomMargin=1.2 * cm,

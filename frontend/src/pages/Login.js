@@ -36,7 +36,7 @@ const Brand = ({ size = 'lg' }) => (
     </div>
     <div>
       <h1 className={`${size === 'lg' ? 'text-4xl sm:text-5xl lg:text-6xl text-white' : 'text-4xl sm:text-5xl text-slate-900'} font-extrabold leading-none tracking-tight`} style={{ fontFamily: 'Manrope, sans-serif' }}>
-        DynSoft Pharma
+        DynPharma
       </h1>
       {size === 'lg' && <p className="text-base md:text-lg text-teal-50 mt-2">Gestion moderne de pharmacie avec fonctionnement offline</p>}
     </div>
@@ -222,7 +222,7 @@ const Login = () => {
               <h2 className="text-4xl font-extrabold text-slate-900 mb-2 tracking-tight" style={{ fontFamily: 'Manrope, sans-serif' }}>
                 Connexion
               </h2>
-              <p className="text-base md:text-lg text-slate-600">Accédez à votre compte DynSoft Pharma</p>
+              <p className="text-base md:text-lg text-slate-600">Accédez à votre compte DynPharma</p>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-6" data-testid="login-form">

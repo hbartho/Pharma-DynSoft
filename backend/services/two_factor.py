@@ -55,7 +55,7 @@ def _purge(session):
 
 
 def _deliver(phone: str, code: str):
-    text = f"DynSoft Pharma : votre code de connexion est {code}. Valable 5 minutes. Ne le partagez pas."
+    text = f"DynPharma : votre code de connexion est {code}. Valable 5 minutes. Ne le partagez pas."
     if provider() == "console":
         logger.warning(f"[2FA console] code pour {phone[:7]}… : {code}")
         return

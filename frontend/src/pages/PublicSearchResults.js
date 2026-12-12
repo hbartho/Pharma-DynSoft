@@ -176,7 +176,7 @@ export default function PublicSearchResults() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link to="/login" className="flex items-center gap-3 shrink-0" data-testid="results-brand">
             <span className="w-10 h-10 rounded-xl bg-white flex items-center justify-center"><CrossIcon className="w-7 h-7" /></span>
-            <span className="text-xl sm:text-2xl font-extrabold tracking-tight" style={{ fontFamily: 'Manrope, sans-serif' }}>DynSoft Pharma</span>
+            <span className="text-xl sm:text-2xl font-extrabold tracking-tight" style={{ fontFamily: 'Manrope, sans-serif' }}>DynPharma</span>
           </Link>
           <nav className="hidden md:flex items-center gap-1" aria-label="Navigation publique">
             {NAV.map(({ id, label, icon: Icon }) => {
@@ -211,7 +211,7 @@ export default function PublicSearchResults() {
           {about ? (
             <div className="prose prose-slate max-w-none" data-testid="results-about">
               <p className="text-slate-700">
-                <strong>DynSoft Pharma</strong> est une solution de gestion de pharmacie. Cette recherche publique permet à toute personne de vérifier,
+                <strong>DynPharma</strong> est une solution de gestion de pharmacie. Cette recherche publique permet à toute personne de vérifier,
                 sans connexion, quelles pharmacies partenaires ont un produit en stock et de consulter leurs coordonnées et horaires d'ouverture.
                 Les informations sont fournies par les pharmacies elles-mêmes et mises à jour en continu.
               </p>

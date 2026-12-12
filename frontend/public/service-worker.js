@@ -1,5 +1,5 @@
 /**
- * Service Worker amélioré pour DynSoft Pharma PWA
+ * Service Worker amélioré pour DynPharma PWA
  * Supporte: Cache des ressources statiques, API GET, et queue des mutations offline
  */
 
@@ -296,4 +296,4 @@ async function getCacheStatus() {
   };
 }
 
-console.log('[SW] Service Worker v' + CACHE_VERSION + ' chargé - DynSoft Pharma PWA');
+console.log('[SW] Service Worker v' + CACHE_VERSION + ' chargé - DynPharma PWA');

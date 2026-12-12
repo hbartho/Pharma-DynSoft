@@ -1,4 +1,4 @@
-# DynSoft Pharma
+# DynPharma
 
 Application de gestion de pharmacies (multi-pharmacies, un schéma PostgreSQL par pharmacie).
 
