@@ -1190,3 +1190,8 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Features : Vente au poids, Étiquettes, Gestion rayons, Rapports
 - Bouton connexion orange
 - Texte central : "Gérez votre commerce en toute simplicité"
+
+## 2026-12-12 — Accueil v2
+- Mode Boutique passé d'orange à bleu/sky (icône magasin, "Gérez votre commerce en toute simplicité")
+- Animation au survol du logo (zoom + légère rotation)
+- Endpoint public GET /api/public/stats (nombre pharmacies/boutiques actives) affiché sur l'accueil

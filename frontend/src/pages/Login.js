@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useQuery } from '@tanstack/react-query';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../components/ui/dialog';
-import { Building2, KeyRound, Eye, EyeOff, AlertCircle, Mail, Lock, LogIn, Zap, Wifi, MapPin, Pill, Store, Scale, Tag, Package, ShoppingBag, BarChart3 } from 'lucide-react';
+import { Building2, KeyRound, Eye, EyeOff, AlertCircle, Mail, Lock, LogIn, Zap, Wifi, MapPin, Pill, Store, Scale, Tag, Package, ShoppingBag, BarChart3, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../services/api';
 import loginBg from '../images/pharmacy-login-bg.jpg';
@@ -42,20 +43,22 @@ const THEMES = {
     featureBg: 'bg-teal-600',
     textMuted: 'text-teal-50',
     iconFill: '#16a34a',
+    switchActiveText: 'text-teal-700',
     features: PHARMACY_FEATURES,
   },
   shop: {
     name: 'DynShop',
     tagline: 'Gestion complète de votre commerce avec fonctionnement offline',
     loginTagline: 'Accédez à votre compte DynShop',
-    bgGradient: 'from-orange-900/90 to-amber-900/90',
-    bgColor: 'bg-orange-900',
-    primaryColor: 'bg-orange-500',
-    accentColor: 'text-orange-600',
-    buttonColor: 'bg-orange-500 hover:bg-orange-600',
-    featureBg: 'bg-orange-500',
-    textMuted: 'text-orange-50',
-    iconFill: '#f97316',
+    bgGradient: 'from-sky-900/90 to-blue-900/90',
+    bgColor: 'bg-sky-900',
+    primaryColor: 'bg-sky-500',
+    accentColor: 'text-sky-600',
+    buttonColor: 'bg-sky-500 hover:bg-sky-600',
+    featureBg: 'bg-sky-500',
+    textMuted: 'text-sky-50',
+    iconFill: '#0ea5e9',
+    switchActiveText: 'text-sky-700',
     features: SHOP_FEATURES,
   },
 };
@@ -71,7 +74,7 @@ const PharmacyCross = ({ className = '', fill = '#16a34a' }) => (
 );
 
 // Icône Boutique
-const ShopIcon = ({ className = '', fill = '#f97316' }) => (
+const ShopIcon = ({ className = '', fill = '#0ea5e9' }) => (
   <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
     <path
       d="M8 24h48v4H8zM12 28v24h40V28H12zm4 4h12v10H16V32zm20 0h12v10H36V32z"
@@ -84,32 +87,44 @@ const ShopIcon = ({ className = '', fill = '#f97316' }) => (
   </svg>
 );
 
-// Composant Brand adaptatif
+// Composant Brand adaptatif avec animation au survol
 const Brand = ({ size = 'lg', mode = 'pharmacy' }) => {
   const theme = THEMES[mode];
   const isLarge = size === 'lg';
   
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex items-center gap-4 group">
       <div 
-        className={`${isLarge ? 'w-20 h-20 rounded-3xl' : 'w-16 h-16 rounded-2xl'} bg-white shadow-lg flex items-center justify-center shrink-0`} 
+        className={`
+          ${isLarge ? 'w-20 h-20 rounded-3xl' : 'w-16 h-16 rounded-2xl'} 
+          bg-white shadow-lg flex items-center justify-center shrink-0
+          transition-all duration-300 ease-out
+          group-hover:scale-110 group-hover:shadow-xl group-hover:rotate-3
+        `} 
         data-testid="login-brand-icon"
       >
         {mode === 'pharmacy' ? (
-          <PharmacyCross className={isLarge ? 'w-14 h-14' : 'w-11 h-11'} fill={theme.iconFill} />
+          <PharmacyCross 
+            className={`${isLarge ? 'w-14 h-14' : 'w-11 h-11'} transition-transform duration-300 group-hover:scale-110`} 
+            fill={theme.iconFill} 
+          />
         ) : (
-          <Store className={`${isLarge ? 'w-14 h-14' : 'w-11 h-11'}`} style={{ color: theme.iconFill }} strokeWidth={1.5} />
+          <Store 
+            className={`${isLarge ? 'w-14 h-14' : 'w-11 h-11'} transition-transform duration-300 group-hover:scale-110`} 
+            style={{ color: theme.iconFill }} 
+            strokeWidth={1.5} 
+          />
         )}
       </div>
       <div>
         <h1 
-          className={`${isLarge ? 'text-4xl sm:text-5xl lg:text-6xl text-white' : 'text-4xl sm:text-5xl text-slate-900'} font-extrabold leading-none tracking-tight`} 
+          className={`${isLarge ? 'text-4xl sm:text-5xl lg:text-6xl text-white' : 'text-4xl sm:text-5xl text-slate-900'} font-extrabold leading-none tracking-tight transition-transform duration-300 group-hover:translate-x-1`} 
           style={{ fontFamily: 'Manrope, sans-serif' }}
         >
           {theme.name}
         </h1>
         {isLarge && (
-          <p className={`text-base md:text-lg ${theme.textMuted} mt-2`}>
+          <p className={`text-base md:text-lg ${theme.textMuted} mt-2 transition-opacity duration-300 group-hover:opacity-80`}>
             {theme.tagline}
           </p>
         )}
@@ -126,26 +141,74 @@ const ModeSwitch = ({ mode, onChange }) => {
         onClick={() => onChange('pharmacy')}
         className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition-all duration-300 ${
           mode === 'pharmacy' 
-            ? 'bg-white text-teal-700 shadow-md' 
+            ? 'bg-white text-teal-700 shadow-md scale-105' 
             : 'text-white/80 hover:text-white hover:bg-white/10'
         }`}
         data-testid="switch-pharmacy"
       >
-        <PharmacyCross className="w-5 h-5" fill={mode === 'pharmacy' ? '#0f766e' : '#ffffff'} />
+        <PharmacyCross className="w-5 h-5 transition-transform duration-200" fill={mode === 'pharmacy' ? '#0f766e' : '#ffffff'} />
         Pharmacie
       </button>
       <button
         onClick={() => onChange('shop')}
         className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition-all duration-300 ${
           mode === 'shop' 
-            ? 'bg-white text-orange-600 shadow-md' 
+            ? 'bg-white text-sky-600 shadow-md scale-105' 
             : 'text-white/80 hover:text-white hover:bg-white/10'
         }`}
         data-testid="switch-shop"
       >
-        <Store className="w-5 h-5" strokeWidth={2} />
+        <Store className="w-5 h-5 transition-transform duration-200" strokeWidth={2} />
         Boutique
       </button>
+    </div>
+  );
+};
+
+// Composant Statistiques Publiques
+const PublicStats = ({ mode }) => {
+  const { data: stats, isLoading } = useQuery({
+    queryKey: ['public-stats'],
+    queryFn: async () => {
+      const response = await api.get('/public/stats');
+      return response.data;
+    },
+    staleTime: 5 * 60 * 1000, // 5 minutes
+    retry: false,
+  });
+
+  if (isLoading || !stats) return null;
+
+  const theme = THEMES[mode];
+  const count = mode === 'pharmacy' ? stats.pharmacies : stats.shops;
+  const label = mode === 'pharmacy' ? 'pharmacies partenaires' : 'boutiques partenaires';
+  const totalLabel = 'commerces sur la plateforme';
+
+  return (
+    <div className="flex items-center gap-6 text-white/90" data-testid="public-stats">
+      <div className="flex items-center gap-2">
+        <div className={`w-10 h-10 rounded-full ${theme.featureBg} flex items-center justify-center`}>
+          {mode === 'pharmacy' ? (
+            <PharmacyCross className="w-5 h-5" fill="#ffffff" />
+          ) : (
+            <Store className="w-5 h-5 text-white" strokeWidth={2} />
+          )}
+        </div>
+        <div>
+          <p className="text-2xl font-bold leading-none">{count}</p>
+          <p className="text-xs text-white/70">{label}</p>
+        </div>
+      </div>
+      <div className="w-px h-10 bg-white/20" />
+      <div className="flex items-center gap-2">
+        <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center">
+          <Users className="w-5 h-5 text-white" strokeWidth={2} />
+        </div>
+        <div>
+          <p className="text-2xl font-bold leading-none">{stats.total}</p>
+          <p className="text-xs text-white/70">{totalLabel}</p>
+        </div>
+      </div>
     </div>
   );
 };
@@ -282,9 +345,12 @@ const Login = () => {
       <div className="hidden lg:flex lg:w-[61%] relative bg-cover bg-center" style={{ backgroundImage: `url(${loginBg})` }}>
         <div className={`absolute inset-0 bg-gradient-to-br ${theme.bgGradient} transition-all duration-500`} />
         <div className="relative z-10 flex flex-col justify-between w-full px-10 xl:px-14 py-10 text-white">
-          {/* Header avec switch */}
+          {/* Header avec switch et stats */}
           <div className="flex items-start justify-between">
-            <Brand size="lg" mode={mode} />
+            <div className="space-y-4">
+              <Brand size="lg" mode={mode} />
+              <PublicStats mode={mode} />
+            </div>
             <ModeSwitch mode={mode} onChange={handleModeChange} />
           </div>
 
@@ -344,9 +410,9 @@ const Login = () => {
 
           {/* Présentation boutique mobile */}
           {mode === 'shop' && (
-            <div className="lg:hidden mb-10 p-6 bg-gradient-to-br from-orange-50 to-amber-50 rounded-2xl border border-orange-100">
+            <div className="lg:hidden mb-10 p-6 bg-gradient-to-br from-sky-50 to-blue-50 rounded-2xl border border-sky-100">
               <div className="flex items-center gap-4 mb-3">
-                <div className="w-12 h-12 bg-orange-500 rounded-xl flex items-center justify-center">
+                <div className="w-12 h-12 bg-sky-500 rounded-xl flex items-center justify-center">
                   <ShoppingBag className="w-6 h-6 text-white" />
                 </div>
                 <div>
@@ -470,7 +536,7 @@ const Login = () => {
           {mode === 'pharmacy' && (
             <p className="text-center text-sm text-slate-500 mt-6 hidden lg:block">
               Vous gérez une boutique ?{' '}
-              <button onClick={() => handleModeChange('shop')} className="text-orange-600 hover:underline font-medium">
+              <button onClick={() => handleModeChange('shop')} className="text-sky-600 hover:underline font-medium">
                 Passez en mode Boutique
               </button>
             </p>

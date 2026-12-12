@@ -188,3 +188,23 @@ def list_pharmacies(
         })
 
     return {"name": name or None, "location": location or None, **_paginate(pharmacies, page, page_size)}
+
+
+
+@router.get("/stats")
+def get_public_stats():
+    """
+    Statistiques publiques pour la page d'accueil.
+    Retourne le nombre de pharmacies et boutiques partenaires.
+    """
+    with db_manager.get_master_session() as session:
+        tenants = session.query(Tenant).filter(Tenant.is_active == True).all()
+        
+        pharmacy_count = sum(1 for t in tenants if getattr(t, 'business_type', 'pharmacy') == 'pharmacy')
+        shop_count = sum(1 for t in tenants if getattr(t, 'business_type', 'pharmacy') == 'shop')
+        
+        return {
+            "pharmacies": pharmacy_count,
+            "shops": shop_count,
+            "total": pharmacy_count + shop_count,
+        }
