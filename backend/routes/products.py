@@ -2,6 +2,7 @@
 Routes - PostgreSQL Implementation
 """
 from fastapi import APIRouter, HTTPException, Depends, Query
+from sqlalchemy.exc import IntegrityError
 from typing import Optional
 from datetime import datetime, timezone, timedelta
 from auth import require_role
@@ -392,7 +393,13 @@ if DATABASE_TYPE == "postgresql":
         if product.get('stock', 0) > 0:
             raise HTTPException(status_code=400, detail="Impossible de supprimer ce produit : il a du stock. Vous pouvez le désactiver.")
         
-        success = repo.delete_by_id_str(product_id)
+        try:
+            success = repo.delete_by_id_str(product_id)
+        except IntegrityError:
+            raise HTTPException(status_code=409, detail=(
+                "Impossible de supprimer : il a déjà été utilisé (ventes, approvisionnements ou historique de prix) "
+                "et cet historique doit être conservé. Désactivez-le plutôt : il ne sera plus proposé à la vente."
+            ))
         if not success:
             raise HTTPException(status_code=404, detail="Produit non trouvé")
         

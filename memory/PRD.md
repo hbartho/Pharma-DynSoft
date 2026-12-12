@@ -1222,3 +1222,7 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Backend : imports/variables inutilisés supprimés (routes, services) ; scripts de test jetables supprimés (backend/tests/setup_*, cleanup_*, peek_*, toggle_*), test_reports/pytest
 - PriceManagement : correction des hooks appelés après un return conditionnel
 - /platform : onglets Pharmacies | Boutiques | Abonnements (abonnements inchangés) ; création pré-remplie selon l onglet ; textes boutique (toasts, dialogues, horaires)
+
+## 2026-12-12 — Messages
+- DELETE /api/products : 409 clair conseillant la désactivation si l article a un historique (IntegrityError capturée)
+- Abonnements : titre « pharmacies et boutiques », colonne « Commerce »

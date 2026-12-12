@@ -113,7 +113,7 @@ export const SubscriptionsPanel = () => {
       <div className="px-5 py-4 border-b flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-amber-100 rounded-lg"><Wallet className="w-5 h-5 text-amber-700" strokeWidth={1.5} /></div>
-          <div><h2 className="font-semibold text-slate-900">Abonnements annuels des pharmacies</h2><p className="text-xs text-slate-500">Avertissement {data.warning_days} j avant l'échéance · désactivation automatique {data.grace_days} j après</p></div>
+          <div><h2 className="font-semibold text-slate-900">Abonnements annuels des pharmacies et boutiques</h2><p className="text-xs text-slate-500">Avertissement {data.warning_days} j avant l'échéance · désactivation automatique {data.grace_days} j après</p></div>
         </div>
         <div className="flex gap-4 text-sm">
           <div className="text-right"><p className="text-xs text-slate-500">Encaissé cette année</p><p className="font-bold text-emerald-700" data-testid="subscriptions-paid-year">{fmtGNF(data.paid_this_year)}</p></div>
@@ -122,7 +122,7 @@ export const SubscriptionsPanel = () => {
         </div>
       </div>
       <table className="w-full text-sm">
-        <thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-5 py-2.5 font-medium">Pharmacie</th><th className="text-right px-4 py-2.5 font-medium">Montant annuel</th><th className="text-left px-4 py-2.5 font-medium">Statut</th><th className="text-left px-4 py-2.5 font-medium hidden md:table-cell">Couverte jusqu'au</th><th className="text-left px-4 py-2.5 font-medium hidden lg:table-cell">Dernier paiement</th><th className="px-4 py-2.5" /></tr></thead>
+        <thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-5 py-2.5 font-medium">Commerce</th><th className="text-right px-4 py-2.5 font-medium">Montant annuel</th><th className="text-left px-4 py-2.5 font-medium">Statut</th><th className="text-left px-4 py-2.5 font-medium hidden md:table-cell">Couverte jusqu'au</th><th className="text-left px-4 py-2.5 font-medium hidden lg:table-cell">Dernier paiement</th><th className="px-4 py-2.5" /></tr></thead>
         <tbody className="divide-y">{data.items.map((i) => {
           const st = STATUS[i.status] || STATUS.unconfigured; const Icon = st.icon;
           const danger = i.status === 'expired' || i.status === 'suspended';
