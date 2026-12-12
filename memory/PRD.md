@@ -1057,3 +1057,8 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 
 ## 2026-12 — Gestion des prix : pagination serveur
 - `GET /api/stock-lots/paginated?page&limit&search&supply_id` → `{items,total,page,limit,pages}` (tri : approvisionnement le plus récent, puis nom). Hook `useStockLotsPaginated` ; `PriceManagement.js` ne charge plus que la page courante (10 lots), la recherche et le filtre approvisionnement sont appliqués côté serveur. Mesuré sur t_noormin : ~1 s par page pour 2 006 lots, indépendant du volume. Les modifications de prix saisies restent conservées en changeant de page jusqu'à « Enregistrer ».
+
+## 2026-12 — Historique carte d'assuré + détail des retours dans le PDF assureur
+- `GET /api/insurance/members/{id}/history?start&end` : période par défaut = période du plafond (mois/année) sinon 12 mois ; renvoie ventes assurées (produits remboursables / non, statut, n° bordereau), retours (produits, part client / part assureur), totaux (ventes, part assurance, part client, rejets, avoirs, net assureur) et plafond (montant, consommé, restant).
+- UI : bouton « Historique » (icône horloge) sur chaque ligne de Clients assurés → `components/insurance/MemberHistoryDialog.js` (barre de plafond, cartes de synthèse, ventes dépliables, retours, filtre de dates).
+- PDF bordereau : sous chaque avoir, lignes des produits retournés avec « Remboursé au client / Part assureur » ; libellé « TOTAL AVOIRS » corrigé (était masqué par le span).

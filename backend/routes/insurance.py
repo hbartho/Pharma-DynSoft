@@ -86,6 +86,7 @@ def _statement_dict(s: InsuranceStatement, with_claims: bool = False) -> dict:
 def _credit_dict(c: InsuranceCredit) -> dict:
     return {
         "id": str(c.id), "insurer_id": str(c.insurer_id), "sale_number": c.sale_number, "return_number": c.return_number,
+        "return_id": str(c.return_id) if c.return_id else None,
         "beneficiary_name": c.beneficiary_name, "amount": float(c.amount or 0), "reason": c.reason, "status": c.status,
         "statement_id": str(c.statement_id) if c.statement_id else None,
         "created_at": c.created_at.isoformat() if c.created_at else None,
@@ -262,6 +263,88 @@ def member_by_customer(customer_id: str, current_user: dict = Depends(get_curren
         if not m:
             raise HTTPException(status_code=404, detail="Ce client n'a pas de carte d'assuré")
         return svc.member_dict(session, m)
+
+
+@router.get("/members/{member_id}/history")
+def member_history(member_id: str, start: Optional[str] = None, end: Optional[str] = None,
+                   current_user: dict = Depends(get_current_user)):
+    """Historique d'une carte d'assuré sur une période : ventes (avec produits), retours et plafond consommé."""
+    from database.models_tenant import SaleItem, SaleReturn
+    with _session() as session:
+        m = session.query(InsuredMember).filter(InsuredMember.id == _uuid(member_id, "Carte")).first()
+        if not m:
+            raise HTTPException(status_code=404, detail="Carte d'assuré non trouvée")
+        today = datetime.now(timezone.utc).date()
+        default_start = svc.period_start(m.ceiling_period) or (today - timedelta(days=365))
+        try:
+            d_start = date.fromisoformat(start) if start else default_start
+            d_end = date.fromisoformat(end) if end else today
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Dates invalides (AAAA-MM-JJ)")
+        if d_end < d_start:
+            raise HTTPException(status_code=400, detail="La date de fin est antérieure à la date de début")
+        since = datetime(d_start.year, d_start.month, d_start.day, tzinfo=timezone.utc)
+        until = datetime(d_end.year, d_end.month, d_end.day, tzinfo=timezone.utc) + timedelta(days=1)
+
+        claims = session.query(InsuranceClaim).filter(InsuranceClaim.member_id == m.id, InsuranceClaim.created_at >= since,
+                                                       InsuranceClaim.created_at < until).order_by(InsuranceClaim.created_at.desc()).all()
+        sale_ids = [c.sale_id for c in claims]
+        items_by_sale: dict = {}
+        if sale_ids:
+            for it in session.query(SaleItem).filter(SaleItem.sale_id.in_(sale_ids)).all():
+                items_by_sale.setdefault(str(it.sale_id), []).append({
+                    "product_name": it.product_name, "quantity": int(it.quantity or 0), "unit_price": float(it.unit_price or 0),
+                    "amount": float(it.final_subtotal if it.final_subtotal is not None else it.subtotal or 0),
+                    "refundable": not bool(getattr(it.product, "non_refundable", False)) if it.product else True,
+                })
+        statements = {str(s.id): s.statement_number for s in session.query(InsuranceStatement).filter(
+            InsuranceStatement.id.in_([c.statement_id for c in claims if c.statement_id])).all()} if any(c.statement_id for c in claims) else {}
+        sales = []
+        for c in claims:
+            d = _claim_dict(c)
+            d["sale_total"] = round(float(c.covered_amount) + float(c.patient_amount), 2)
+            d["statement_number"] = statements.get(str(c.statement_id)) if c.statement_id else None
+            d["items"] = items_by_sale.get(str(c.sale_id), [])
+            sales.append(d)
+
+        returns = []
+        all_member_sale_ids = [r[0] for r in session.query(InsuranceClaim.sale_id).filter(InsuranceClaim.member_id == m.id).all()]
+        if all_member_sale_ids:
+            sale_numbers = {str(c.sale_id): c.sale_number for c in session.query(InsuranceClaim).filter(InsuranceClaim.sale_id.in_(all_member_sale_ids)).all()}
+            for r in session.query(SaleReturn).filter(SaleReturn.sale_id.in_(all_member_sale_ids), SaleReturn.created_at >= since,
+                                                       SaleReturn.created_at < until).order_by(SaleReturn.created_at.desc()).all():
+                items = r.items or []
+                insurer_part = round(sum(float(i.get("insurer_refund") or 0) for i in items), 2)
+                returns.append({
+                    "id": str(r.id), "return_number": r.return_number, "sale_number": sale_numbers.get(str(r.sale_id)),
+                    "date": r.created_at.isoformat() if r.created_at else None, "reason": r.reason,
+                    "client_refund": float(r.total_refund or 0), "insurer_refund": insurer_part,
+                    "items": [{"product_name": i.get("product_name"), "quantity": int(i.get("quantity") or 0), "unit_price": float(i.get("unit_price") or 0),
+                               "client_refund": float(i.get("refund_amount") or 0), "insurer_refund": float(i.get("insurer_refund") or 0)} for i in items],
+                })
+
+        credits_in_period = float(session.query(func.coalesce(func.sum(InsuranceCredit.amount), 0.0)).filter(
+            InsuranceCredit.member_id == m.id, InsuranceCredit.created_at >= since, InsuranceCredit.created_at < until).scalar() or 0)
+        covered = sum(float(c.covered_amount) for c in claims)
+        rejected = sum(float(c.rejected_amount or 0) for c in claims)
+        return {
+            "member": svc.member_dict(session, m),
+            "period": {"start": d_start.isoformat(), "end": d_end.isoformat(), "ceiling_period": m.ceiling_period,
+                       "ceiling_period_start": (svc.period_start(m.ceiling_period) or d_start).isoformat() if m.ceiling_amount else None},
+            "totals": {
+                "sales_count": len(claims), "sales_total": round(sum(s["sale_total"] for s in sales), 2),
+                "covered": round(covered, 2), "patient": round(sum(float(c.patient_amount) for c in claims), 2),
+                "rejected": round(rejected, 2), "returns_count": len(returns),
+                "returns_client": round(sum(r["client_refund"] for r in returns), 2),
+                "returns_insurer": round(sum(r["insurer_refund"] for r in returns), 2),
+                "credits": round(credits_in_period, 2),
+                "net_insurer": round(covered - rejected - credits_in_period, 2),
+                "ceiling_amount": float(m.ceiling_amount) if m.ceiling_amount is not None else None,
+                "ceiling_used": round(svc.used_in_period(session, m), 2) if m.ceiling_amount else None,
+                "ceiling_remaining": svc.remaining_ceiling(session, m),
+            },
+            "sales": sales, "returns": returns,
+        }
 
 
 @router.post("/members")
@@ -555,7 +638,13 @@ def statement_pdf(statement_id: str, current_user: dict = Depends(require_role(A
         if insurer:
             insurer_lines += [x for x in (insurer.contact_name, insurer.address, insurer.phone, insurer.email) if x]
         # Détail des produits de chaque vente : remboursables / non remboursables
-        from database.models_tenant import SaleItem
+        from database.models_tenant import SaleItem, SaleReturn
+        return_items: dict = {}
+        credit_return_ids = [_uuid(c["return_id"]) for c in st.get("credits", []) if c.get("return_id")]
+        if credit_return_ids:
+            for r in session.query(SaleReturn).filter(SaleReturn.id.in_(credit_return_ids)).all():
+                return_items[str(r.id)] = [{"name": i.get("product_name"), "qty": int(i.get("quantity") or 0), "unit_price": float(i.get("unit_price") or 0),
+                                            "client": float(i.get("refund_amount") or 0), "insurer": float(i.get("insurer_refund") or 0)} for i in (r.items or [])]
         sale_ids = [_uuid(c["sale_id"]) for c in st["claims"]]
         items_by_sale: dict = {}
         if sale_ids:
@@ -633,11 +722,17 @@ def statement_pdf(statement_id: str, current_user: dict = Depends(require_role(A
                         ("LINEBELOW", (0, r), (-1, r), 0.6, colors.HexColor("#94a3b8"))]
     table.setStyle(TableStyle(table_style))
 
+    credit_item_rows, credit_head_rows = [], []
     if st.get("credits"):
         elements_credits = [["Date", "Retour", "Vente d'origine", "Bénéficiaire", "Motif", "Avoir"]]
         for cr in st["credits"]:
+            credit_head_rows.append(len(elements_credits))
             elements_credits.append([d(cr["created_at"]), cr["return_number"] or "", cr["sale_number"] or "", Paragraph(cr["beneficiary_name"] or "", cell), Paragraph(cr["reason"] or "", cell), f"- {gnf(cr['amount'])}"])
-        elements_credits.append(["", "", "", "", "TOTAL AVOIRS (déduits du bordereau)", f"- {gnf(st['credits_amount'])}"])
+            for it in return_items.get(str(cr.get("return_id") or ""), []):
+                credit_item_rows.append(len(elements_credits))
+                elements_credits.append(["", "", Paragraph(f"• {it['name']}", item_cell), Paragraph(f"{it['qty']} × {gnf(it['unit_price'])}", item_cell),
+                                         Paragraph(f"Remboursé au client : <b>{gnf(it['client'])}</b> &nbsp;·&nbsp; Part assureur : <b>{gnf(it['insurer'])}</b>", item_cell), ""])
+        elements_credits.append(["TOTAL AVOIRS (déduits du bordereau)", "", "", "", "", f"- {gnf(st['credits_amount'])}"])
     summary_rows = [["Total des créances", gnf(float(st["total_amount"]) + float(st.get("credits_amount") or 0))]]
     if st.get("credits_amount"):
         summary_rows.append(["Avoirs déduits (retours après règlement)", f"- {gnf(st['credits_amount'])}"])
@@ -654,7 +749,8 @@ def statement_pdf(statement_id: str, current_user: dict = Depends(require_role(A
             ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"), ("FONTSIZE", (0, 0), (-1, -1), 8), ("ALIGN", (5, 1), (5, -1), "RIGHT"),
             ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd5e1")), ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#fef3c7")),
             ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"), ("SPAN", (0, -1), (4, -1)), ("ALIGN", (0, -1), (4, -1), "RIGHT"),
-        ]))
+        ] + [("FONTNAME", (0, r), (-1, r), "Helvetica-Bold") for r in credit_head_rows]
+          + [x for r in credit_item_rows for x in (("TOPPADDING", (0, r), (-1, r), 1), ("BOTTOMPADDING", (0, r), (-1, r), 1))]))
         elements += [Spacer(1, 0.3 * cm), Paragraph("<b>Avoirs — retours effectués sur des ventes déjà réglées</b>", small), Spacer(1, 0.1 * cm), ct]
     elements += [Spacer(1, 0.3 * cm), summary]
     if st["payments"]:

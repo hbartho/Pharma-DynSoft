@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Pencil, Trash2, Search, CreditCard, UserPlus, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, CreditCard, UserPlus, X, History } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../../services/api';
 import { Button } from '../ui/button';
@@ -9,6 +9,7 @@ import { Label } from '../ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { apiError, formatGNF, RELATIONSHIPS } from './common';
+import { MemberHistoryDialog } from './MemberHistoryDialog';
 
 const EMPTY = { customer_id: '', insurer_id: '', employer_id: '', card_number: '', coverage_rate: '80', ceiling_amount: '', ceiling_period: 'none', valid_from: '', valid_until: '', notes: '' };
 const EMPTY_DEP = { name: '', relationship_type: 'enfant', birth_date: '' };
@@ -80,6 +81,7 @@ export const MembersTab = ({ canEdit, canDelete }) => {
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [historyMember, setHistoryMember] = useState(null);
   const [customer, setCustomer] = useState(null);
   const [form, setForm] = useState(EMPTY);
   const [newDeps, setNewDeps] = useState([]);
@@ -171,6 +173,7 @@ export const MembersTab = ({ canEdit, canDelete }) => {
                   <td className="px-4 py-3 text-right hidden lg:table-cell text-slate-700">{m.ceiling_amount ? `${formatGNF(m.remaining_ceiling)} / ${m.ceiling_period === 'month' ? 'mois' : 'an'}` : '—'}</td>
                   <td className="px-4 py-3 text-right">{m.dependents.length}</td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <Button variant="ghost" size="sm" onClick={() => setHistoryMember(m)} title="Historique de la carte" data-testid={`history-member-${m.id}`}><History className="w-4 h-4" /></Button>
                     {canEdit && <Button variant="ghost" size="sm" onClick={() => openEdit(m)} data-testid={`edit-member-${m.id}`}><Pencil className="w-4 h-4" /></Button>}
                     {canDelete && <Button variant="ghost" size="sm" className="text-red-600" onClick={() => window.confirm(`Supprimer la carte de ${m.customer_name} ?`) && remove.mutate(m.id)} data-testid={`delete-member-${m.id}`}><Trash2 className="w-4 h-4" /></Button>}
                   </td>
@@ -180,6 +183,7 @@ export const MembersTab = ({ canEdit, canDelete }) => {
         </table>
       </div>
 
+      <MemberHistoryDialog member={historyMember} onClose={() => setHistoryMember(null)} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{editing ? 'Modifier la carte d’assuré' : 'Nouvelle carte d’assuré'}</DialogTitle></DialogHeader>
