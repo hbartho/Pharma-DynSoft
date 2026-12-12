@@ -1208,3 +1208,6 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Logo de reçu par défaut boutique : /images/receipt-logo-shop.svg
 - Libellés boutique (articles/boutique/Vendeur/Gérant) : Products, Dashboard, Reports, Settings (switch "de garde" masqué), Users, ShiftSchedules, Supplies, Inventory, Sales, OpeningHoursEditor, LocalServerCard, SubscriptionBanner, CloudSyncCard
 - Fix backend : GET /api/products 500 si min_stock null (boutiques)
+
+## 2026-12-12 — Fond accueil boutique
+- Image rayon de magasin (src/images/shop-login-bg.jpg, Unsplash, stockée localement) en mode Boutique, voile bleu allégé

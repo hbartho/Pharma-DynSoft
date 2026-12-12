@@ -10,6 +10,7 @@ import { Building2, KeyRound, Eye, EyeOff, AlertCircle, Mail, Lock, LogIn, Zap, 
 import { toast } from 'sonner';
 import api from '../services/api';
 import loginBg from '../images/pharmacy-login-bg.jpg';
+import shopBg from '../images/shop-login-bg.jpg';
 import { PharmacyFinder } from '../components/PharmacyFinder';
 import { TwoFactorStep } from '../components/TwoFactorStep';
 
@@ -50,7 +51,7 @@ const THEMES = {
     name: 'DynShop',
     tagline: 'Gestion complète de votre commerce avec fonctionnement offline',
     loginTagline: 'Accédez à votre compte DynShop',
-    bgGradient: 'from-sky-900/90 to-blue-900/90',
+    bgGradient: 'from-sky-950/85 via-sky-900/70 to-blue-900/60',
     bgColor: 'bg-sky-900',
     primaryColor: 'bg-sky-500',
     accentColor: 'text-sky-600',
@@ -342,7 +343,7 @@ const Login = () => {
   return (
     <div className={`min-h-screen flex ${theme.bgColor} transition-colors duration-500`} style={{ fontFamily: 'Inter, sans-serif' }}>
       {/* Panneau gauche : image + recherche publique (Pharmacie) ou présentation (Boutique) */}
-      <div className="hidden lg:flex lg:w-[61%] relative bg-cover bg-center" style={{ backgroundImage: `url(${loginBg})` }}>
+      <div className="hidden lg:flex lg:w-[61%] relative bg-cover bg-center" style={{ backgroundImage: `url(${mode === 'shop' ? shopBg : loginBg})` }}>
         <div className={`absolute inset-0 bg-gradient-to-br ${theme.bgGradient} transition-all duration-500`} />
         <div className="relative z-10 flex flex-col justify-between w-full px-10 xl:px-14 py-10 text-white">
           {/* Header avec switch et stats */}
