@@ -5,7 +5,12 @@ import { queryClient } from './lib/queryClient';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ConfirmProvider } from './components/ConfirmDialog';
 import { OfflineProvider } from './contexts/OfflineContext';
-import { SettingsProvider } from './contexts/SettingsContext';
+import { SettingsProvider, useSettings } from './contexts/SettingsContext';
+
+const PharmacyOnly = ({ children }) => {
+  const { isShop } = useSettings();
+  return isShop ? <Navigate to="/" replace /> : children;
+};
 import { Toaster } from './components/ui/sonner';
 import { initDB } from './services/indexedDB';
 import { autoSync } from './services/syncService';
@@ -261,7 +266,7 @@ const AppRoutes = () => {
         path="/insurance"
         element={
           <RoleProtectedRoute allowedRoles={['admin', 'pharmacien', 'caissier']}>
-            <Insurance />
+            <PharmacyOnly><Insurance /></PharmacyOnly>
           </RoleProtectedRoute>
         }
       />
@@ -269,7 +274,7 @@ const AppRoutes = () => {
         path="/insurance-claims"
         element={
           <RoleProtectedRoute allowedRoles={['admin']}>
-            <InsuranceClaims />
+            <PharmacyOnly><InsuranceClaims /></PharmacyOnly>
           </RoleProtectedRoute>
         }
       />

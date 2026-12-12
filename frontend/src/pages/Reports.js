@@ -27,6 +27,7 @@ const Reports = () => {
 
   const { salesData, chartData, isLoading } = useChartData(range);
   const { data: settings } = useSettingsQuery();
+  const brandColor = settings?.business_type === 'shop' ? "#0369A1" : "#0F766E";
 
   const periodLabel = `${range.start} → ${range.end}`;
 
@@ -150,7 +151,7 @@ const Reports = () => {
                       }}
                       formatter={(value) => [formatAmount(value), 'Revenu']}
                     />
-                    <Line type="monotone" dataKey="revenue" stroke="#0F766E" strokeWidth={2} dot={{ fill: '#0F766E' }} />
+                    <Line type="monotone" dataKey="revenue" stroke={brandColor} strokeWidth={2} dot={{ fill: brandColor }} />
                   </LineChart>
                 </ResponsiveContainer>
               ) : (

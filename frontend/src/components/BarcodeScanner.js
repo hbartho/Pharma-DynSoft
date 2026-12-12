@@ -117,7 +117,7 @@ const BarcodeScanner = ({ onScan, onClose }) => {
           justifyContent: 'space-between',
           padding: '1rem',
           borderBottom: '1px solid #e2e8f0',
-          background: 'linear-gradient(to right, #0d9488, #0f766e)',
+          background: 'linear-gradient(to right, rgb(var(--brand-600)), rgb(var(--brand-700)))',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'white' }}>
             <ScanLine style={{ width: '20px', height: '20px' }} />
@@ -161,7 +161,7 @@ const BarcodeScanner = ({ onScan, onClose }) => {
                 alignItems: 'center',
                 justifyContent: 'center',
               }}>
-                <Camera style={{ width: '40px', height: '40px', color: '#0d9488' }} />
+                <Camera style={{ width: '40px', height: '40px', color: 'rgb(var(--brand-600))' }} />
               </div>
               <p style={{ color: '#475569', marginBottom: '1rem' }}>
                 Cliquez sur le bouton ci-dessous pour activer la caméra et scanner un code-barres
@@ -177,7 +177,7 @@ const BarcodeScanner = ({ onScan, onClose }) => {
                   alignItems: 'center',
                   gap: '0.5rem',
                   padding: '0.75rem 1.5rem',
-                  backgroundColor: '#0d9488',
+                  backgroundColor: 'rgb(var(--brand-600))',
                   color: 'white',
                   border: 'none',
                   borderRadius: '8px',
@@ -186,8 +186,8 @@ const BarcodeScanner = ({ onScan, onClose }) => {
                   cursor: 'pointer',
                   transition: 'background-color 0.2s',
                 }}
-                onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#0f766e'}
-                onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#0d9488'}
+                onMouseOver={(e) => e.currentTarget.style.backgroundColor = 'rgb(var(--brand-700))'}
+                onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'rgb(var(--brand-600))'}
               >
                 <Camera style={{ width: '18px', height: '18px' }} />
                 Activer la caméra

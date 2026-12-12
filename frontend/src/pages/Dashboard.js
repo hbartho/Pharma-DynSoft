@@ -167,7 +167,7 @@ const Dashboard = () => {
                     }}
                     formatter={(value) => [formatAmount(value), 'Revenu']}
                   />
-                  <Bar dataKey="revenue" fill="#0F766E" radius={[8, 8, 0, 0]} />
+                  <Bar dataKey="revenue" fill={isShop ? "#0369A1" : "#0F766E"} radius={[8, 8, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (

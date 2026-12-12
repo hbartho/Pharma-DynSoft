@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import api from '../services/api';
+import { useAuth } from './AuthContext';
 import { formatCurrency, getCurrencySymbol } from '../services/currencyService';
 import { setAppTimezone } from '../services/dateService';
 import { getVocabulary, getRoleLabel, isFeatureEnabled, getAppName } from '../config/businessVocabulary';
@@ -169,9 +170,27 @@ export const SettingsProvider = ({ children }) => {
     };
   }, [settings]);
 
+  const { user } = useAuth();
+  const userKey = user ? `${user.id || user.email}-${user.tenant_id || user.tenant_slug || ''}` : null;
+
+  // Recharger les settings à chaque connexion / changement de compte
   useEffect(() => {
-    // Charger les settings au démarrage
-    loadSettings();
+    if (userKey) {
+      loadSettings(true);
+    } else {
+      localStorage.removeItem('app_settings');
+      setSettings(DEFAULT_SETTINGS);
+      setLastFetchTime(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userKey]);
+
+  // Thème couleur : bleu ciel pour les boutiques connectées
+  useEffect(() => {
+    document.documentElement.classList.toggle('theme-shop', !!userKey && settings.business_type === 'shop');
+  }, [userKey, settings.business_type]);
+
+  useEffect(() => {
     
     // Écouter les changements de storage (login/logout)
     const handleStorageChange = (e) => {
