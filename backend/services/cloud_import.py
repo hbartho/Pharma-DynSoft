@@ -42,6 +42,26 @@ def _upsert_master(conn, table, rows, conflict_col: str):
         conn.execute(stmt)
 
 
+def purge_foreign_tenants(slug: str, schema: str) -> list:
+    """Serveur dédié : ne garde que le commerce importé (autres commerces, comptes et schémas)."""
+    if not (slug and schema) or schema == "public":
+        return []
+    with db_manager.schema_engine("public").begin() as conn:
+        removed = [r[0] for r in conn.execute(text("SELECT name FROM public.tenants WHERE slug <> :s"), {"s": slug}).fetchall()]
+        conn.execute(text("DELETE FROM public.user_directory WHERE tenant_slug IS NOT NULL AND tenant_slug <> :s"), {"s": slug})
+        conn.execute(text("DELETE FROM public.sync_state WHERE slug <> :s"), {"s": slug})
+        conn.execute(text("DELETE FROM public.tenants WHERE slug <> :s"), {"s": slug})
+        others = [r[0] for r in conn.execute(text(
+            "SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 't\\_%' AND schema_name <> :sc"), {"sc": schema}).fetchall()]
+        for name in others:
+            conn.execute(text(f'DROP SCHEMA IF EXISTS "{name}" CASCADE'))
+    for name in others:
+        db_manager._schema_session_factories.pop(name, None)
+    if removed or others:
+        logger.info(f"Serveur dédié à {slug} : commerces retirés {removed or '-'}, schémas supprimés {others or '-'}")
+    return removed
+
+
 def import_from_cloud(force: bool = False) -> Dict[str, Any]:
     if not cloud_sync.LOCAL_ENABLED:
         raise RuntimeError("CLOUD_SYNC_URL / CLOUD_SYNC_SLUG / CLOUD_SYNC_TOKEN requis")
@@ -106,6 +126,7 @@ def import_from_cloud(force: bool = False) -> Dict[str, Any]:
             t["is_active"] = True
         _upsert_master(conn, Tenant.__table__, tenants, "slug")
         _upsert_master(conn, UserDirectory.__table__, master_rows.get("user_directory") or [], "email")
+    purge_foreign_tenants(slug, schema)
 
     now = datetime.now(timezone.utc)
     exported_at = datetime.fromisoformat(meta["exported_at"]) if meta.get("exported_at") else now
