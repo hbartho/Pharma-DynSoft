@@ -310,11 +310,11 @@ const Settings = () => {
         </div>
 
         <Tabs value={activeTab} onValueChange={setTab} data-testid="settings-tabs">
-          <TabsList className="h-auto flex-wrap justify-start gap-1">
-            {isLocalServer && <TabsTrigger value="local" data-testid="settings-tab-local"><Server className="w-4 h-4 mr-2" strokeWidth={1.5} />Serveur local</TabsTrigger>}
-            <TabsTrigger value="general" data-testid="settings-tab-general"><Building2 className="w-4 h-4 mr-2" strokeWidth={1.5} />Informations générales et horaires</TabsTrigger>
-            <TabsTrigger value="offline" data-testid="settings-tab-offline"><Wifi className="w-4 h-4 mr-2" strokeWidth={1.5} />Mode Hors Ligne (PWA)</TabsTrigger>
-            <TabsTrigger value="other" data-testid="settings-tab-other"><SettingsIcon className="w-4 h-4 mr-2" strokeWidth={1.5} />Autres</TabsTrigger>
+          <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-none bg-transparent p-0 border-b-2 border-teal-600">
+            {isLocalServer && <TabsTrigger value="local" data-testid="settings-tab-local" className="rounded-none rounded-t-lg px-5 py-2.5 text-sm font-semibold border border-b-0 border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 data-[state=active]:bg-teal-600 data-[state=active]:border-teal-600 data-[state=active]:text-white data-[state=active]:shadow-none"><Server className="w-4 h-4 mr-2" strokeWidth={1.5} />Serveur local</TabsTrigger>}
+            <TabsTrigger value="general" data-testid="settings-tab-general" className="rounded-none rounded-t-lg px-5 py-2.5 text-sm font-semibold border border-b-0 border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 data-[state=active]:bg-teal-600 data-[state=active]:border-teal-600 data-[state=active]:text-white data-[state=active]:shadow-none"><Building2 className="w-4 h-4 mr-2" strokeWidth={1.5} />Informations générales et horaires</TabsTrigger>
+            <TabsTrigger value="offline" data-testid="settings-tab-offline" className="rounded-none rounded-t-lg px-5 py-2.5 text-sm font-semibold border border-b-0 border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 data-[state=active]:bg-teal-600 data-[state=active]:border-teal-600 data-[state=active]:text-white data-[state=active]:shadow-none"><Wifi className="w-4 h-4 mr-2" strokeWidth={1.5} />Mode Hors Ligne (PWA)</TabsTrigger>
+            <TabsTrigger value="other" data-testid="settings-tab-other" className="rounded-none rounded-t-lg px-5 py-2.5 text-sm font-semibold border border-b-0 border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 data-[state=active]:bg-teal-600 data-[state=active]:border-teal-600 data-[state=active]:text-white data-[state=active]:shadow-none"><SettingsIcon className="w-4 h-4 mr-2" strokeWidth={1.5} />Autres</TabsTrigger>
           </TabsList>
 
           {isLocalServer && (
