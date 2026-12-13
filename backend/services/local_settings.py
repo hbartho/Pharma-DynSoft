@@ -97,16 +97,16 @@ def set_value(key: str, value: str):
     refresh()
 
 
-def persist_from_env() -> int:
-    """Copie en base toutes les clés gérées présentes (non vides) dans l'environnement."""
+def persist_from_env(copy_env: bool = True) -> int:
+    """Copie en base toutes les clés gérées présentes (non vides) dans l'environnement ; génère la clé JWT si absente."""
     n = 0
-    for key in MANAGED_KEYS:
+    for key in (MANAGED_KEYS if copy_env else ()):
         value = (os.environ.get(key) or "").strip()
         if value:
             set_value(key, value)
             n += 1
     two_fa = (os.environ.get("TWO_FACTOR_SMS") or "").strip()
-    if two_fa and not (os.environ.get("TWO_FACTOR_ENABLED") or "").strip():
+    if copy_env and two_fa and not (os.environ.get("TWO_FACTOR_ENABLED") or "").strip():
         set_value("TWO_FACTOR_ENABLED", "1" if two_fa.lower() in ("1", "true", "yes", "on", "o", "oui") else "0")
         n += 1
     if not get("JWT_SECRET_KEY"):

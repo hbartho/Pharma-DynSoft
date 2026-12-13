@@ -1,6 +1,6 @@
-"""Initialise une installation locale : tables du schéma public + super admin DynSoft.
+"""Initialise une installation locale : tables et migrations du schéma public et du schéma du commerce.
 Idempotent : peut être relancé à chaque démarrage du conteneur backend.
-Variables : DATABASE_URL (ou SUPABASE_URL), SUPERADMIN_EMAIL, SUPERADMIN_PASSWORD.
+Variables : DATABASE_URL (ou SUPABASE_URL), TENANT_SCHEMA.
 """
 import os
 import sys
@@ -29,9 +29,6 @@ def main():
     from database.config import db_manager, USE_SUPABASE
     import database.models_master  # noqa: F401
     import database.models_tenant  # noqa: F401
-    from database.models_master import UserDirectory
-    from database.directory import upsert_directory_entry
-    from auth import hash_password
 
     if not USE_SUPABASE:
         raise SystemExit("DATABASE_URL manquant : le mode local requiert une URL PostgreSQL unique")
@@ -58,26 +55,7 @@ def main():
                 print(f"Pharmacie {tenant.slug} réactivée (serveur dédié)")
             elif tenant and not tenant.is_active:
                 print(f"Pharmacie {tenant.slug} désactivée par le cloud : reste désactivée en local")
-
-    with db_manager.get_master_session() as session:
-        has_super_admin = session.query(UserDirectory).filter(
-            UserDirectory.is_super_admin.is_(True)
-        ).first() is not None
-
-    if has_super_admin:
-        print("Super admin déjà présent : aucun compte créé")
-        return
-
-    email = (os.environ.get("SUPERADMIN_EMAIL") or "").strip().lower()
-    password = os.environ.get("SUPERADMIN_PASSWORD") or ""
-    if not email or len(password) < 8:
-        print("SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD (8 caractères min.) absents : super admin non créé")
-        return
-
-    if not upsert_directory_entry(email, tenant_slug=None, is_super_admin=True,
-                                  password_hash=hash_password(password), name="DynSoft"):
-        raise SystemExit("Echec de la création du super admin")
-    print(f"Super admin créé : {email}")
+    # Super admin : enregistré par scripts/local_install.py finalize (.env) ou importé du cloud
 
 
 if __name__ == "__main__":

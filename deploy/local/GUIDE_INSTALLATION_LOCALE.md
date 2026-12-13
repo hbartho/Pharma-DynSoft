@@ -67,7 +67,8 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
    | `APP_PORT` | Port d'accès (80 par défaut → `http://IP` sans préciser de port) |
    | `TWO_FACTOR_SMS` | Double authentification par SMS des admins : `1` = actif, `0` = désactivé (voir § Double authentification) |
 
-   Le super admin n'est créé que si la base est vide (pas de compte super admin existant).
+   Avec `CLOUD_IMPORT_ON_START=0`, ce compte remplace le super admin déjà en base. Avec `CLOUD_IMPORT_ON_START=1`,
+   ce sont les accès super admin du cloud qui sont importés et ces deux valeurs sont ignorées.
 4. Relancer `install.bat` / `./install.sh`. La première construction prend 5 à 15 minutes
    (téléchargement des images Docker : Internet nécessaire **une seule fois**).
 5. Ouvrir `http://localhost` sur le PC serveur : la page de connexion s'affiche.
@@ -79,7 +80,13 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
 - `CLOUD_IMPORT_ON_START=1` : les données de la pharmacie sont importées depuis le cloud (exige `TENANT_SCHEMA`,
   `CLOUD_SYNC_URL`, `CLOUD_SYNC_SLUG` et `CLOUD_SYNC_TOKEN`) ; les données locales sont remplacées.
   L'import n'a lieu qu'une fois par installation, jamais à un simple redémarrage du PC.
-- `CLOUD_IMPORT_ON_START=0` : aucun import, la base locale est conservée telle quelle.
+- **Vérification du jeton** : l'installation contacte d'abord le cloud avec `CLOUD_SYNC_TOKEN` (valeur du `.env`, sinon celle
+  déjà en base). Jeton valide → **toutes les valeurs remplies du `.env` remplacent celles en base** (un champ vide garde la
+  valeur en base). Jeton refusé ou cloud injoignable → **installation abandonnée, base inchangée**.
+- `CLOUD_IMPORT_ON_START=1` importe uniquement le schéma du commerce (`TENANT_SCHEMA`) et, du schéma `public`, seulement
+  la fiche du commerce, ses comptes et **les accès super admin du cloud** (ils remplacent ceux du serveur local).
+- `CLOUD_IMPORT_ON_START=0` : aucun import, les données locales sont conservées ; seuls les paramètres du `.env` sont appliqués.
+- Un simple redémarrage du PC (`.env` déjà réduit) ne contacte pas le cloud et ne modifie rien.
 - Base Docker existante : ses accès PostgreSQL (`POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` du `.env`) sont repris.
   Si l'import échoue (jeton, pharmacie, Internet), **l'installation est abandonnée** : corrigez le `.env`
   et relancez.
@@ -93,7 +100,7 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
 
 ## 6. Créer la pharmacie
 
-1. Se connecter avec le compte super admin défini dans `.env`.
+1. Se connecter avec le compte super admin (celui du cloud si importé, sinon celui du `.env`).
 2. Aller sur `/platform` → **Nouvelle pharmacie** : nom, slug, compte admin local.
 3. L'admin local se connecte ensuite et crée ses employés, produits, fournisseurs…
 
