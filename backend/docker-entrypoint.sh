@@ -1,7 +1,8 @@
 #!/bin/sh
-# Démarrage du backend DynPharma. Aucun paramètre sensible dans un .env :
+# Démarrage du backend DynPharma.
 #  - mot de passe PostgreSQL et clé maître : secrets Docker (deploy/local/secrets/)
-#  - pharmacie, jeton cloud, SMS, JWT : table public.local_settings (chiffrée), remplie par l'assistant web au premier démarrage
+#  - commerce, jeton cloud, SMS, JWT : deploy/local/.env (installateur .exe ou saisie), copiés chiffrés dans public.local_settings ;
+#    une valeur vide dans le .env conserve la valeur en base. Sans commerce dans le .env : assistant web de secours.
 set -e
 
 if [ -z "$POSTGRES_PASSWORD" ] && [ -n "$POSTGRES_PASSWORD_FILE" ] && [ -s "$POSTGRES_PASSWORD_FILE" ]; then
@@ -45,6 +46,13 @@ python scripts/init_local_db.py
 while :; do
   # Paramètres de démarrage lus en base (TENANT_SCHEMA, UVICORN_WORKERS) ; un ancien .env est repris puis mémorisé en base
   eval "$(python scripts/local_install.py env)"
+
+  if [ "$DYNPHARMA_INSTALLED" != "1" ] && [ "$LOCAL_SERVER" = "1" ] && [ -z "$AUTO_INSTALL_TRIED" ]; then
+    AUTO_INSTALL_TRIED=1
+    if python scripts/local_install.py auto; then
+      continue
+    fi
+  fi
 
   if [ "$DYNPHARMA_INSTALLED" = "1" ] || [ "$LOCAL_SERVER" != "1" ]; then
     if [ -n "$TENANT_SCHEMA" ]; then

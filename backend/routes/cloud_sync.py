@@ -102,18 +102,7 @@ def cloud_license(slug: str, x_sync_token: str = Header(default="")):
     return {"slug": slug, "name": tenant.name, "is_active": is_active,
             "schema": tenant.database_name or tenant_schema_name(slug),
             "message": message,
-            "subscription": {k: subscription.get(k) for k in ("status", "paid_until", "days_left", "warning_days", "grace_days", "next_period", "annual_fee")},
-            "sms_defaults": _sms_defaults()}
-
-
-def _sms_defaults() -> dict:
-    """Identifiants SMS Orange par défaut de DynSoft, transmis au serveur local lors de l'installation (jeton requis)."""
-    import os
-    cid, secret = os.environ.get("ORANGE_SMS_CLIENT_ID", ""), os.environ.get("ORANGE_SMS_CLIENT_SECRET", "")
-    if not (cid and secret):
-        return {}
-    return {"provider": "orange", "client_id": cid, "client_secret": secret,
-            "sender": os.environ.get("ORANGE_SMS_SENDER") or "tel:+2240000"}
+            "subscription": {k: subscription.get(k) for k in ("status", "paid_until", "days_left", "warning_days", "grace_days", "next_period", "annual_fee")}}
 
 
 @router.get("/{slug}/state")

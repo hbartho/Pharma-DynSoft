@@ -4,6 +4,7 @@
   python scripts/local_install.py preflight   → 'update' | 'setup' (serveur local non installé : assistant web) | 'first-install' (serveur multi-pharmacies)
   python scripts/local_install.py finalize    → copie les éventuels paramètres d'environnement en base et marque l'installation terminée
   python scripts/local_install.py status      → 'installed' | 'not-installed'
+  python scripts/local_install.py auto        → 1re installation sans assistant si le .env contient CLOUD_SYNC_URL/SLUG/TOKEN et TENANT_SCHEMA
 """
 import os
 import sys
@@ -113,8 +114,39 @@ def finalize() -> int:
     return 0
 
 
+def auto_install() -> int:
+    """Le .env (installateur .exe ou saisie manuelle) contient le commerce : vérification cloud, import, installation."""
+    import subprocess
+    if local_settings.is_installed():
+        return 0
+    missing = [k for k in ("CLOUD_SYNC_URL", "CLOUD_SYNC_SLUG", "CLOUD_SYNC_TOKEN", "TENANT_SCHEMA") if not (os.environ.get(k) or "").strip()]
+    if missing:
+        print(f"Installation automatique impossible ({', '.join(missing)} vide dans le .env) : assistant web de secours")
+        return 1
+    problems = _check_cloud_access()
+    if problems:
+        for p in problems:
+            print(f"ERREUR : {p}")
+        print("Installation automatique abandonnée : corrigez le .env ou utilisez l'assistant web")
+        return 1
+    local_settings.persist_from_env()
+    for key, default in (("CLOUD_SYNC_HOUR", "4"), ("CLOUD_IMPORT_ON_START", "0"), ("TWO_FACTOR_SMS_PROVIDER", "orange"),
+                         ("ORANGE_SMS_SENDER", "tel:+2240000"), ("UVICORN_WORKERS", "2")):
+        if not local_settings.get(key):
+            local_settings.set_value(key, default)
+    rc = subprocess.call([sys.executable, os.path.join(os.path.dirname(__file__), "import_from_cloud.py"), "--force"])
+    if rc != 0:
+        print("Import depuis le cloud échoué : assistant web de secours")
+        return 1
+    local_settings.mark_installed()
+    print("Installation automatique terminée")
+    return 0
+
+
 def main():
     cmd = (sys.argv[1] if len(sys.argv) > 1 else "status").lower()
+    if cmd == "auto":
+        sys.exit(auto_install())
     if cmd == "preflight":
         sys.exit(preflight())
     if cmd == "env":

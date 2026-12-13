@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Installation / mise à jour de DynPharma en local (Linux / macOS) — sans fichier .env.
-# Les secrets (mot de passe PostgreSQL, clé de chiffrement) sont générés ici dans secrets/ ; la pharmacie, le jeton cloud
-# et les options sont saisis dans l'assistant web au premier démarrage et enregistrés chiffrés en base.
+# Installation / mise à jour de DynPharma - DynShop en local (Linux / macOS).
+# Paramètres dans .env (copie de env.example.txt) : les valeurs sensibles sont copiées chiffrées en base au démarrage
+# puis effacées du .env. Une valeur vide conserve la valeur existante en base.
 set -e
 cd "$(dirname "$0")"
 
@@ -12,6 +12,34 @@ fi
 
 randtoken() { openssl rand -hex "$1" 2>/dev/null || head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 mkdir -p secrets backups && chmod 700 secrets
+
+DB_EXISTS=0
+docker volume inspect dynpharma_pgdata >/dev/null 2>&1 && DB_EXISTS=1
+
+if [ ! -f .env ]; then
+  cp env.example.txt .env
+  chmod 600 .env
+  if [ "$DB_EXISTS" = "1" ]; then
+    # Installation existante sans .env : on garde l'ancien utilisateur / nom de base
+    sed -i.bak -e 's/^POSTGRES_USER=.*/POSTGRES_USER=dynpharma/' -e 's/^POSTGRES_DB=.*/POSTGRES_DB=dynpharma/' .env && rm -f .env.bak
+  fi
+  echo "Fichier .env créé depuis env.example.txt."
+  echo "Complétez-le (TENANT_SCHEMA, CLOUD_SYNC_SLUG, CLOUD_SYNC_TOKEN, SUPERADMIN_EMAIL / PASSWORD...) puis relancez ./install.sh."
+  echo "Mise à jour : laissez vide ce qui ne change pas (la valeur en base est conservée)."
+  exit 0
+fi
+chmod 600 .env
+
+envval() { grep -E "^$1=" .env | head -1 | cut -d= -f2- | tr -d '\r'; }
+PG_USER=$(envval POSTGRES_USER); PG_DB=$(envval POSTGRES_DB); PORT=$(envval APP_PORT)
+if [ -z "$PG_USER" ]; then PG_USER=postgres; [ "$DB_EXISTS" = "1" ] && PG_USER=dynpharma; fi
+if [ -z "$PG_DB" ]; then PG_DB=postgres; [ "$DB_EXISTS" = "1" ] && PG_DB=dynpharma; fi
+PORT=${PORT:-80}
+export POSTGRES_USER="$PG_USER" POSTGRES_DB="$PG_DB" APP_PORT="$PORT"
+
+if [ -n "$(envval POSTGRES_PASSWORD)" ] && [ ! -s secrets/db_password ]; then
+  printf '%s' "$(envval POSTGRES_PASSWORD)" > secrets/db_password
+fi
 if [ ! -s secrets/db_password ]; then
   printf '%s' "$(randtoken 24)" > secrets/db_password
   echo "Mot de passe PostgreSQL généré dans secrets/db_password (fichier protégé)."
@@ -22,19 +50,6 @@ if [ ! -s secrets/master_key ]; then
 fi
 chmod 600 secrets/db_password secrets/master_key
 
-# Ancienne installation configurée par .env : on ne garde que les 3 valeurs non sensibles dont Docker a besoin, le reste est en base
-PG_USER=dynpharma; PG_DB=dynpharma; PORT=80
-if [ -f .env ]; then
-  envval() { grep -E "^$1=" .env | head -1 | cut -d= -f2- | tr -d '\r'; }
-  [ -n "$(envval POSTGRES_USER)" ] && PG_USER=$(envval POSTGRES_USER)
-  [ -n "$(envval POSTGRES_DB)" ] && PG_DB=$(envval POSTGRES_DB)
-  [ -n "$(envval APP_PORT)" ] && PORT=$(envval APP_PORT)
-  LEGACY_SCHEMA=$(envval TENANT_SCHEMA); LEGACY_WORKERS=$(envval UVICORN_WORKERS)
-  if [ -n "$(envval POSTGRES_PASSWORD)" ]; then printf '%s' "$(envval POSTGRES_PASSWORD)" > secrets/db_password; fi
-  grep -E '^(POSTGRES_USER|POSTGRES_DB|APP_PORT)=' .env > .env.tmp || true
-  if [ -s .env.tmp ]; then mv .env.tmp .env; echo "Fichier .env réduit aux valeurs non sensibles (utilisateur/nom de base, port)."; else rm -f .env.tmp .env; echo "Fichier .env supprimé (plus nécessaire)."; fi
-fi
-
 echo "Démarrage de la base de données..."
 docker compose up -d db
 for i in $(seq 1 30); do
@@ -42,50 +57,18 @@ for i in $(seq 1 30); do
   sleep 2
 done
 if ! docker compose exec -T db pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2>&1; then
-  echo "La base de données ne répond pas (fichier secrets/db_password modifié après une première installation ?)."
+  echo "La base de données ne répond pas (POSTGRES_USER / POSTGRES_DB ou secrets/db_password modifiés après une première installation ?)."
   exit 1
-fi
-
-if [ -n "$LEGACY_SCHEMA" ]; then
-  # Paramètres de démarrage autrefois dans .env → table local_settings (le backend les lit en base)
-  docker compose exec -T db psql -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 >/dev/null <<SQL
-CREATE TABLE IF NOT EXISTS public.local_settings (key VARCHAR(100) PRIMARY KEY, value TEXT, updated_at TIMESTAMPTZ);
-INSERT INTO public.local_settings (key, value, updated_at) VALUES ('TENANT_SCHEMA', '$LEGACY_SCHEMA', now())
-  ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
-INSERT INTO public.local_settings (key, value, updated_at) VALUES ('UVICORN_WORKERS', '${LEGACY_WORKERS:-2}', now())
-  ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
-SQL
-  echo "Pharmacie $LEGACY_SCHEMA enregistrée en base (le .env n'est plus utilisé pour la configuration)."
 fi
 
 installed() { docker compose exec -T db psql -U "$PG_USER" -d "$PG_DB" -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2>/dev/null | tr -d '[:space:]'; }
 
-# Première installation : identifiant du commerce, nom de la base, jeton et options (pré-remplissent l'assistant web)
-mkdir -p prefill && chmod 700 prefill
-if [ -z "$(installed)" ] && [ -z "$LEGACY_SCHEMA" ] && [ ! -s prefill/setup.env ] && [ -t 0 ]; then
-  echo
-  echo "=== Paramètres du commerce (fournis par DynSoft, Entrée pour saisir plus tard dans le navigateur) ==="
-  read -r -p "Identifiant du commerce (CLOUD_SYNC_SLUG, ex. test) : " P_SLUG
-  read -r -p "Nom de la base (TENANT_SCHEMA, ex. t_test) : " P_SCHEMA
-  read -r -s -p "Jeton de synchronisation (masqué) : " P_TOKEN; echo
-  read -r -p "Heure de remontée vers le cloud (0-23) [4] : " P_HOUR
-  read -r -p "Import automatique au démarrage (o/N) : " P_IMPORT
-  read -r -p "Double authentification par SMS (o/N) : " P_2FA
-  case "$P_HOUR" in ''|*[!0-9]*) P_HOUR=4;; esac; [ "$P_HOUR" -gt 23 ] && P_HOUR=4
-  case "$P_IMPORT" in [oOyY]*) P_IMPORT=1;; *) P_IMPORT=0;; esac
-  case "$P_2FA" in [oOyY]*) P_2FA=1;; *) P_2FA=0;; esac
-  umask 077
-  printf 'CLOUD_SYNC_SLUG=%s\nTENANT_SCHEMA=%s\nCLOUD_SYNC_TOKEN=%s\nCLOUD_SYNC_HOUR=%s\nCLOUD_IMPORT_ON_START=%s\nTWO_FACTOR_SMS=%s\n' \
-    "$P_SLUG" "$P_SCHEMA" "$P_TOKEN" "$P_HOUR" "$P_IMPORT" "$P_2FA" > prefill/setup.env
-  echo "Paramètres enregistrés (prefill/setup.env, supprimé automatiquement après l'installation)."
-fi
-
-echo "Construction des images et démarrage (première fois : 5 à 15 minutes)..."
+echo "Construction des images et démarrage (première fois : 5 à 15 minutes, import du commerce compris)..."
 docker compose up -d --build
 
 echo
 echo "Attente du démarrage du backend..."
-for i in $(seq 1 60); do
+for i in $(seq 1 120); do
   docker compose exec -T backend curl -fsS http://localhost:8001/health >/dev/null 2>&1 && break
   sleep 5
 done
@@ -93,11 +76,15 @@ done
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo
 if [ -n "$(installed)" ]; then
-  echo "DynPharma est à jour et démarré."
+  # Valeurs sensibles désormais chiffrées en base : effacées du .env (vide = valeur en base conservée)
+  for k in JWT_SECRET_KEY SUPERADMIN_PASSWORD CLOUD_SYNC_TOKEN ORANGE_SMS_CLIENT_ID ORANGE_SMS_CLIENT_SECRET SUPER_ADMIN_PHONE POSTGRES_PASSWORD; do
+    sed -i.bak -e "s/^$k=.*/$k=/" .env && rm -f .env.bak
+  done
+  echo "DynPharma est installé / à jour et démarré. Valeurs sensibles effacées du .env (conservées chiffrées en base)."
 else
-  echo "DynPharma est démarré : TERMINEZ L'INSTALLATION dans le navigateur."
-  echo "  → Ouvrez http://localhost:${PORT} : l'assistant demande l'identifiant de la pharmacie et le jeton de synchronisation"
-  echo "    (fournis par DynSoft dans /platform), vérifie le jeton sur le cloud, importe la pharmacie puis redémarre."
+  echo "DynPharma est démarré mais le commerce n'est pas encore installé."
+  echo "  → .env incomplet ou refusé par le cloud (voir : docker compose logs backend)."
+  echo "  → Corrigez le .env puis relancez ./install.sh, ou terminez dans l'assistant web : http://localhost:${PORT}"
 fi
 echo "  Sur ce PC        : http://localhost:${PORT}"
 [ -n "$IP" ] && echo "  Depuis un autre poste du réseau : http://${IP}:${PORT}"

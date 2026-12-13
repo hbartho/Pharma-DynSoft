@@ -1242,3 +1242,10 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - docker-compose : volume ./prefill:/prefill, SETUP_PREFILL_FILE ; /api/setup/status renvoie le pré-remplissage (jamais le jeton, seulement has_token) ; fichier supprimé après installation réussie
 - Assistant web : champ obligatoire « Nom de la base (TENANT_SCHEMA) », jeton facultatif si fourni par l installateur ; avertissement si différent du schéma cloud ; la base saisie est utilisée comme schéma local
 - Fix : Products.js import CSV boutique appelait refetch() inexistant
+
+## 2026-12-12 — Retour à l installation par .env
+- deploy/local/env.example.txt (défauts : postgres/postgres, port 80, 2 workers, orange, sender tel:+2240000 ; Orange ID/secret vides, aucun défaut nulle part)
+- docker-compose : env_file .env (optionnel), défauts POSTGRES postgres, DEFAULT_CLOUD_URL https://dynpharmagn.com ; prefill supprimé
+- Installateur .exe : 4 pages (réseau/base, commerce/cloud, comptes/sécurité, SMS) à l installation ET à la mise à jour ; MAJ = cases vides (valeur conservée) ; écrit deploy\local\.env (BeforeInstall WriteEnvFile)
+- Backend : local_install.py auto (vérif cloud + import + installé) appelé par docker-entrypoint si non installé ; échec → assistant web de secours (pré-rempli depuis l env) ; TWO_FACTOR_SMS → TWO_FACTOR_ENABLED ; super admin mis à jour si email+mot de passe saisis ; sms_defaults retirés du cloud
+- post-install.bat / install.bat / install.sh : après installation réussie, valeurs sensibles effacées du .env (chiffrées en base) ; installation existante sans POSTGRES_USER → dynpharma conservé

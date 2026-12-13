@@ -105,6 +105,10 @@ def persist_from_env() -> int:
         if value:
             set_value(key, value)
             n += 1
+    two_fa = (os.environ.get("TWO_FACTOR_SMS") or "").strip()
+    if two_fa and not (os.environ.get("TWO_FACTOR_ENABLED") or "").strip():
+        set_value("TWO_FACTOR_ENABLED", "1" if two_fa.lower() in ("1", "true", "yes", "on", "o", "oui") else "0")
+        n += 1
     if not get("JWT_SECRET_KEY"):
         set_value("JWT_SECRET_KEY", secrets.token_urlsafe(48))
         n += 1

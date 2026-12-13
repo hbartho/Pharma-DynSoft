@@ -89,7 +89,6 @@ credentials.json
 # Installation locale (secrets et sauvegardes)
 deploy/local/.env
 deploy/local/backups/
-deploy/local/prefill/
 
 # Rapports de tests générés
 /test_reports/

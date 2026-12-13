@@ -1,6 +1,7 @@
 name: dynpharma
 
-# Secrets générés par install.sh / install.bat dans deploy/local/secrets/ (droits restreints). Aucun fichier .env n'est nécessaire.
+# Paramètres : deploy/local/.env (installateur .exe, ou copie de env.example.txt). Les valeurs sensibles sont copiées chiffrées en base
+# puis effacées du .env ; une valeur vide conserve la valeur en base. Mot de passe BD et clé maître : deploy/local/secrets/.
 secrets:
   db_password:
     file: ./secrets/db_password
@@ -12,9 +13,9 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-dynpharma}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password
-      POSTGRES_DB: ${POSTGRES_DB:-dynpharma}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
       TZ: Africa/Conakry
     secrets:
       - db_password
@@ -22,7 +23,7 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./backups:/backups
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dynpharma} -d ${POSTGRES_DB:-dynpharma}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-postgres}"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -31,25 +32,25 @@ services:
     build:
       context: ../../backend
     restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
     environment:
-      # Aucun secret ici : mot de passe BD et clé maître dans les secrets Docker, pharmacie / jeton cloud / SMS saisis
-      # dans l'assistant web au premier démarrage et chiffrés en base. Les ${...} ont une valeur par défaut : pas de .env requis.
-      POSTGRES_USER: ${POSTGRES_USER:-dynpharma}
+      # Valeurs imposées par Docker (prioritaires sur le .env) : la base est le conteneur « db »
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password
       MASTER_KEY_FILE: /run/secrets/master_key
-      POSTGRES_DB: ${POSTGRES_DB:-dynpharma}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       DATABASE_TYPE: postgresql
       LOCAL_SERVER: "1"
-      DEFAULT_CLOUD_URL: https://pharmacy-deploy.emergent.host
-      GITHUB_REPO: hbartho/Pharma-DynSoft
+      DEFAULT_CLOUD_URL: https://dynpharmagn.com
+      GITHUB_REPO: ${GITHUB_REPO:-hbartho/Pharma-DynSoft}
       BACKUP_DIR: /backups
-      SETUP_PREFILL_FILE: /prefill/setup.env
       TZ: Africa/Conakry
     volumes:
       - ./backups:/backups
-      - ./prefill:/prefill
     secrets:
       - db_password
       - master_key

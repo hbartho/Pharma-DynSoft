@@ -5,16 +5,13 @@ Produit `Setup-DynSoftPharma-<version>.exe` qui installe de bout en bout le serv
 
 ## Ce que fait l'installateur
 1. Vérifie Docker Desktop (lien de téléchargement si absent).
-2. Une seule question : le **port** (80 par défaut). Aucun identifiant, aucun jeton, aucun mot de passe saisi ni écrit
-   dans un fichier : **plus de `.env`**.
-3. Copie le code (`backend`, `frontend`, `deploy\local`) dans `C:\DynSoftPharma`, génère `deploy\local\secrets\db_password`
-   et `secrets\master_key` (fichiers protégés), lance `docker compose up -d --build` puis attend l'API.
-4. **Première installation** (détectée par la base : aucune installation enregistrée) → le navigateur s'ouvre sur
-   l'**assistant web** : identifiant de la pharmacie + jeton de synchronisation (générés par DynSoft dans `/platform`).
-   Le serveur vérifie le jeton sur le cloud, enregistre les paramètres **chiffrés en base**, importe la pharmacie
-   (schéma `t_<slug>` + fiche + comptes) puis redémarre sur la pharmacie.
-   **Mise à jour** (base existante) → aucune question, images reconstruites, migrations appliquées, rien réimporté.
-   Une ancienne installation configurée par `.env` est reprise automatiquement (pharmacie mémorisée en base, `.env` réduit ou supprimé).
+2. Demande **toutes les valeurs du `.env`** sur 4 pages (réseau et base, commerce et cloud, comptes et sécurité, SMS),
+   à l'installation **et** à la mise à jour. 1re installation : valeurs par défaut pré-remplies. Mise à jour : cases vides
+   = valeur existante conservée (en base). Le `.env` est écrit dans `deploy\local`.
+3. Copie le code dans `C:\DynSoftPharma`, génère `secrets\db_password` et `secrets\master_key`, lance
+   `docker compose up -d --build`. 1re installation : vérification du jeton sur le cloud puis import du commerce
+   (assistant web de secours si une valeur manque ou est refusée).
+4. Une fois installé : les valeurs sensibles sont chiffrées en base puis **effacées du `.env`**.
 5. Raccourcis : Ouvrir, Démarrer, Arrêter, Sauvegarder, Importer depuis le cloud, Journal, Guide PDF.
 6. Désinstallation : arrêt des conteneurs, question « supprimer aussi la base ? ».
 

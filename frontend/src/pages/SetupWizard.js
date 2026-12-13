@@ -125,7 +125,7 @@ export default function SetupWizard({ status, onInstalled }) {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="setup-token">Jeton de synchronisation</Label>
-                <Input id="setup-token" type="password" value={form.token} onChange={(e) => setForm({ ...form, token: e.target.value })} placeholder={pre.has_token ? "Déjà saisi dans l'installateur (laisser vide)" : 'Collez le jeton'} required={!pre.has_token} data-testid="setup-token" />
+                <Input id="setup-token" type="password" value={form.token} onChange={(e) => setForm({ ...form, token: e.target.value })} placeholder={pre.has_token ? 'Déjà présent dans le .env (laisser vide)' : 'Collez le jeton'} required={!pre.has_token} data-testid="setup-token" />
               </div>
               {error && <p className="text-sm text-red-600 flex items-start gap-2" data-testid="setup-error"><AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />{error}</p>}
               <Button type="submit" disabled={busy} className="w-full bg-slate-900 hover:bg-slate-800 rounded-full" data-testid="setup-verify-button">
@@ -166,7 +166,7 @@ export default function SetupWizard({ status, onInstalled }) {
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <Label htmlFor="setup-two-factor">Double authentification par SMS</Label>
-                    <p className="text-xs text-slate-500">Code SMS (Orange) demandé à la connexion{verified.sms_available ? ' — identifiants Orange fournis par DynSoft' : ' — identifiants Orange non configurés sur le cloud'}</p>
+                    <p className="text-xs text-slate-500">Code SMS (Orange) demandé à la connexion — identifiants Orange à renseigner dans le .env ou dans Paramètres → Serveur local</p>
                   </div>
                   <Switch id="setup-two-factor" checked={form.two_factor_sms} onCheckedChange={(v) => setForm({ ...form, two_factor_sms: !!v })} data-testid="setup-two-factor-sms" />
                 </div>

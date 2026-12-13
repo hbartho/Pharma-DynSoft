@@ -51,46 +51,41 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
 2. Décompresser dans un dossier simple, par exemple `C:\DynPharma` ou `/opt/dynpharma`.
 3. Le pack d'installation se trouve dans `deploy/local/`.
 
-## 5. Première installation (aucun fichier `.env`)
+## 5. Installation et mise à jour (fichier `.env`)
 
-1. Ouvrir le dossier `deploy/local` et lancer `install.bat` (Windows) ou `./install.sh` (Linux).
-   Le script ne pose **aucune question** et n'écrit **aucun paramètre dans un fichier** : il génère les deux
-   secrets (`secrets/db_password`, `secrets/master_key`), construit les images Docker (5 à 15 minutes la première fois,
-   Internet nécessaire) et démarre le serveur.
-2. Ouvrir `http://localhost` sur le PC serveur : l'**assistant d'installation** s'affiche (Windows : le navigateur s'ouvre seul).
-3. Saisir :
+Tous les paramètres sont dans `deploy/local/.env`. **Windows** : l'installateur `.exe` les demande (4 pages) et écrit
+le `.env`. **Manuel** : `install.bat` / `./install.sh` crée `.env` depuis `env.example.txt` au premier lancement ;
+complétez-le puis relancez le script.
 
-   | Champ | Rôle |
-   |---|---|
-   | Adresse du cloud | Pré-remplie (plateforme DynPharma en ligne) |
-   | Identifiant de la pharmacie | Le *slug* attribué par DynSoft (ex. `noormin`) |
-   | Jeton de synchronisation | Généré par DynSoft dans `/platform` → pharmacie → jeton (affiché une seule fois) |
+| Valeur | Défaut | Rôle |
+|---|---|---|
+| `POSTGRES_USER` / `POSTGRES_DB` | `postgres` | Base PostgreSQL locale (ne pas changer après la 1re installation) |
+| `APP_PORT` | `80` | Port d'accès (`http://localhost`) |
+| `UVICORN_WORKERS` | `2` | Processus serveur (1 à 8) |
+| `GITHUB_REPO`, `POSTGRES_HOST`, `POSTGRES_PORT` | `hbartho/Pharma-DynSoft`, `localhost`, `5432` | Écrits par défaut (dans Docker, la base est toujours le conteneur `db`) |
+| `TWO_FACTOR_SMS_PROVIDER` | `orange` | Fournisseur SMS |
+| `ORANGE_SMS_CLIENT_ID` / `_SECRET` | — | Identifiants Orange SMS (à saisir ; aucun identifiant par défaut) |
+| `ORANGE_SMS_SENDER` | `tel:+2240000` | Expéditeur SMS |
+| `JWT_SECRET_KEY` | générée si vide | Clé des sessions |
+| `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` | — | Super admin local (mot de passe 8 caractères min.) |
+| `TENANT_SCHEMA` | — | Nom de la base du commerce (ex. `t_test`) |
+| `CLOUD_SYNC_URL` | `https://dynpharmagn.com` | Adresse du cloud |
+| `CLOUD_SYNC_SLUG` / `CLOUD_SYNC_TOKEN` | — | Identifiant du commerce et jeton (DynSoft `/platform` → commerce → jeton) |
+| `CLOUD_SYNC_HOUR` | `4` | Heure de la remontée nocturne vers le cloud |
+| `CLOUD_IMPORT_ON_START` | `0` | `1` = réimport depuis le cloud au démarrage si la base locale est vide |
+| `TWO_FACTOR_SMS` | `0` | `1` = double authentification par SMS |
+| `SUPER_ADMIN_PHONE` | — | Téléphone du super admin pour la 2FA (`+224…`) |
 
-4. **Vérifier sur le cloud** : le serveur contrôle que le jeton est accepté, qu'il appartient bien à cette pharmacie et
-   récupère son nom et sa base dédiée (`t_<slug>`). En cas d'erreur (jeton refusé, pharmacie inconnue ou désactivée,
-   pas d'Internet) le message est explicite et rien n'est enregistré.
-5. **Installer la pharmacie** : les paramètres sont enregistrés **chiffrés dans la base locale**, les produits, stocks,
-   ventes, clients et comptes sont importés depuis le cloud (journal visible à l'écran), puis le serveur redémarre
-   automatiquement sur la pharmacie. La page de connexion apparaît : les employés utilisent leurs identifiants du cloud.
+**Première installation** : le serveur vérifie le jeton sur le cloud (commerce connu, actif, jeton valide), importe le
+commerce dans `TENANT_SCHEMA` puis démarre (5 à 20 minutes). Si le commerce ou le jeton manque ou est refusé, l'**assistant
+web de secours** s'affiche sur `http://localhost` (pré-rempli avec le `.env`).
 
-Valeurs fixes (non sensibles) : utilisateur et base PostgreSQL `dynpharma`, port `80`, 2 processus backend.
-L'installateur Windows (et `install.bat` / `install.sh`) demande d'abord l'**identifiant du commerce** (`CLOUD_SYNC_SLUG`, ex. `test`),
-le **nom de la base** (`TENANT_SCHEMA`, ex. `t_test`, toujours saisi à la main), le **jeton**, l'heure de remontée et les options.
-Ces valeurs pré-remplissent l'assistant web (fichier protégé `prefill/setup.env`, supprimé après l'installation) ; on peut les y corriger.
-L'assistant demande aussi, avant l'import : **heure de remontée cloud** (défaut 4 h), **import automatique au démarrage**
-(défaut non) et **double authentification SMS** (défaut non). Le fournisseur SMS (Orange) et ses identifiants sont fournis
-automatiquement par le cloud DynSoft (rien à saisir) et enregistrés chiffrés.
-Ces réglages, le nombre de processus et les identifiants Orange restent modifiables ensuite dans
-**Paramètres → Serveur local** (admin). Seul le port HTTP, qui dépend de Docker, peut être changé via un `.env` facultatif
-ne contenant que `APP_PORT=8080` (jamais de secret).
+**Mise à jour** (relancer le `.exe` ou le script) : **une case / valeur vide conserve la valeur existante en base** ;
+seules les valeurs saisies la remplacent. Le mot de passe du super admin est remplacé s'il est saisi avec son email.
 
-### Première installation ou mise à jour : détection par la base
-
-- `install.bat` / `install.sh` démarrent la base puis **vérifient dans la base** si une installation existe
-  (`local_settings.INSTALLED_AT`). Base installée → **mise à jour** (images reconstruites, migrations, données et
-  paramètres conservés, aucune question) ; sinon → le serveur démarre en **mode assistant** jusqu'à la fin de l'installation.
-- Installation antérieure configurée par `.env` : le script récupère `TENANT_SCHEMA` / `UVICORN_WORKERS` dans la base
-  et **réduit ou supprime** le `.env` (il ne garde, s'ils diffèrent des valeurs fixes, que `POSTGRES_USER`, `POSTGRES_DB`, `APP_PORT`).
+**Après une installation réussie**, les valeurs sensibles (`JWT_SECRET_KEY`, `SUPERADMIN_PASSWORD`, `CLOUD_SYNC_TOKEN`,
+`ORANGE_SMS_CLIENT_ID`, `ORANGE_SMS_CLIENT_SECRET`, `SUPER_ADMIN_PHONE`) sont **chiffrées en base puis effacées du `.env`**.
+Les réglages restent modifiables dans **Paramètres → Serveur local** (admin).
 
 ### Secrets et chiffrement
 
@@ -183,7 +178,7 @@ Le journal affiche `Migrations BD : {... 'upgraded' ...}`. Aucune opération man
 | Accès impossible depuis une caisse | Mauvaise IP, Wi-Fi différent, ou pare-feu Windows (port 80) |
 | « Mot de passe incorrect » après migration | Vérifier que l'import s'est terminé (`docker compose logs backend`) |
 | Disque plein | Supprimer les anciens fichiers dans `backups/` |
-| Port 80 déjà utilisé | Créer `deploy/local/.env` avec la seule ligne `APP_PORT=8080` puis relancer `install` ; accès via `http://IP:8080` |
+| Port 80 déjà utilisé | Mettre `APP_PORT=8080` dans `deploy/local/.env` (ou dans l'installateur) puis relancer ; accès via `http://IP:8080` |
 
 ## 13. Synchronisation automatique vers le cloud DynSoft
 

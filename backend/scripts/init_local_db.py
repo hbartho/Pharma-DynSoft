@@ -64,12 +64,16 @@ def main():
             UserDirectory.is_super_admin.is_(True)
         ).first() is not None
 
-    if has_super_admin:
-        print("Super admin déjà présent : aucun compte créé")
-        return
-
     email = (os.environ.get("SUPERADMIN_EMAIL") or "").strip().lower()
     password = os.environ.get("SUPERADMIN_PASSWORD") or ""
+    if has_super_admin:
+        if email and len(password) >= 8:
+            upsert_directory_entry(email, tenant_slug=None, is_super_admin=True, password_hash=hash_password(password), name="DynSoft")
+            print(f"Super admin {email} : mot de passe mis à jour depuis le .env")
+        else:
+            print("Super admin déjà présent : conservé (SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD vides)")
+        return
+
     if not email or len(password) < 8:
         print("SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD (8 caractères min.) absents : super admin non créé")
         return

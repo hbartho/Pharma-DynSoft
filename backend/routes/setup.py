@@ -29,29 +29,13 @@ router = APIRouter(prefix="/setup", tags=["setup"])
 DEFAULT_CLOUD_URL = (os.environ.get("DEFAULT_CLOUD_URL") or "").strip().rstrip("/")
 _state = {"phase": "idle", "log": [], "error": "", "pharmacy_name": "", "started_at": None}
 _lock = threading.Lock()
-PREFILL_FILE = os.environ.get("SETUP_PREFILL_FILE") or "/prefill/setup.env"
 SCHEMA_RE = r"[a-z][a-z0-9_]{1,62}"
+PREFILL_KEYS = ("CLOUD_SYNC_URL", "CLOUD_SYNC_SLUG", "TENANT_SCHEMA", "CLOUD_SYNC_TOKEN", "CLOUD_SYNC_HOUR", "CLOUD_IMPORT_ON_START", "TWO_FACTOR_SMS")
 
 
 def _read_prefill() -> dict:
-    """Valeurs saisies dans l'installateur (Windows .exe, install.bat / install.sh) pour pré-remplir l'assistant."""
-    values = {}
-    try:
-        with open(PREFILL_FILE, encoding="utf-8-sig") as f:
-            for line in f:
-                key, sep, value = line.strip().partition("=")
-                if sep and value.strip():
-                    values[key.strip().upper()] = value.strip()
-    except OSError:
-        pass
-    return values
-
-
-def _drop_prefill():
-    try:
-        os.remove(PREFILL_FILE)
-    except OSError:
-        pass
+    """Valeurs du .env (saisies dans l'installateur .exe ou à la main) pour pré-remplir l'assistant de secours."""
+    return {k: (os.environ.get(k) or "").strip() for k in PREFILL_KEYS if (os.environ.get(k) or "").strip()}
 
 
 def is_local_server() -> bool:
@@ -113,8 +97,7 @@ def _verify_on_cloud(url: str, slug: str, token: str) -> dict:
         raise HTTPException(status_code=400, detail=f"Le jeton correspond à la pharmacie « {data.get('slug')} » et non à « {slug} »")
     if not data.get("is_active", True):
         raise HTTPException(status_code=400, detail=f"La pharmacie « {slug} » est désactivée sur le cloud DynSoft")
-    return {"name": data.get("name") or slug, "slug": slug, "schema": schema, "subscription": data.get("subscription"),
-            "sms_defaults": data.get("sms_defaults") or {}}
+    return {"name": data.get("name") or slug, "slug": slug, "schema": schema, "subscription": data.get("subscription")}
 
 
 @router.get("/status")
@@ -144,8 +127,7 @@ def setup_verify(creds: CloudCredentials):
         raise HTTPException(status_code=403, detail="Serveur déjà installé")
     schema = _clean_schema(creds)
     info = _verify_on_cloud(*_clean(creds))
-    sms = info.pop("sms_defaults", {})
-    return {**info, "cloud_schema": info["schema"], "schema": schema, "sms_available": bool(sms.get("client_id"))}
+    return {**info, "cloud_schema": info["schema"], "schema": schema}
 
 
 def _run_import(env: dict):
@@ -166,7 +148,6 @@ def _run_import(env: dict):
         _state.update(phase="failed", error="L'import depuis le cloud a échoué (voir le journal ci-dessous)")
         return
     local_settings.mark_installed()
-    _drop_prefill()
     _state["phase"] = "done"
     logger.warning("Installation terminée : redémarrage du serveur pour charger la pharmacie")
     threading.Timer(2.0, lambda: os.kill(os.getpid(), signal.SIGTERM)).start()
@@ -185,6 +166,7 @@ def setup_install(creds: CloudCredentials):
     with _lock:
         if _state["phase"] == "importing":
             raise HTTPException(status_code=409, detail="Une installation est déjà en cours")
+        local_settings.persist_from_env()
         for k, v in (("CLOUD_SYNC_URL", url), ("CLOUD_SYNC_SLUG", slug), ("CLOUD_SYNC_TOKEN", token), ("TENANT_SCHEMA", info["schema"])):
             local_settings.set_value(k, v)
         if not local_settings.get("JWT_SECRET_KEY"):
@@ -192,17 +174,13 @@ def setup_install(creds: CloudCredentials):
         local_settings.set_value("CLOUD_SYNC_HOUR", str(creds.sync_hour))
         local_settings.set_value("CLOUD_IMPORT_ON_START", "1" if creds.import_on_start else "0")
         local_settings.set_value("TWO_FACTOR_ENABLED", "1" if creds.two_factor_sms else "0")
-        local_settings.set_value("TWO_FACTOR_SMS_PROVIDER", "orange")
-        sms = info.get("sms_defaults") or {}
-        for key, field in (("ORANGE_SMS_CLIENT_ID", "client_id"), ("ORANGE_SMS_CLIENT_SECRET", "client_secret"), ("ORANGE_SMS_SENDER", "sender")):
-            if sms.get(field) and not local_settings.get(key):
-                local_settings.set_value(key, sms[field])
+        if not local_settings.get("TWO_FACTOR_SMS_PROVIDER"):
+            local_settings.set_value("TWO_FACTOR_SMS_PROVIDER", "orange")
         if not local_settings.get("ORANGE_SMS_SENDER"):
             local_settings.set_value("ORANGE_SMS_SENDER", "tel:+2240000")
         _state["pharmacy_name"] = info["name"]
         env = {**os.environ, "CLOUD_SYNC_URL": url, "CLOUD_SYNC_SLUG": slug, "CLOUD_SYNC_TOKEN": token, "TENANT_SCHEMA": info["schema"]}
         threading.Thread(target=_run_import, args=(env,), daemon=True).start()
-    info.pop("sms_defaults", None)
     return {"started": True, "pharmacy": info}
 
 
