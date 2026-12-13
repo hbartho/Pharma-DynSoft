@@ -160,6 +160,8 @@ const Products = () => {
   const [productToPrint, setProductToPrint] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
   const { isShop } = useSettings();
+  const lbl = isShop ? 'article' : 'produit';
+  const Lbl = isShop ? 'Article' : 'Produit';
   const [editingCategory, setEditingCategory] = useState(null);
   const [editingUnit, setEditingUnit] = useState(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -315,7 +317,7 @@ const Products = () => {
     } else {
       createProduct.mutate(productData, {
         onSuccess: () => {
-          toast.success('Produit ajouté - Ajoutez du stock via un approvisionnement');
+          toast.success(`${Lbl} ajouté - Ajoutez du stock via un approvisionnement`);
           setShowDialog(false);
           resetForm();
         },
@@ -619,10 +621,10 @@ const Products = () => {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-1 sm:mb-2" style={{ fontFamily: 'Manrope, sans-serif' }}>
-              Produits
+              {Lbl}s
             </h1>
             <p className="text-sm sm:text-base text-slate-600" style={{ fontFamily: 'Inter, sans-serif' }}>
-              {isShop ? 'Gestion des articles' : 'Gestion des médicaments'} • {totalProducts} {isShop ? 'article' : 'produit'}{totalProducts > 1 ? 's' : ''}
+              {isShop ? 'Gestion des articles' : 'Gestion des médicaments'} • {totalProducts} {lbl}{totalProducts > 1 ? 's' : ''}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -901,7 +903,7 @@ const Products = () => {
                       data-testid="category-min-stock-input"
                     />
                     <p className="text-xs text-slate-500 mt-1">
-                      Surcharge le stock minimum global pour tous les produits de cette catégorie
+                      Surcharge le stock minimum global pour tous les {lbl}s de cette catégorie
                     </p>
                   </div>
                   <div>
@@ -951,22 +953,22 @@ const Products = () => {
                   title={!isWithinScheduledHours ? 'Accès restreint - Hors horaires de travail' : ''}
                 >
                   <Plus className="w-4 h-4 sm:mr-2" strokeWidth={1.5} />
-                  <span className="hidden sm:inline">Ajouter un produit</span>
-                  <span className="sm:hidden">Produit</span>
+                  <span className="hidden sm:inline">Ajouter un {lbl}</span>
+                  <span className="sm:hidden">{Lbl}</span>
                   {!isOnline && <CloudOff className="w-3 h-3 ml-2 text-amber-300" />}
                 </Button>
               </DialogTrigger>
               <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle style={{ fontFamily: 'Manrope, sans-serif' }}>
-                    {editingProduct ? 'Éditer le produit' : 'Nouveau produit'}
+                    {isShop ? (editingProduct ? "Éditer l'article" : 'Nouvel article') : (editingProduct ? 'Éditer le produit' : 'Nouveau produit')}
                   </DialogTitle>
                 </DialogHeader>
                 <form onSubmit={handleSubmit} className="space-y-4" data-testid="product-form">
                   {/* Recherche de produit existant */}
                   {!editingProduct && (
                     <div className="p-3 bg-slate-50 rounded-lg">
-                      <Label className="text-sm text-slate-600">Rechercher un produit existant</Label>
+                      <Label className="text-sm text-slate-600">Rechercher un {lbl} existant</Label>
                       <div className="relative mt-2">
                         <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400 w-4 h-4" strokeWidth={1.5} />
                         <Input
@@ -1001,7 +1003,7 @@ const Products = () => {
                         </div>
                       )}
                       {productSearchInForm && filteredProductsInForm.length === 0 && (
-                        <p className="mt-2 text-sm text-slate-500">Aucun produit trouvé - vous pouvez en créer un nouveau</p>
+                        <p className="mt-2 text-sm text-slate-500">Aucun {lbl} trouvé - vous pouvez en créer un nouveau</p>
                       )}
                     </div>
                   )}
@@ -1009,7 +1011,7 @@ const Products = () => {
                   {/* Nom et Référence interne */}
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <Label htmlFor="name">Nom du produit *</Label>
+                      <Label htmlFor="name">Nom {isShop ? "de l'article" : 'du produit'} *</Label>
                       <Input
                         id="name"
                         value={formData.name}
@@ -1158,7 +1160,7 @@ const Products = () => {
                       Les prix de cession, prix public, stock et dates de péremption sont gérés automatiquement lors des <strong>approvisionnements</strong>.
                     </p>
                     <p className="text-xs text-amber-600 mt-2">
-                      Après avoir créé le produit, ajoutez du stock via le menu "Approvisionnements".
+                      Après avoir créé {isShop ? "l'article" : 'le produit'}, ajoutez du stock via le menu "Approvisionnements".
                     </p>
                   </div>
 
@@ -1292,7 +1294,7 @@ const Products = () => {
               <div>
                 <h3 className="font-semibold text-amber-800">Accès restreint - Hors horaires de travail</h3>
                 <p className="text-sm text-amber-700 mt-1">
-                  {shiftEligibility?.reason || 'Vous ne pouvez pas accéder aux produits en dehors de vos horaires planifiés.'}
+                  {shiftEligibility?.reason || `Vous ne pouvez pas accéder aux ${lbl}s en dehors de vos horaires planifiés.`}
                 </p>
                 {shiftEligibility?.schedule && (
                   <p className="text-sm text-amber-600 mt-2">
@@ -1490,7 +1492,7 @@ const Products = () => {
                       ? "text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" 
                       : "text-amber-600 hover:text-amber-700 hover:bg-amber-50"
                     }
-                    title={product.is_active === false ? "Activer le produit" : "Désactiver le produit"}
+                    title={`${product.is_active === false ? 'Activer' : 'Désactiver'} ${isShop ? "l'article" : 'le produit'}`}
                   >
                     {product.is_active === false ? (
                       <Power className="w-4 h-4" strokeWidth={1.5} />
@@ -1521,7 +1523,7 @@ const Products = () => {
         {products.length > 0 && (
           <div className="flex flex-col items-center gap-4 py-6">
             <p className="text-sm text-slate-600">
-              {products.length} sur {totalProducts} produits affichés
+              {products.length} sur {totalProducts} {lbl}s affichés
             </p>
             
             {/* Élément observé pour le chargement automatique */}
@@ -1542,14 +1544,14 @@ const Products = () => {
                 onClick={() => fetchNextPage()}
                 className="rounded-full"
               >
-                Charger plus de produits
+                Charger plus {isShop ? "d'articles" : 'de produits'}
               </Button>
             )}
             
             {/* Fin de la liste */}
             {!hasNextPage && products.length > 0 && (
               <p className="text-sm text-slate-400">
-                ✓ Tous les produits ont été chargés
+                ✓ Tous les {lbl}s ont été chargés
               </p>
             )}
           </div>
@@ -1559,7 +1561,7 @@ const Products = () => {
           <div className="text-center py-12 bg-white rounded-2xl border border-slate-200">
             <Package className="w-12 h-12 text-slate-300 mx-auto mb-3" strokeWidth={1.5} />
             <p className="text-slate-500">
-              Aucun produit trouvé
+              Aucun {lbl} trouvé
             </p>
           </div>
         )}
@@ -1573,7 +1575,7 @@ const Products = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>Confirmer la suppression</AlertDialogTitle>
             <AlertDialogDescription>
-              Êtes-vous sûr de vouloir supprimer le produit "{productToDelete?.name}" ?
+              Êtes-vous sûr de vouloir supprimer {isShop ? "l'article" : 'le produit'} "{productToDelete?.name}" ?
               Cette action est irréversible.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -1595,7 +1597,7 @@ const Products = () => {
             <AlertDialogTitle>Supprimer la catégorie</AlertDialogTitle>
             <AlertDialogDescription>
               Êtes-vous sûr de vouloir supprimer la catégorie "{categoryToDelete?.name}" ?
-              Les produits associés ne seront pas supprimés mais n'auront plus de catégorie.
+              Les {lbl}s associés ne seront pas supprimés mais n'auront plus de catégorie.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1616,7 +1618,7 @@ const Products = () => {
             <AlertDialogTitle>Supprimer l'unité</AlertDialogTitle>
             <AlertDialogDescription>
               Êtes-vous sûr de vouloir supprimer l'unité "{unitToDelete?.name}" ?
-              Cette action n'est possible que si aucun produit n'utilise cette unité.
+              Cette action n'est possible que si aucun {lbl} n'utilise cette unité.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

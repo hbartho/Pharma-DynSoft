@@ -195,7 +195,7 @@ def chapters(kind):
         ("p", "Les retours apparaissent sur le tableau de bord et sont déduits des rapports de ventes."),
     )
 
-    prod_steps = [f"Menu <b>{menu_arts}</b> &gt; <b>Ajouter un produit</b>. Si le {art} existe déjà, la recherche le propose.",
+    prod_steps = [f"Menu <b>{menu_arts}</b> &gt; <b>Ajouter un {art}</b>. Si le {art} existe déjà, la recherche le propose.",
                   "Renseignez le nom, le code-barres (CIP / EAN), la catégorie et l'unité.",
                   f"Cochez si besoin : <b>Vente au poids / quantités décimales</b> (0,5 kg, 1,25 L…)"
                   + (" et <b>Non remboursable par les assurances</b>." if P else "."),
