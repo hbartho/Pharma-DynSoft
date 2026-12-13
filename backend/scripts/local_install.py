@@ -71,9 +71,11 @@ def preflight() -> int:
 def _check_cloud_access() -> list:
     """Vérifie sur le cloud que le jeton est valide et correspond bien au slug et au schéma saisis."""
     import requests
-    url = (os.environ.get("CLOUD_SYNC_URL") or "").strip().rstrip("/")
-    slug = (os.environ.get("CLOUD_SYNC_SLUG") or "").strip().lower()
-    token = (os.environ.get("CLOUD_SYNC_TOKEN") or "").strip()
+    url = local_settings.get("CLOUD_SYNC_URL").rstrip("/")
+    slug = local_settings.get("CLOUD_SYNC_SLUG").lower()
+    token = local_settings.get("CLOUD_SYNC_TOKEN")
+    if not (url and slug and token):
+        return ["CLOUD_SYNC_URL, CLOUD_SYNC_SLUG ou CLOUD_SYNC_TOKEN non renseigné"]
     try:
         r = requests.get(f"{url}/api/cloud-sync/{slug}/license", headers={"X-Sync-Token": token}, timeout=20)
     except requests.RequestException as e:
@@ -101,7 +103,7 @@ def _check_cloud_access() -> list:
 
 
 def _purge_other_tenants():
-    """Serveur dédié : à chaque démarrage, ne garde que le commerce installé (s'il est bien présent en base)."""
+    """Serveur dédié : à chaque démarrage, ne garde que le commerce installé, si le cloud confirme slug + schéma + jeton."""
     slug = (local_settings.get("CLOUD_SYNC_SLUG") or "").strip().lower()
     schema = (FORCED_SCHEMA or "").strip().lower()
     if not (slug and schema and _is_local_server()):
@@ -114,6 +116,10 @@ def _purge_other_tenants():
             own = session.query(Tenant.id).filter(Tenant.slug == slug, Tenant.database_name == schema).first()
         if own is None:
             print(f"Nettoyage des autres commerces ignoré : commerce '{slug}' ({schema}) absent de la base")
+            return
+        problems = _check_cloud_access()
+        if problems:
+            print(f"Nettoyage des autres commerces ignoré (commerce non confirmé par le cloud) : {problems[0]}")
             return
         removed = purge_foreign_tenants(slug, schema)
         if removed:

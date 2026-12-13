@@ -1297,3 +1297,5 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - 2026-12-13 : nettoyage « commerce seul » remis après import cloud (`purge_foreign_tenants` dans `backend/services/cloud_import.py`) : autres commerces, leurs comptes, états de synchro et schémas `t_*` supprimés ; super-admin conservé. Testé sur base jetable. Non remis : nettoyage à chaque démarrage, import des super-admins du cloud (retirés par le retour arrière de l’installation).
 
 - 2026-12-13 : nettoyage « commerce seul » aussi à chaque démarrage du serveur local (`_purge_other_tenants` dans `backend/scripts/local_install.py`, appelé par `finalize`). Garde-fou : ignoré si le commerce installé (slug + TENANT_SCHEMA) est absent de la base. Testé sur base jetable ; pas de test Docker.
+
+- 2026-12-13 : garde-fou du nettoyage au démarrage = confirmation par le cloud (`/api/cloud-sync/<slug>/license` avec CLOUD_SYNC_TOKEN : slug + TENANT_SCHEMA doivent correspondre au jeton). Jeton refusé / vide / cloud injoignable → aucun nettoyage, le serveur démarre quand même. `_check_cloud_access` lit désormais .env puis base. Testé avec un faux cloud sur base jetable.
