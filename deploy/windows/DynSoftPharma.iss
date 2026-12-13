@@ -46,7 +46,6 @@ Source: "{#RepoRoot}\backend\*"; DestDir: "{app}\backend"; Excludes: ".env,__pyc
 Source: "{#RepoRoot}\frontend\*"; DestDir: "{app}\frontend"; Excludes: ".env,node_modules,build,.cache"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "scripts\*.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dynsoft.ico"; DestDir: "{app}"; Flags: ignoreversion
-Source: "check_cloud.py"; Flags: dontcopy
 
 [InstallDelete]
 ; Ancien raccourci « DynPharma » remplacé par « DynPharma - DynShop »
@@ -121,7 +120,7 @@ var
 begin
   IsUpdate := DbExists;
   if IsUpdate then
-    Hint := 'MISE À JOUR : laissez vide ce qui ne change pas (la valeur existante est conservée).'
+    Hint := 'MISE À JOUR : laissez vide ce qui ne change pas (la valeur existante est conservée), sauf le commerce et son jeton, toujours à saisir.'
   else
     Hint := 'PREMIÈRE INSTALLATION : valeurs par défaut pré-remplies, à compléter.';
 
@@ -199,50 +198,7 @@ begin
 end;
 
 { Vérifie le jeton sur le cloud AVANT la copie des fichiers : commerce connu, synchro activée, jeton valide,
-  commerce actif et TENANT_SCHEMA identique à celui du cloud. Cloud injoignable : l'utilisateur peut continuer. }
-{ Mise à jour, jeton laissé vide : vérification avec le jeton chiffré en base, via le conteneur backend existant. }
-function CheckStoredToken: Boolean;
-var
-  Dir, OutFile, Cmd, Line, Kind, Rest: String;
-  Lines: TArrayOfString;
-  ResultCode, P: Integer;
-begin
-  Result := True;
-  Dir := WizardDirValue + '\deploy\local';
-  if not FileExists(Dir + '\docker-compose.yml') then exit;
-  ExtractTemporaryFile('check_cloud.py');
-  OutFile := ExpandConstant('{tmp}\check_cloud.txt');
-  Cmd := '/c cd /d "' + Dir + '" && docker compose exec -T' +
-         ' -e CHECK_URL="' + V(ShopPage, 1) + '" -e CHECK_SLUG="' + Lowercase(V(ShopPage, 2)) + '" -e CHECK_SCHEMA="' + Lowercase(V(ShopPage, 0)) + '"' +
-         ' backend python - < "' + ExpandConstant('{tmp}\check_cloud.py') + '" > "' + OutFile + '" 2>nul';
-  Line := '';
-  if Exec(ExpandConstant('{cmd}'), Cmd, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and LoadStringsFromFile(OutFile, Lines) then
-    for P := 0 to GetArrayLength(Lines) - 1 do
-      if (Pos('OK|', Lines[P]) = 1) or (Pos('ERR|', Lines[P]) = 1) or (Pos('NET|', Lines[P]) = 1) then Line := Lines[P];
-  if Line = '' then begin
-    MsgBox('Serveur local arrêté : impossible de vérifier le jeton enregistré en base.' + #13#10#13#10 +
-      '1. Lancez Docker Desktop et attendez qu''il soit prêt.' + #13#10 +
-      '2. Démarrez le serveur (raccourci « Démarrer le serveur »).' + #13#10 +
-      '3. Cliquez à nouveau sur Suivant.' + #13#10#13#10 +
-      'Vous pouvez aussi saisir le jeton de synchronisation dans la case prévue.', mbError, MB_OK);
-    Result := False;
-    exit;
-  end;
-  P := Pos('|', Line);
-  Kind := Copy(Line, 1, P - 1);
-  Rest := Copy(Line, P + 1, MaxInt);
-  if Kind = 'OK' then begin
-    StringChangeEx(Rest, '|', '  ·  ', True);
-    MsgBox('Jeton enregistré en base validé sur le cloud : ' + Rest, mbInformation, MB_OK);
-  end else if Kind = 'NET' then begin
-    MsgBox(Rest + #13#10#13#10 + 'Vérifiez la connexion Internet de ce PC et l''adresse du cloud, puis cliquez à nouveau sur Suivant.', mbError, MB_OK);
-    Result := False;
-  end else begin
-    MsgBox(Rest + #13#10#13#10 + 'Corrigez les valeurs avant de continuer.', mbError, MB_OK);
-    Result := False;
-  end;
-end;
-
+  commerce actif et TENANT_SCHEMA identique à celui du cloud. Jeton vide ou refusé, cloud injoignable : l'installation ne continue pas. }
 function CheckCloud: Boolean;
 var
   Http: Variant;
@@ -251,11 +207,6 @@ var
 begin
   Result := True;
   Slug := Lowercase(V(ShopPage, 2));
-  if IsUpdate and (V(ShopPage, 3) = '') then begin
-    Result := CheckStoredToken;
-    exit;
-  end;
-  if (Slug = '') or (V(ShopPage, 3) = '') then exit;
   Url := V(ShopPage, 1);
   if Url = '' then Url := 'https://dynpharmagn.com';
   while (Length(Url) > 0) and (Url[Length(Url)] = '/') do Url := Copy(Url, 1, Length(Url) - 1);
@@ -305,11 +256,13 @@ begin
   if CurPageID = ShopPage.ID then begin
     if not InRange(V(ShopPage, 4), 0, 23) then begin MsgBox('CLOUD_SYNC_HOUR : 0 à 23.', mbError, MB_OK); Result := False; end
     else if not IsFlag(V(ShopPage, 5)) then begin MsgBox('CLOUD_IMPORT_ON_START : 0 ou 1.', mbError, MB_OK); Result := False; end
-    else if (V(ShopPage, 2) <> '') and (V(ShopPage, 3) = '') and not IsUpdate then begin
+    else if V(ShopPage, 0) = '' then begin
+      MsgBox('Saisissez le nom de la base du commerce (TENANT_SCHEMA, ex. t_test).', mbError, MB_OK); Result := False; end
+    else if V(ShopPage, 2) = '' then begin
+      MsgBox('Saisissez l''identifiant du commerce (CLOUD_SYNC_SLUG).', mbError, MB_OK); Result := False; end
+    else if V(ShopPage, 3) = '' then begin
       MsgBox('Saisissez le jeton de synchronisation du commerce (CLOUD_SYNC_TOKEN).', mbError, MB_OK); Result := False; end
-    else if not CheckCloud then Result := False
-    else if (V(ShopPage, 2) <> '') and (V(ShopPage, 0) = '') and not IsUpdate then begin
-      MsgBox('Saisissez aussi le nom de la base du commerce (TENANT_SCHEMA, ex. t_test).', mbError, MB_OK); Result := False; end;
+    else if not CheckCloud then Result := False;
   end;
   if CurPageID = SecPage.ID then begin
     if (V(SecPage, 2) <> '') and (Length(V(SecPage, 2)) < 8) then begin MsgBox('Mot de passe du super admin : 8 caractères minimum.', mbError, MB_OK); Result := False; end

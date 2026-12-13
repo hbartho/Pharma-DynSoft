@@ -76,11 +76,18 @@ complétez-le puis relancez le script.
 | `TWO_FACTOR_SMS` | `0` | `1` = double authentification par SMS |
 | `SUPER_ADMIN_PHONE` | — | Téléphone du super admin pour la 2FA (`+224…`) |
 
-**Première installation** : le serveur vérifie le jeton sur le cloud (commerce connu, actif, jeton valide), importe le
-commerce dans `TENANT_SCHEMA` puis démarre (5 à 20 minutes). Si le commerce ou le jeton manque ou est refusé, l'**assistant
-web de secours** s'affiche sur `http://localhost` (pré-rempli avec le `.env`).
+**Contrôle avant installation** (à chaque lancement du `.exe`, de `install.bat` ou de `./install.sh`) : le commerce est
+vérifié sur le cloud avec les valeurs du `.env` ou saisies dans l'installateur (`TENANT_SCHEMA`, `CLOUD_SYNC_SLUG`,
+`CLOUD_SYNC_TOKEN`). **Jeton vide ou refusé, commerce non reconnu ou cloud injoignable : l'installation s'arrête** et rien
+n'est modifié. Ces trois valeurs sont donc à renseigner à chaque installation (le jeton est effacé du `.env` après succès).
 
-**Mise à jour** (relancer le `.exe` ou le script) : **une case / valeur vide conserve la valeur existante en base** ;
+**Première installation** : après ce contrôle, le serveur importe le commerce dans `TENANT_SCHEMA` puis démarre (5 à 20 minutes).
+
+**Commerce seul** : après un import depuis le cloud, et à chaque installation confirmée par le cloud, le serveur local ne
+garde que son propre commerce (les autres commerces, leurs comptes et leurs bases sont supprimés). Un simple redémarrage du
+PC ne contacte pas le cloud et ne supprime rien.
+
+**Mise à jour** (relancer le `.exe` ou le script) : pour les autres valeurs, **une case / valeur vide conserve la valeur existante en base** ;
 seules les valeurs saisies la remplacent. Le mot de passe du super admin est remplacé s'il est saisi avec son email.
 
 **Fin de l'installateur** : une page **Récapitulatif** liste les valeurs enregistrées (port, base, commerce, cloud, heure,

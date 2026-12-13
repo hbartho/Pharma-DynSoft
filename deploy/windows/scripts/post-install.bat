@@ -55,6 +55,12 @@ timeout /t 2 /nobreak >nul
 goto waitdb
 :dbok
 
+REM Controle du commerce sur le cloud (slug + schema + jeton) : tout echec arrete l'installation
+docker compose build backend >> "%LOG%" 2>&1
+if errorlevel 1 (echo Echec docker compose build >> "%LOG%" & echo Echec de la construction des conteneurs : consultez install.log. > "%STATUS%" & exit /b 1)
+docker compose run --rm --no-deps --entrypoint python backend scripts/local_install.py check >> "%LOG%" 2>&1
+if errorlevel 1 (echo Installation arretee : commerce non confirme par le cloud >> "%LOG%" & echo INSTALLATION ARRETEE : jeton vide ou refuse, commerce non reconnu ou cloud injoignable ^(voir install.log^). Rien n'a ete modifie. Relancez l'installateur avec les bonnes valeurs. > "%STATUS%" & exit /b 1)
+
 docker compose up -d --build >> "%LOG%" 2>&1
 if errorlevel 1 (echo Echec docker compose up >> "%LOG%" & echo Echec du demarrage des conteneurs : consultez install.log. > "%STATUS%" & exit /b 1)
 

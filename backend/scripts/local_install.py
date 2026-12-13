@@ -4,6 +4,7 @@
   python scripts/local_install.py preflight   → 'update' | 'setup' (serveur local non installé : assistant web) | 'first-install' (serveur multi-pharmacies)
   python scripts/local_install.py finalize    → copie les éventuels paramètres d'environnement en base et marque l'installation terminée
   python scripts/local_install.py status      → 'installed' | 'not-installed'
+  python scripts/local_install.py check       → vérifie sur le cloud le commerce du .env (slug + schéma + jeton) ; code 1 = installation à arrêter
   python scripts/local_install.py auto        → 1re installation sans assistant si le .env contient CLOUD_SYNC_URL/SLUG/TOKEN et TENANT_SCHEMA
 """
 import os
@@ -68,14 +69,27 @@ def preflight() -> int:
     return 0
 
 
+def _env(key: str) -> str:
+    return (os.environ.get(key) or "").strip()
+
+
+def check() -> int:
+    """Contrôle avant installation (valeurs du .env / de l'installateur) : tout problème arrête l'installation."""
+    problems = _check_cloud_access()
+    for p in problems:
+        print(f"ERREUR : {p}")
+    return 1 if problems else 0
+
+
 def _check_cloud_access() -> list:
     """Vérifie sur le cloud que le jeton est valide et correspond bien au slug et au schéma saisis."""
     import requests
-    url = local_settings.get("CLOUD_SYNC_URL").rstrip("/")
-    slug = local_settings.get("CLOUD_SYNC_SLUG").lower()
-    token = local_settings.get("CLOUD_SYNC_TOKEN")
-    if not (url and slug and token):
-        return ["CLOUD_SYNC_URL, CLOUD_SYNC_SLUG ou CLOUD_SYNC_TOKEN non renseigné"]
+    url = _env("CLOUD_SYNC_URL").rstrip("/") or _env("DEFAULT_CLOUD_URL").rstrip("/")
+    slug = _env("CLOUD_SYNC_SLUG").lower()
+    token = _env("CLOUD_SYNC_TOKEN")
+    missing = [k for k, v in (("CLOUD_SYNC_URL", url), ("CLOUD_SYNC_SLUG", slug), ("CLOUD_SYNC_TOKEN", token), ("TENANT_SCHEMA", FORCED_SCHEMA)) if not v]
+    if missing:
+        return [f"{', '.join(missing)} vide : renseignez-le dans le .env ou dans l'installateur"]
     try:
         r = requests.get(f"{url}/api/cloud-sync/{slug}/license", headers={"X-Sync-Token": token}, timeout=20)
     except requests.RequestException as e:
@@ -104,9 +118,9 @@ def _check_cloud_access() -> list:
 
 def _purge_other_tenants():
     """Serveur dédié : à chaque démarrage, ne garde que le commerce installé, si le cloud confirme slug + schéma + jeton."""
-    slug = (local_settings.get("CLOUD_SYNC_SLUG") or "").strip().lower()
-    schema = (FORCED_SCHEMA or "").strip().lower()
-    if not (slug and schema and _is_local_server()):
+    slug, schema = _env("CLOUD_SYNC_SLUG").lower(), FORCED_SCHEMA
+    # Simple redémarrage (jeton effacé du .env après installation) : cloud non contacté, rien n'est supprimé
+    if not (slug and schema and _env("CLOUD_SYNC_TOKEN") and _is_local_server()):
         return
     try:
         from database.config import db_manager
@@ -176,6 +190,8 @@ def main():
     cmd = (sys.argv[1] if len(sys.argv) > 1 else "status").lower()
     if cmd == "auto":
         sys.exit(auto_install())
+    if cmd == "check":
+        sys.exit(check())
     if cmd == "preflight":
         sys.exit(preflight())
     if cmd == "env":

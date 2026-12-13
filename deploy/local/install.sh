@@ -59,6 +59,15 @@ fi
 
 installed() { docker compose exec -T db psql -U "$PG_USER" -d "$PG_DB" -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2>/dev/null | tr -d '[:space:]'; }
 
+echo "Vérification du commerce sur le cloud (TENANT_SCHEMA, CLOUD_SYNC_SLUG, CLOUD_SYNC_TOKEN)..."
+docker compose build backend
+if ! docker compose run --rm --no-deps --entrypoint python backend scripts/local_install.py check; then
+  echo
+  echo "INSTALLATION ARRÊTÉE : jeton vide ou refusé, commerce non reconnu ou cloud injoignable. Rien n'a été modifié."
+  echo "Corrigez le .env (TENANT_SCHEMA, CLOUD_SYNC_URL, CLOUD_SYNC_SLUG, CLOUD_SYNC_TOKEN) puis relancez ./install.sh."
+  exit 1
+fi
+
 echo "Construction des images et démarrage (première fois : 5 à 15 minutes, import du commerce compris)..."
 docker compose up -d --build
 
