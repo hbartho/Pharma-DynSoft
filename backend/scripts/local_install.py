@@ -108,6 +108,13 @@ def finalize() -> int:
     if not local_settings.is_installed():
         local_settings.mark_installed()
     n_enc = local_settings.encrypt_existing()
+    slug, schema = local_settings.get("CLOUD_SYNC_SLUG").lower(), (local_settings.get("TENANT_SCHEMA") or FORCED_SCHEMA).lower()
+    if slug and schema:
+        try:
+            from services.cloud_import import purge_foreign_tenants
+            purge_foreign_tenants(slug, schema)
+        except Exception as e:
+            print(f"Nettoyage des autres commerces ignoré : {e.__class__.__name__}")
     st = local_settings.encryption_status()
     if secret_box.available():
         crypto = f"chiffrement actif ({st['encrypted']}/{st['sensitive']} paramètres sensibles chiffrés, {n_enc} nouvellement)"

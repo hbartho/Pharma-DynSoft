@@ -130,6 +130,8 @@ def list_pharmacies(current_user: dict = Depends(require_super_admin)):
     """Liste toutes les pharmacies avec le nombre d'utilisateurs."""
     with db_manager.get_master_session() as session:
         tenants = session.query(Tenant).order_by(Tenant.created_at).all()
+        if FORCED_SCHEMA:  # serveur dédié : uniquement son commerce
+            tenants = [t for t in tenants if t.database_name == FORCED_SCHEMA or tenant_schema_name(t.slug) == FORCED_SCHEMA]
         result = [_tenant_to_dict(t) for t in tenants]
         # compter les utilisateurs de l'annuaire par pharmacie
         counts = dict(
