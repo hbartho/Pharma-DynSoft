@@ -6,7 +6,7 @@ Tout est dans ce dossier. Lire **GUIDE_INSTALLATION_LOCALE.pdf** (ou .md).
 |---|---|
 | `install.bat` / `install.sh` | Première installation et mises à jour (`docker compose up -d --build`) |
 | `env.example.txt` → `.env` | Paramètres (commerce, jeton, super admin, SMS…) ; valeurs sensibles chiffrées en base puis effacées |
-| `secrets/` | Généré par `install` : mot de passe PostgreSQL et clé de chiffrement (à sauvegarder) |
+| volume Docker `dynpharma_secrets` | Mot de passe PostgreSQL et clé de chiffrement, générés au 1er démarrage (plus de dossier `secrets/`) |
 | `docker-compose.yml` | PostgreSQL 17 + backend FastAPI + frontend (nginx, port 80) |
 | `backup.bat` / `backup.sh` | Sauvegarde `pg_dump` dans `backups/` |
 | `restore.bat` / `restore.sh` | Restauration d'une sauvegarde |

@@ -80,7 +80,7 @@ Filename: "{app}\desinstaller.bat"; Parameters: "{code:UninstallMode}"; Flags: r
   1re installation : cases pré-remplies avec les valeurs par défaut. Mise à jour : cases vides = valeur existante conservée
   (en base pour les paramètres de l'application, dans le .env pour le port / l'utilisateur / le nom de la base).
   Le .env est écrit dans deploy\local ; après installation réussie, post-install.bat en efface les valeurs sensibles
-  (copiées chiffrées en base). Mot de passe PostgreSQL et clé maître : deploy\local\secrets (générés). }
+  (copiées chiffrées en base). Mot de passe PostgreSQL et clé maître : volume Docker dynpharma_secrets (générés). }
 var
   NetPage, ShopPage, SecPage, SmsPage: TInputQueryWizardPage;
   RecapPage: TOutputMsgMemoWizardPage;
@@ -442,7 +442,7 @@ begin
     '  Identifiants Orange    : ' + Secret(V(SmsPage, 2) + V(SmsPage, 3)) + NL +
     '  Expéditeur             : ' + Shown(V(SmsPage, 4), Kept) + NL + NL +
     'Accès depuis les autres postes : http://ADRESSE_IP_DE_CE_PC:' + Shown(V(NetPage, 0), '(port)') + '  (voir ipconfig)' + NL +
-    'Sauvegardez le dossier deploy\local\secrets avec vos sauvegardes.' + NL;
+    'Mot de passe de la base et clé de chiffrement : conservés dans Docker (volume dynpharma_secrets).' + NL;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

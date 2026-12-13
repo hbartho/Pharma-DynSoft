@@ -27,31 +27,22 @@ if errorlevel 1 (
 set PG_USER=postgres
 set PG_DB=postgres
 set APP_PORT=80
-set OLD_PW=
 if exist .env (
   for /f "usebackq tokens=1,* delims==" %%a in (".env") do (
     if /i "%%a"=="POSTGRES_USER" if not "%%b"=="" set PG_USER=%%b
     if /i "%%a"=="POSTGRES_DB" if not "%%b"=="" set PG_DB=%%b
     if /i "%%a"=="APP_PORT" if not "%%b"=="" set APP_PORT=%%b
-    if /i "%%a"=="POSTGRES_PASSWORD" set OLD_PW=%%b
   )
 )
 echo Base %PG_DB% / utilisateur %PG_USER% / port %APP_PORT% >> "%LOG%"
 
-if not exist secrets mkdir secrets
 if not exist backups mkdir backups
-if not "%OLD_PW%"=="" if not exist secrets\db_password <nul set /p =%OLD_PW%> secrets\db_password
-if not exist secrets\db_password (
-  for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')"`) do set PW=%%i
-  <nul set /p =!PW!> secrets\db_password
-  echo secrets\db_password cree >> "%LOG%"
+REM Mot de passe BD et cle maitre : volume Docker dynpharma_secrets (generes au 1er demarrage par le service secrets-init).
+REM Ancienne installation : le dossier secrets\ est repris dans le volume puis supprime du disque.
+if exist secrets\master_key (
+  docker compose run --rm --no-deps -v "%cd%\secrets:/legacy:ro" secrets-init >> "%LOG%" 2>&1
+  docker compose run --rm --no-deps --entrypoint sh secrets-init -c "test -s /secrets/db_password && test -s /secrets/master_key" >> "%LOG%" 2>&1 && (rmdir /s /q secrets & echo Dossier secrets transfere dans Docker puis supprime du disque >> "%LOG%")
 )
-if not exist secrets\master_key (
-  for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')"`) do set MK=%%i
-  <nul set /p =!MK!> secrets\master_key
-  echo secrets\master_key cree >> "%LOG%"
-)
-icacls secrets /inheritance:r /grant:r "%USERNAME%":(OI)(CI)F /grant:r *S-1-5-18:(OI)(CI)F /grant:r *S-1-5-32-544:(OI)(CI)F >nul 2>&1
 if exist .env icacls .env /inheritance:r /grant:r "%USERNAME%":F /grant:r *S-1-5-18:F /grant:r *S-1-5-32-544:F >nul 2>&1
 
 docker compose up -d db >> "%LOG%" 2>&1

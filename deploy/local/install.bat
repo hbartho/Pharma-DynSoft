@@ -29,12 +29,10 @@ if not exist .env (
 set PG_USER=
 set PG_DB=
 set APP_PORT=
-set OLD_PW=
 for /f "usebackq tokens=1,* delims==" %%a in (".env") do (
   if /i "%%a"=="POSTGRES_USER" set PG_USER=%%b
   if /i "%%a"=="POSTGRES_DB" set PG_DB=%%b
   if /i "%%a"=="APP_PORT" set APP_PORT=%%b
-  if /i "%%a"=="POSTGRES_PASSWORD" set OLD_PW=%%b
 )
 if "%PG_USER%"=="" (set PG_USER=postgres& if "%DB_EXISTS%"=="1" set PG_USER=dynpharma)
 if "%PG_DB%"=="" (set PG_DB=postgres& if "%DB_EXISTS%"=="1" set PG_DB=dynpharma)
@@ -42,20 +40,13 @@ if "%APP_PORT%"=="" set APP_PORT=80
 set POSTGRES_USER=%PG_USER%
 set POSTGRES_DB=%PG_DB%
 
-if not exist secrets mkdir secrets
 if not exist backups mkdir backups
-if not "%OLD_PW%"=="" if not exist secrets\db_password <nul set /p =%OLD_PW%> secrets\db_password
-if not exist secrets\db_password (
-  for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')"`) do set PW=%%i
-  <nul set /p =!PW!> secrets\db_password
-  echo Mot de passe PostgreSQL genere dans secrets\db_password.
+REM Mot de passe BD et cle maitre : volume Docker dynpharma_secrets (generes au 1er demarrage par le service secrets-init).
+REM Ancienne installation : le dossier secrets\ est repris dans le volume puis supprime du disque.
+if exist secrets\master_key (
+  docker compose run --rm --no-deps -v "%cd%\secrets:/legacy:ro" secrets-init
+  docker compose run --rm --no-deps --entrypoint sh secrets-init -c "test -s /secrets/db_password && test -s /secrets/master_key" && (rmdir /s /q secrets & echo Dossier secrets transfere dans Docker puis supprime du disque)
 )
-if not exist secrets\master_key (
-  for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')"`) do set MK=%%i
-  <nul set /p =!MK!> secrets\master_key
-  echo Cle de chiffrement generee dans secrets\master_key ^(ne la perdez pas : sans elle, reinstallation depuis le cloud^).
-)
-icacls secrets /inheritance:r /grant:r "%USERNAME%":(OI)(CI)F /grant:r *S-1-5-18:(OI)(CI)F /grant:r *S-1-5-32-544:(OI)(CI)F >nul 2>&1
 icacls .env /inheritance:r /grant:r "%USERNAME%":F /grant:r *S-1-5-18:F /grant:r *S-1-5-32-544:F >nul 2>&1
 
 echo Demarrage de la base de donnees...
@@ -70,7 +61,7 @@ set /a N=0
 docker compose exec -T db pg_isready -U %PG_USER% -d %PG_DB% >nul 2>&1 && goto dbok
 set /a N+=1
 if %N% GEQ 30 (
-  echo La base de donnees ne repond pas ^(POSTGRES_USER / POSTGRES_DB ou secrets\db_password modifies apres une premiere installation ?^).
+  echo La base de donnees ne repond pas ^(POSTGRES_USER / POSTGRES_DB ou volume Docker dynpharma_secrets supprime apres une premiere installation ?^).
   pause
   exit /b 1
 )

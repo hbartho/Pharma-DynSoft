@@ -93,15 +93,17 @@ Les réglages restent modifiables dans **Paramètres → Serveur local** (admin)
 
 ### Secrets et chiffrement
 
-- `deploy/local/secrets/` (droits restreints) contient deux fichiers **générés**, jamais affichés : `db_password`
-  (mot de passe PostgreSQL) et `master_key` (clé maître de chiffrement propre à ce PC). Docker les monte en *secrets*
-  (`/run/secrets/...`) ; ils ne transitent ni par un fichier de configuration, ni par les variables d'environnement.
-- En base, les paramètres sensibles (clé des sessions `JWT_SECRET_KEY`, `CLOUD_SYNC_TOKEN`, identifiants Orange SMS,
-  téléphone du super admin) sont **chiffrés** (AES, clé dérivée de `master_key`) : un export ou une copie de la base
-  ne les révèle pas. Les codes OTP ne sont jamais stockés en clair et les jetons « appareil de confiance » sont signés.
-- **Sauvegardez le dossier `secrets/`** avec vos sauvegardes : si `master_key` est perdu, les paramètres chiffrés
-  deviennent illisibles → réinstallation (les données reviennent du cloud). Si `db_password` est perdu, la base locale
-  n'est plus accessible : même réinstallation.
+- Le mot de passe PostgreSQL et la clé maître de chiffrement sont **générés au premier démarrage dans Docker**
+  (volume `dynpharma_secrets`, service `secrets-init`) : aucun fichier sur le disque local, rien à copier.
+  Une ancienne installation avec un dossier `secrets\` est reprise automatiquement dans le volume, puis le dossier est supprimé.
+- En base, les paramètres sensibles (`JWT_SECRET_KEY`, `CLOUD_SYNC_TOKEN`, identifiants Orange SMS, téléphone du super admin)
+  sont **chiffrés** avec cette clé. Les codes OTP ne sont jamais stockés en clair.
+- **Attention** : la clé disparaît si Docker est réinitialisé (Docker Desktop → *Troubleshoot* → *Reset to factory defaults*
+  ou *Clean / Purge data*, désinstallation de Docker Desktop, réinstallation de Windows / WSL, `docker volume prune`,
+  `docker compose down -v`, désinstallation avec « supprimer la base »). La base locale disparaît alors en même temps :
+  réinstallez avec l'installateur (jeton du commerce) ; les données reviennent du cloud (dernière synchronisation).
+  Une sauvegarde `backups\*.dump` restaurée sur une nouvelle installation garde les données, mais les paramètres chiffrés
+  sont à ressaisir dans l'installateur (jeton, SMS…).
 
 ## 6. Créer la pharmacie
 

@@ -8,7 +8,7 @@ Produit `Setup-DynPharma-DynShop-<version>.exe` qui installe de bout en bout le 
 2. Demande **toutes les valeurs du `.env`** sur 4 pages (réseau et base, commerce et cloud, comptes et sécurité, SMS),
    à l'installation **et** à la mise à jour. 1re installation : valeurs par défaut pré-remplies. Mise à jour : cases vides
    = valeur existante conservée (en base). Le `.env` est écrit dans `deploy\local`.
-3. Copie le code dans `C:\DynSoftPharma`, génère `secrets\db_password` et `secrets\master_key`, lance
+3. Copie le code dans `C:\DynSoftPharma`, le mot de passe de la base et la clé de chiffrement sont générés dans Docker (volume `dynpharma_secrets`), lance
    `docker compose up -d --build`. 1re installation : vérification du jeton sur le cloud puis import du commerce
    (assistant web de secours si une valeur manque ou est refusée).
 4. Une fois installé : les valeurs sensibles sont chiffrées en base puis **effacées du `.env`**.

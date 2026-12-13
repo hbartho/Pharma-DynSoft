@@ -11,7 +11,7 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 
 randtoken() { openssl rand -hex "$1" 2>/dev/null || head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
-mkdir -p secrets backups && chmod 700 secrets
+mkdir -p backups
 
 DB_EXISTS=0
 docker volume inspect dynpharma_pgdata >/dev/null 2>&1 && DB_EXISTS=1
@@ -37,18 +37,14 @@ if [ -z "$PG_DB" ]; then PG_DB=postgres; [ "$DB_EXISTS" = "1" ] && PG_DB=dynphar
 PORT=${PORT:-80}
 export POSTGRES_USER="$PG_USER" POSTGRES_DB="$PG_DB" APP_PORT="$PORT"
 
-if [ -n "$(envval POSTGRES_PASSWORD)" ] && [ ! -s secrets/db_password ]; then
-  printf '%s' "$(envval POSTGRES_PASSWORD)" > secrets/db_password
+# Mot de passe BD et clé maître : volume Docker dynpharma_secrets (générés au 1er démarrage par le service secrets-init).
+# Ancienne installation : le dossier secrets/ est repris dans le volume puis supprimé du disque.
+if [ -s secrets/master_key ]; then
+  docker compose run --rm --no-deps -v "$(pwd)/secrets:/legacy:ro" secrets-init
+  if docker compose run --rm --no-deps --entrypoint sh secrets-init -c "test -s /secrets/db_password && test -s /secrets/master_key"; then
+    rm -rf secrets && echo "Dossier secrets transféré dans Docker puis supprimé du disque."
+  fi
 fi
-if [ ! -s secrets/db_password ]; then
-  printf '%s' "$(randtoken 24)" > secrets/db_password
-  echo "Mot de passe PostgreSQL généré dans secrets/db_password (fichier protégé)."
-fi
-if [ ! -s secrets/master_key ]; then
-  printf '%s' "$(randtoken 32)" > secrets/master_key
-  echo "Clé de chiffrement générée dans secrets/master_key (ne la perdez pas : sans elle, réinstallation depuis le cloud)."
-fi
-chmod 600 secrets/db_password secrets/master_key
 
 echo "Démarrage de la base de données..."
 docker compose up -d db
@@ -57,7 +53,7 @@ for i in $(seq 1 30); do
   sleep 2
 done
 if ! docker compose exec -T db pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2>&1; then
-  echo "La base de données ne répond pas (POSTGRES_USER / POSTGRES_DB ou secrets/db_password modifiés après une première installation ?)."
+  echo "La base de données ne répond pas (POSTGRES_USER / POSTGRES_DB ou volume Docker dynpharma_secrets supprimé après une première installation ?)."
   exit 1
 fi
 

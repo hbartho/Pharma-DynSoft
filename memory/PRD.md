@@ -1263,3 +1263,8 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 ## 2026-12-13 — Fix build Docker frontend
 - Cause : yarn.lock du dépôt (HEAD) en retard sur package.json (jsbarcode, react-to-print) → yarn install --frozen-lockfile échoue
 - frontend/Dockerfile : frozen-lockfile puis repli sur yarn install si le lock est désynchronisé (network-timeout 600000)
+
+## 2026-12-13 — Secrets dans Docker
+- docker-compose : service secrets-init (postgres:17-alpine) génère db_password + master_key dans le volume dynpharma_secrets (monté :ro sur /run/secrets pour db et backend) ; reprend POSTGRES_PASSWORD d un ancien .env ; plus de dossier secrets/ ni de secrets compose fichiers
+- Scripts : ancien dossier secrets\ copié dans le volume (/legacy) puis supprimé après vérification
+- Risque documenté : réinitialisation Docker = perte clé + base → réinstallation depuis le cloud
