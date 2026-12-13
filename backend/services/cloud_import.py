@@ -42,27 +42,6 @@ def _upsert_master(conn, table, rows, conflict_col: str):
         conn.execute(stmt)
 
 
-def purge_foreign_tenants(slug: str, schema: str) -> list:
-    """Serveur dédié : ne garde que le commerce importé (autres commerces, comptes et schémas laissés par une ancienne installation)."""
-    if not (slug and schema) or schema == "public":
-        return []
-    removed = []
-    with db_manager.schema_engine("public").begin() as conn:
-        removed = [r[0] for r in conn.execute(text("SELECT name FROM public.tenants WHERE slug <> :s"), {"s": slug}).fetchall()]
-        conn.execute(text("DELETE FROM public.user_directory WHERE tenant_slug IS NOT NULL AND tenant_slug <> :s"), {"s": slug})
-        conn.execute(text("DELETE FROM public.sync_state WHERE slug <> :s"), {"s": slug})
-        conn.execute(text("DELETE FROM public.tenants WHERE slug <> :s"), {"s": slug})
-        others = [r[0] for r in conn.execute(text(
-            "SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 't\\_%' AND schema_name <> :sc"), {"sc": schema}).fetchall()]
-        for name in others:
-            conn.execute(text(f'DROP SCHEMA IF EXISTS "{name}" CASCADE'))
-    for name in others:
-        db_manager._schema_session_factories.pop(name, None)
-    if removed or others:
-        logger.info(f"Serveur dédié à {slug} : commerces retirés {removed or '-'}, schémas supprimés {others or '-'}")
-    return removed
-
-
 def import_from_cloud(force: bool = False) -> Dict[str, Any]:
     if not cloud_sync.LOCAL_ENABLED:
         raise RuntimeError("CLOUD_SYNC_URL / CLOUD_SYNC_SLUG / CLOUD_SYNC_TOKEN requis")
@@ -127,14 +106,6 @@ def import_from_cloud(force: bool = False) -> Dict[str, Any]:
             t["is_active"] = True
         _upsert_master(conn, Tenant.__table__, tenants, "slug")
         _upsert_master(conn, UserDirectory.__table__, master_rows.get("user_directory") or [], "email")
-        super_admins = master_rows.get("super_admins") or []
-        if super_admins:
-            # Les accès super admin du cloud remplacent ceux du serveur local
-            conn.execute(text("DELETE FROM public.user_directory WHERE is_super_admin AND lower(email) <> ALL(:emails)"),
-                         {"emails": [r["email"].lower() for r in super_admins]})
-            _upsert_master(conn, UserDirectory.__table__, super_admins, "email")
-            logger.info(f"Super admin(s) importé(s) du cloud : {', '.join(r['email'] for r in super_admins)}")
-    purge_foreign_tenants(slug, schema)
 
     now = datetime.now(timezone.utc)
     exported_at = datetime.fromisoformat(meta["exported_at"]) if meta.get("exported_at") else now
@@ -143,5 +114,4 @@ def import_from_cloud(force: bool = False) -> Dict[str, Any]:
     from scripts.migrate_db import migrate_schema
     migrate_schema("tenant", schema)
     logger.info(f"Import cloud terminé : {sum(counts.values())} lignes dans {schema}")
-    return {"skipped": False, "schema": schema, "counts": counts, "rows": sum(counts.values()), "users": len(master_rows.get("user_directory") or []),
-            "super_admins": len(master_rows.get("super_admins") or [])}
+    return {"skipped": False, "schema": schema, "counts": counts, "rows": sum(counts.values()), "users": len(master_rows.get("user_directory") or [])}

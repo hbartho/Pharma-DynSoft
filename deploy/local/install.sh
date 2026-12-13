@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Installation / mise à jour de DynSoft Pharma en local (Linux / macOS)
-# Première installation : .env complet → import cloud obligatoire → paramètres enregistrés en base → .env réduit aux accès PostgreSQL.
+# Installation / mise à jour de DynPharma - DynShop en local (Linux / macOS).
+# Paramètres dans .env (copie de env.example.txt) : les valeurs sensibles sont copiées chiffrées en base au démarrage
+# puis effacées du .env. Une valeur vide conserve la valeur existante en base.
 set -e
 cd "$(dirname "$0")"
 
@@ -9,46 +10,42 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
+randtoken() { openssl rand -hex "$1" 2>/dev/null || head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+mkdir -p backups
+
+DB_EXISTS=0
+docker volume inspect dynpharma_pgdata >/dev/null 2>&1 && DB_EXISTS=1
+
 if [ ! -f .env ]; then
   cp env.example.txt .env
-  echo "Fichier de configuration .env créé dans $(pwd)."
-  echo ">>> Ouvrez-le, remplacez toutes les valeurs CHANGEZ_MOI (et renseignez TENANT_SCHEMA, CLOUD_SYNC_*), puis relancez ./install.sh"
+  chmod 600 .env
+  if [ "$DB_EXISTS" = "1" ]; then
+    # Installation existante sans .env : on garde l'ancien utilisateur / nom de base
+    sed -i.bak -e 's/^POSTGRES_USER=.*/POSTGRES_USER=dynpharma/' -e 's/^POSTGRES_DB=.*/POSTGRES_DB=dynpharma/' .env && rm -f .env.bak
+  fi
+  echo "Fichier .env créé depuis env.example.txt."
+  echo "Complétez-le (TENANT_SCHEMA, CLOUD_SYNC_SLUG, CLOUD_SYNC_TOKEN, SUPERADMIN_EMAIL / PASSWORD...) puis relancez ./install.sh."
+  echo "Mise à jour : laissez vide ce qui ne change pas (la valeur en base est conservée)."
   exit 0
 fi
-
-if grep -q "CHANGEZ_MOI" .env; then
-  echo "Le fichier .env contient encore des valeurs CHANGEZ_MOI. Modifiez-les avant de continuer."
-  exit 1
-fi
+chmod 600 .env
 
 envval() { grep -E "^$1=" .env | head -1 | cut -d= -f2- | tr -d '\r'; }
-# Secrets d'anciennes versions (dossier secrets/) repris dans .env : aucun secret n'est plus généré
-for pair in POSTGRES_PASSWORD:secrets/db_password LOCAL_MASTER_KEY:secrets/master_key; do
-  k=${pair%%:*}; f=${pair#*:}
-  if [ -z "$(envval "$k")" ] && [ -s "$f" ]; then
-    grep -v "^$k=" .env > .env.tmp || true; mv .env.tmp .env
-    printf '\n%s=%s\n' "$k" "$(tr -d '\r\n' < "$f")" >> .env
-    echo "$k repris depuis $f"
-  fi
-done
-if [ -z "$(envval POSTGRES_PASSWORD)" ]; then
-  echo "POSTGRES_PASSWORD manquant dans .env : renseignez le mot de passe de la base (celui de la première installation si la base existe déjà)."
-  exit 1
-fi
-PG_USER=$(envval POSTGRES_USER); PG_USER=${PG_USER:-dynpharma}
-PG_DB=$(envval POSTGRES_DB); PG_DB=${PG_DB:-dynpharma}
-TENANT=$(envval TENANT_SCHEMA)
-installed_at() {
-  local v
-  v=$(docker compose exec -T db psql -U "$PG_USER" -d "$PG_DB" -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2>/dev/null | tr -d '[:space:]')
-  if [ -z "$v" ] && [ -n "$TENANT" ]; then
-    # installation antérieure (sans table local_settings) : la pharmacie est déjà en base
-    v=$(docker compose exec -T db psql -U "$PG_USER" -d "$PG_DB" -tAc "SELECT 'legacy' FROM public.tenants WHERE database_name='$TENANT' LIMIT 1" 2>/dev/null | tr -d '[:space:]')
-  fi
-  echo "$v"
-}
+PG_USER=$(envval POSTGRES_USER); PG_DB=$(envval POSTGRES_DB); PORT=$(envval APP_PORT)
+if [ -z "$PG_USER" ]; then PG_USER=postgres; [ "$DB_EXISTS" = "1" ] && PG_USER=dynpharma; fi
+if [ -z "$PG_DB" ]; then PG_DB=postgres; [ "$DB_EXISTS" = "1" ] && PG_DB=dynpharma; fi
+PORT=${PORT:-80}
+export POSTGRES_USER="$PG_USER" POSTGRES_DB="$PG_DB" APP_PORT="$PORT"
 
-mkdir -p backups
+# Mot de passe BD et clé maître : volume Docker dynpharma_secrets (générés au 1er démarrage par le service secrets-init).
+# Ancienne installation : le dossier secrets/ est repris dans le volume puis supprimé du disque.
+if [ -s secrets/master_key ]; then
+  docker compose run --rm --no-deps -v "$(pwd)/secrets:/legacy:ro" secrets-init
+  if docker compose run --rm --no-deps --entrypoint sh secrets-init -c "test -s /secrets/db_password && test -s /secrets/master_key"; then
+    rm -rf secrets && echo "Dossier secrets transféré dans Docker puis supprimé du disque."
+  fi
+fi
+
 echo "Démarrage de la base de données..."
 docker compose up -d db
 for i in $(seq 1 30); do
@@ -56,60 +53,36 @@ for i in $(seq 1 30); do
   sleep 2
 done
 if ! docker compose exec -T db pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2>&1; then
-  echo "La base de données ne répond pas (mot de passe POSTGRES_PASSWORD changé après une première installation ?)."
-  exit 1
-fi
-# Mot de passe PostgreSQL aligné sur POSTGRES_PASSWORD du .env (évite « Base non prête » si la base existait déjà)
-if ! docker compose exec -T db sh < sync-db-password.sh; then
-  echo "ECHEC : impossible d'appliquer POSTGRES_PASSWORD (vide dans .env, ou POSTGRES_USER / POSTGRES_DB différents de la base existante)."
+  echo "La base de données ne répond pas (POSTGRES_USER / POSTGRES_DB ou volume Docker dynpharma_secrets supprimé après une première installation ?)."
   exit 1
 fi
 
-# Installation uniquement (mode mise à jour en veille) : CLOUD_IMPORT_ON_START=1 → import du cloud, 0 → pas d'import
-MODE=install
-if [ "$(envval CLOUD_IMPORT_ON_START)" = "1" ]; then
-  echo "CLOUD_IMPORT_ON_START=1 : les données seront importées depuis le cloud."
-  for k in TENANT_SCHEMA CLOUD_SYNC_URL CLOUD_SYNC_SLUG CLOUD_SYNC_TOKEN; do
-    if [ -z "$(envval $k)" ]; then echo "ABANDON : $k manquant dans .env."; exit 1; fi
-  done
-else
-  echo "CLOUD_IMPORT_ON_START=0 : pas d'import depuis le cloud."
-fi
+installed() { docker compose exec -T db psql -U "$PG_USER" -d "$PG_DB" -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2>/dev/null | tr -d '[:space:]'; }
 
-echo "Construction des images et démarrage (première fois : 5 à 15 minutes)..."
+echo "Construction des images et démarrage (première fois : 5 à 15 minutes, import du commerce compris)..."
 docker compose up -d --build
 
 echo
 echo "Attente du démarrage du backend..."
-for i in $(seq 1 60); do
-  if docker compose exec -T backend curl -fsS http://localhost:8001/health >/dev/null 2>&1; then
-    break
-  fi
+for i in $(seq 1 120); do
+  docker compose exec -T backend curl -fsS http://localhost:8001/health >/dev/null 2>&1 && break
   sleep 5
 done
 
-if [ -z "$(installed_at)" ]; then
-  echo
-  echo "ECHEC : l'installation n'a pas pu être finalisée (import cloud impossible : jeton, pharmacie ou connexion Internet)."
-  echo "Dernières lignes du journal backend :"
-  docker compose logs --no-color --tail 30 backend
-  docker compose stop backend frontend >/dev/null 2>&1 || true
-  echo "Corrigez deploy/local/.env puis relancez ./install.sh"
-  exit 1
-fi
-
-# Les paramètres sont désormais en base : on ne conserve dans .env que ce dont Docker a besoin pour démarrer
-if grep -qE '^(JWT_SECRET_KEY|CLOUD_SYNC_TOKEN|ORANGE_SMS_CLIENT_SECRET|SUPERADMIN_PASSWORD)=.+' .env; then
-  grep -E '^(POSTGRES_USER|POSTGRES_PASSWORD|POSTGRES_DB|APP_PORT|UVICORN_WORKERS|TENANT_SCHEMA|GITHUB_REPO)=' .env > .env.tmp
-  mv .env.tmp .env
-  echo "Paramètres sensibles enregistrés en base et retirés de .env (il ne contient plus que les accès PostgreSQL et le port)."
-fi
-
-PORT=$(envval APP_PORT)
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo
-echo "DynSoft Pharma est démarré ($MODE)."
-echo "  Sur ce PC        : http://localhost:${PORT:-80}"
-[ -n "$IP" ] && echo "  Depuis un autre poste du réseau : http://${IP}:${PORT:-80}"
+if [ -n "$(installed)" ]; then
+  # Valeurs sensibles désormais chiffrées en base : effacées du .env (vide = valeur en base conservée)
+  for k in JWT_SECRET_KEY SUPERADMIN_PASSWORD CLOUD_SYNC_TOKEN ORANGE_SMS_CLIENT_ID ORANGE_SMS_CLIENT_SECRET SUPER_ADMIN_PHONE POSTGRES_PASSWORD; do
+    sed -i.bak -e "s/^$k=.*/$k=/" .env && rm -f .env.bak
+  done
+  echo "DynPharma - DynShop est installé / à jour et démarré. Valeurs sensibles effacées du .env (conservées chiffrées en base)."
+else
+  echo "DynPharma - DynShop est démarré mais le commerce n'est pas encore installé."
+  echo "  → .env incomplet ou refusé par le cloud (voir : docker compose logs backend)."
+  echo "  → Corrigez le .env puis relancez ./install.sh, ou terminez dans l'assistant web : http://localhost:${PORT}"
+fi
+echo "  Sur ce PC        : http://localhost:${PORT}"
+[ -n "$IP" ] && echo "  Depuis un autre poste du réseau : http://${IP}:${PORT}"
 echo
 echo "Journal backend : docker compose logs -f backend"

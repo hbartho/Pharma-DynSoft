@@ -1,25 +1,21 @@
-# Installateur Windows (.exe) — DynSoft Pharma serveur local
+# Installateur Windows (.exe) — DynPharma - DynShop, serveur local (pharmacie ou boutique)
 
-Produit `Setup-DynSoftPharma-<version>.exe` qui installe de bout en bout le serveur local d'une pharmacie
+Produit `Setup-DynPharma-DynShop-<version>.exe` qui installe de bout en bout le serveur local d'une pharmacie
 (Docker Desktop doit être installé au préalable ; PostgreSQL tourne **dans** Docker, inutile de l'installer).
 
 ## Ce que fait l'installateur
 1. Vérifie Docker Desktop (lien de téléchargement si absent).
-2. **Première installation** ou **Mise à jour** (choix exclusif) :
-   - Première installation refusée si un `.env` existe déjà dans le dossier (protection des données) ;
-   - Mise à jour refusée si aucune installation n'est trouvée dans le dossier.
-3. Première installation → assistant : nom + identifiant (slug), compte super-admin local, URL cloud + **jeton obligatoire**,
-   heure de la remontée nocturne, port (80). Génère `deploy\local\.env` (mot de passe PostgreSQL **saisi**, pré-rempli depuis l'ancien `.env` — aucun mot de passe n'est généré ; `TENANT_SCHEMA=t_<slug>`,
-   `CLOUD_IMPORT_ON_START=1`) → import automatique de la pharmacie au premier démarrage, pharmacie forcée **active** en local.
-   Mise à jour → aucune question, `.env` conservé, `CLOUD_IMPORT_ON_START=0` (jamais de réimport).
-4. Copie le code (`backend`, `frontend`, `deploy\local`) dans `C:\DynSoftPharma`, lance `docker compose up -d --build`,
-   attend l'API puis ouvre le navigateur.
-5. Au premier démarrage, le backend **importe la pharmacie depuis le cloud** (schéma `t_<slug>` + fiche pharmacie + comptes),
-   via `GET /api/cloud-sync/<slug>/export` authentifié par le jeton. Le schéma `public` du cloud (autres pharmacies) n'est pas copié.
-   À la fin, l'installateur affiche le résultat de l'import (réussi / ignoré car base déjà remplie / échec avec consigne).
+2. Demande **toutes les valeurs du `.env`** sur 4 pages (réseau et base, commerce et cloud, comptes et sécurité, SMS),
+   à l'installation **et** à la mise à jour. 1re installation : valeurs par défaut pré-remplies. Mise à jour : cases vides
+   = valeur existante conservée (en base). Le `.env` est écrit dans `deploy\local`.
+3. Copie le code dans `C:\DynSoftPharma`, le mot de passe de la base et la clé de chiffrement sont générés dans Docker (volume `dynpharma_secrets`), lance
+   `docker compose up -d --build`. 1re installation : vérification du jeton sur le cloud puis import du commerce
+   (assistant web de secours si une valeur manque ou est refusée).
+4. Une fois installé : les valeurs sensibles sont chiffrées en base puis **effacées du `.env`**.
+5. Fin d'installation : **récapitulatif** des valeurs enregistrées (secrets jamais affichés : « saisi » / « inchangé »),
+   aussi enregistré dans `C:\DynSoftPharma\recapitulatif-installation.txt`.
 6. Raccourcis : Ouvrir, Démarrer, Arrêter, Sauvegarder, Importer depuis le cloud, Journal, Guide PDF.
-7. Mise à jour : relancer un `.exe` plus récent sur le même dossier → le `.env` est conservé, les images sont reconstruites, les migrations s'appliquent.
-8. Désinstallation : arrêt des conteneurs, question « supprimer aussi la base ? ».
+7. Désinstallation : arrêt des conteneurs, question « supprimer aussi la base ? ».
 
 ## Produire le .exe
 - **Automatique (GitHub Actions)** : pousser un tag `v1.2.0` (ou lancer manuellement le workflow « Installateur Windows »).

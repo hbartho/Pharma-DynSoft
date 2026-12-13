@@ -106,7 +106,7 @@ def parse(lines):
 def footer(canvas, doc):
     canvas.saveState()
     canvas.setFont('Helvetica', 8); canvas.setFillColor(SLATE)
-    canvas.drawString(2 * cm, 1.2 * cm, "DynSoft Pharma – Guide d'installation locale")
+    canvas.drawString(2 * cm, 1.2 * cm, "DynPharma – Guide d'installation locale")
     canvas.drawRightString(A4[0] - 2 * cm, 1.2 * cm, f"Page {doc.page}")
     canvas.restoreState()
 
@@ -115,6 +115,6 @@ if __name__ == "__main__":
     with open(SRC, encoding="utf-8") as f:
         lines = f.read().splitlines()
     doc = SimpleDocTemplate(OUT, pagesize=A4, leftMargin=2 * cm, rightMargin=2 * cm,
-                            topMargin=2 * cm, bottomMargin=2 * cm, title="DynSoft Pharma – Installation locale")
+                            topMargin=2 * cm, bottomMargin=2 * cm, title="DynPharma – Installation locale")
     doc.build(parse(lines), onFirstPage=footer, onLaterPages=footer)
     print(f"PDF généré : {OUT}")

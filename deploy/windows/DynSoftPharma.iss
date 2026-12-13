@@ -1,12 +1,12 @@
-; Installateur Windows DynSoft Pharma (Inno Setup 6) - serveur local d'une pharmacie (Docker Desktop requis)
+; Installateur Windows DynPharma - DynShop (Inno Setup 6) - serveur local d'une pharmacie ou d'une boutique (Docker Desktop requis)
 ; Compilation : iscc DynSoftPharma.iss /DAppVersion=1.2.0   (ou via GitHub Actions : .github/workflows/build-installer.yml)
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
-#define AppName "DynSoft Pharma"
+#define AppName "DynPharma - DynShop"
 #define AppPublisher "DynSoft"
-#define AppURL "https://pharmacy-deploy.emergent.host"
+#define AppURL "https://dynpharmagn.com"
 #define RepoRoot "..\.."
 
 [Setup]
@@ -21,8 +21,12 @@ DisableDirPage=no
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 OutputDir=Output
-OutputBaseFilename=Setup-DynSoftPharma-{#AppVersion}
+OutputBaseFilename=Setup-DynPharma-DynShop-{#AppVersion}
 SetupIconFile=dynsoft.ico
+WizardImageFile=wizard-large.bmp,wizard-large-2x.bmp
+WizardSmallImageFile=wizard-small.bmp,wizard-small-2x.bmp
+WizardImageStretch=no
+WizardImageBackColor=$FFFFFF
 UninstallDisplayIcon={app}\dynsoft.ico
 Compression=lzma2/ultra64
 SolidCompression=yes
@@ -36,12 +40,17 @@ UsePreviousAppDir=yes
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 
 [Files]
-Source: "{#RepoRoot}\deploy\local\*"; DestDir: "{app}\deploy\local"; Excludes: ".env,backups\*,*.pdf"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#RepoRoot}\deploy\local\*"; DestDir: "{app}\deploy\local"; Excludes: ".env,backups\*,secrets\*,*.pdf"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoRoot}\deploy\local\GUIDE_INSTALLATION_LOCALE.pdf"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#RepoRoot}\backend\*"; DestDir: "{app}\backend"; Excludes: ".env,__pycache__,*.pyc,venv,.venv,tests,*.log"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoRoot}\frontend\*"; DestDir: "{app}\frontend"; Excludes: ".env,node_modules,build,.cache"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "scripts\*.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dynsoft.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "check_cloud.py"; Flags: dontcopy
+
+[InstallDelete]
+; Ancien raccourci « DynPharma » remplacé par « DynPharma - DynShop »
+Type: files; Name: "{autodesktop}\DynPharma.lnk"
 
 [Dirs]
 Name: "{app}\deploy\local\backups"; Flags: uninsneveruninstall
@@ -60,91 +69,28 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\ouvrir.bat"; IconFilename: "{
 Name: "desktopicon"; Description: "Créer un raccourci sur le Bureau"; GroupDescription: "Raccourcis :"
 
 [Run]
-Filename: "{app}\post-install.bat"; Parameters: "{code:InstallMode}"; StatusMsg: "Construction et démarrage des conteneurs Docker (5 à 15 min la première fois)..."; Flags: runhidden waituntilterminated; Check: DockerAvailable
+Filename: "{app}\post-install.bat"; BeforeInstall: WriteEnvFile; StatusMsg: "Construction des conteneurs, vérification du jeton et import du commerce (5 à 20 min la première fois)..."; Flags: runhidden waituntilterminated; Check: DockerAvailable
 Filename: "{app}\ouvrir.bat"; Description: "Ouvrir {#AppName} dans le navigateur"; Flags: postinstall nowait skipifsilent; Check: DockerAvailable
 
 [UninstallRun]
 Filename: "{app}\desinstaller.bat"; Parameters: "{code:UninstallMode}"; Flags: runhidden waituntilterminated; RunOnceId: "StopContainers"
 
 [Code]
+{ Toutes les valeurs du .env sont demandées ici, à l'installation comme à la mise à jour.
+  1re installation : cases pré-remplies avec les valeurs par défaut. Mise à jour : cases vides = valeur existante conservée
+  (en base pour les paramètres de l'application, dans le .env pour le port / l'utilisateur / le nom de la base).
+  Le .env est écrit dans deploy\local ; après installation réussie, post-install.bat en efface les valeurs sensibles
+  (copiées chiffrées en base). Mot de passe PostgreSQL et clé maître : volume Docker dynpharma_secrets (générés). }
 var
-  PharmacyPage: TInputQueryWizardPage;
-  AdminPage: TInputQueryWizardPage;
-  CloudPage: TInputQueryWizardPage;
-  PortPage: TInputQueryWizardPage;
-  HasDocker: Boolean;
+  NetPage, ShopPage, SecPage, SmsPage: TInputQueryWizardPage;
+  RecapPage: TOutputMsgMemoWizardPage;
+  HasDocker, IsUpdate: Boolean;
 
 function DockerAvailable: Boolean;
 begin
   Result := HasDocker;
 end;
 
-{ Mode « Mise à jour » en veille : chaque passage est une installation }
-function IsUpdate: Boolean;
-begin
-  Result := False;
-end;
-
-function ImportOn: Boolean;
-begin
-  Result := Trim(CloudPage.Values[3]) = '1';
-end;
-
-function InstallMode(Param: String): String;
-begin
-  if IsUpdate then Result := 'update' else Result := 'install';
-end;
-
-function EnvPath: String;
-begin
-  Result := ExpandConstant('{app}\deploy\local\.env');
-end;
-
-function RandomToken(Len: Integer): String;
-var
-  Chars: String;
-  I: Integer;
-begin
-  Chars := 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  Result := '';
-  for I := 1 to Len do
-    Result := Result + Chars[Random(Length(Chars)) + 1];
-end;
-
-function OldEnv(Key, Default: String): String;
-var
-  Old: TArrayOfString;
-  I: Integer;
-begin
-  Result := Default;
-  if LoadStringsFromFile(EnvPath, Old) then
-    for I := 0 to GetArrayLength(Old) - 1 do
-      if (Pos(Key + '=', Trim(Old[I])) = 1) and (Length(Trim(Old[I])) > Length(Key) + 1) then
-        Result := Copy(Trim(Old[I]), Length(Key) + 2, MaxInt);
-end;
-
-{ Mot de passe de la base : .env existant, sinon fichier secrets\db_password d'une ancienne version (jamais généré) }
-function OldPgPassword: String;
-var
-  S: AnsiString;
-begin
-  Result := OldEnv('POSTGRES_PASSWORD', '');
-  if (Result = '') and LoadStringFromFile(ExpandConstant('{app}\deploy\local\secrets\db_password'), S) then
-    Result := Trim(String(S));
-end;
-
-function IsValidSlug(S: String): Boolean;
-var
-  I: Integer;
-begin
-  Result := (Length(S) >= 2) and (Length(S) <= 50);
-  for I := 1 to Length(S) do
-    if Pos(S[I], 'abcdefghijklmnopqrstuvwxyz0123456789_') = 0 then
-      Result := False;
-end;
-
-{ Une installation existe si la base de données Docker (volume dynpharma_pgdata) est présente sur ce PC,
-  et non d'après la présence d'un dossier ou d'un fichier .env }
 function DbExists: Boolean;
 var
   ResultCode: Integer;
@@ -164,166 +110,355 @@ begin
       'Les fichiers seront copiés, mais le serveur ne sera pas démarré. Continuer ?', mbConfirmation, MB_YESNO) = IDYES;
 end;
 
-procedure InitializeWizard;
+procedure Def(Page: TInputQueryWizardPage; Index: Integer; Value: String);
 begin
-  PharmacyPage := CreateInputQueryPage(wpSelectDir, 'Pharmacie',
-    'Identification de la pharmacie installée sur ce PC',
-    'L''identifiant (slug) est celui attribué par DynSoft sur la plateforme cloud (ex. noormin). ' +
-    'Il détermine le schéma de base de données dédié t_<slug>.');
-  PharmacyPage.Add('Nom de la pharmacie :', False);
-  PharmacyPage.Add('Identifiant (slug, minuscules sans espaces) :', False);
-
-  AdminPage := CreateInputQueryPage(PharmacyPage.ID, 'Compte super-administrateur local',
-    'Compte DynSoft de supervision du serveur local',
-    'Ce compte permet d''accéder à la page /platform du serveur local. ' +
-    'Les comptes des employés de la pharmacie sont importés depuis le cloud.');
-  AdminPage.Add('Email :', False);
-  AdminPage.Add('Mot de passe (8 caractères minimum) :', True);
-  AdminPage.Values[0] := 'admin@dynsoft.local';
-
-  CloudPage := CreateInputQueryPage(AdminPage.ID, 'Synchronisation cloud',
-    'Liaison avec la plateforme DynSoft',
-    'Le jeton est généré par DynSoft sur la plateforme cloud (/platform > pharmacie > jeton de synchronisation). ' +
-    'Il sert à importer la pharmacie au premier démarrage et à remonter les ventes chaque nuit.');
-  CloudPage.Add('URL du cloud :', False);
-  CloudPage.Add('Jeton de synchronisation (obligatoire) :', False);
-  CloudPage.Add('Heure de la remontée nocturne (0-23) :', False);
-  CloudPage.Add('Importer les données depuis le cloud (CLOUD_IMPORT_ON_START : 1 = oui, 0 = non) :', False);
-  CloudPage.Values[0] := '{#AppURL}';
-  CloudPage.Values[2] := '2';
-  CloudPage.Values[3] := '1';
-
-  PortPage := CreateInputQueryPage(CloudPage.ID, 'Accès réseau',
-    'Port d''accès à l''application',
-    'Laissez 80 pour ouvrir http://localhost (et http://ADRESSE_IP_DU_PC depuis les autres postes). ' +
-    'Choisissez un autre port (ex. 8080) uniquement si le 80 est déjà utilisé.');
-  PortPage.Add('Port :', False);
-  PortPage.Add('Mot de passe de la base PostgreSQL (POSTGRES_PASSWORD) :', True);
-  PortPage.Values[0] := '80';
+  if not IsUpdate then Page.Values[Index] := Value;
 end;
 
-function ShouldSkipPage(PageID: Integer): Boolean;
+procedure InitializeWizard;
+var
+  Hint: String;
 begin
-  { Mise à jour : configuration conservée, pages de saisie ignorées }
-  Result := IsUpdate and ((PageID = PharmacyPage.ID) or (PageID = AdminPage.ID) or (PageID = CloudPage.ID) or (PageID = PortPage.ID));
+  IsUpdate := DbExists;
+  if IsUpdate then
+    Hint := 'MISE À JOUR : laissez vide ce qui ne change pas (la valeur existante est conservée).'
+  else
+    Hint := 'PREMIÈRE INSTALLATION : valeurs par défaut pré-remplies, à compléter.';
+
+  NetPage := CreateInputQueryPage(wpSelectDir, 'Réseau et base de données', 'Port d''accès et base PostgreSQL locale',
+    Hint + #13#10 + 'Port 80 = http://localhost (et http://ADRESSE_IP_DU_PC depuis les autres postes). ' +
+    'Ne changez pas l''utilisateur ni le nom de la base d''une installation existante.');
+  NetPage.Add('Port (APP_PORT) :', False);
+  NetPage.Add('Utilisateur PostgreSQL (POSTGRES_USER) :', False);
+  NetPage.Add('Nom de la base PostgreSQL (POSTGRES_DB) :', False);
+  NetPage.Add('Processus serveur (UVICORN_WORKERS, 1 à 8) :', False);
+  Def(NetPage, 0, '80'); Def(NetPage, 1, 'postgres'); Def(NetPage, 2, 'postgres'); Def(NetPage, 3, '2');
+
+  ShopPage := CreateInputQueryPage(NetPage.ID, 'Commerce et synchronisation cloud', 'Pharmacie ou boutique reliée à ce serveur',
+    Hint + #13#10 + 'Identifiant et jeton fournis par DynSoft (plateforme cloud → commerce → jeton). Le jeton est vérifié sur le cloud avant l''import.');
+  ShopPage.Add('Nom de la base du commerce (TENANT_SCHEMA, ex. t_test) :', False);
+  ShopPage.Add('Adresse du cloud (CLOUD_SYNC_URL) :', False);
+  ShopPage.Add('Identifiant du commerce (CLOUD_SYNC_SLUG, ex. test) :', False);
+  ShopPage.Add('Jeton de synchronisation (CLOUD_SYNC_TOKEN) :', True);
+  ShopPage.Add('Heure de remontée vers le cloud (CLOUD_SYNC_HOUR, 0 à 23) :', False);
+  ShopPage.Add('Import automatique au démarrage si base vide (CLOUD_IMPORT_ON_START, 0 ou 1) :', False);
+  Def(ShopPage, 1, 'https://dynpharmagn.com'); Def(ShopPage, 4, '4'); Def(ShopPage, 5, '0');
+
+  SecPage := CreateInputQueryPage(ShopPage.ID, 'Comptes et sécurité', 'Super administrateur local et clé de session',
+    Hint + #13#10 + 'Clé de session vide à la 1re installation = générée automatiquement. Ces valeurs sont chiffrées en base puis effacées du .env.');
+  SecPage.Add('Clé de session (JWT_SECRET_KEY) :', True);
+  SecPage.Add('Email du super admin (SUPERADMIN_EMAIL) :', False);
+  SecPage.Add('Mot de passe du super admin (SUPERADMIN_PASSWORD, 8 caractères min.) :', True);
+  SecPage.Add('Téléphone du super admin pour la 2FA (SUPER_ADMIN_PHONE, +224...) :', False);
+
+  SmsPage := CreateInputQueryPage(SecPage.ID, 'Double authentification par SMS', 'Fournisseur et identifiants Orange SMS',
+    Hint + #13#10 + 'Identifiants Orange : chiffrés en base puis effacés du .env.');
+  SmsPage.Add('Activer la 2FA par SMS (TWO_FACTOR_SMS, 0 ou 1) :', False);
+  SmsPage.Add('Fournisseur SMS (TWO_FACTOR_SMS_PROVIDER) :', False);
+  SmsPage.Add('Client ID Orange (ORANGE_SMS_CLIENT_ID) :', False);
+  SmsPage.Add('Client Secret Orange (ORANGE_SMS_CLIENT_SECRET) :', True);
+  SmsPage.Add('Expéditeur (ORANGE_SMS_SENDER) :', False);
+  Def(SmsPage, 0, '0'); Def(SmsPage, 1, 'orange'); Def(SmsPage, 4, 'tel:+2240000');
+
+  RecapPage := CreateOutputMsgMemoPage(wpInfoAfter, 'Récapitulatif de l''installation',
+    'Valeurs enregistrées (les secrets ne sont jamais affichés)',
+    'Ce récapitulatif est aussi enregistré dans recapitulatif-installation.txt (dossier d''installation).', '');
+end;
+
+function V(Page: TInputQueryWizardPage; Index: Integer): String;
+begin
+  Result := Trim(Page.Values[Index]);
+end;
+
+function IsFlag(Value: String): Boolean;
+begin
+  Result := (Value = '') or (Value = '0') or (Value = '1');
+end;
+
+function InRange(Value: String; Lo, Hi: Integer): Boolean;
+var
+  N: Integer;
+begin
+  N := StrToIntDef(Value, -1);
+  Result := (Value = '') or ((N >= Lo) and (N <= Hi));
+end;
+
+function JsonStr(Json, Key: String): String;
+var
+  P: Integer;
+begin
+  Result := '';
+  P := Pos('"' + Key + '":', Json);
+  if P = 0 then exit;
+  Json := Trim(Copy(Json, P + Length(Key) + 3, MaxInt));
+  if (Length(Json) > 0) and (Json[1] = '"') then begin
+    Json := Copy(Json, 2, MaxInt);
+    Result := Copy(Json, 1, Pos('"', Json) - 1);
+  end else if Pos('false', Json) = 1 then Result := 'false'
+  else if Pos('true', Json) = 1 then Result := 'true';
+end;
+
+{ Vérifie le jeton sur le cloud AVANT la copie des fichiers : commerce connu, synchro activée, jeton valide,
+  commerce actif et TENANT_SCHEMA identique à celui du cloud. Cloud injoignable : l'utilisateur peut continuer. }
+{ Mise à jour, jeton laissé vide : vérification avec le jeton chiffré en base, via le conteneur backend existant. }
+function CheckStoredToken: Boolean;
+var
+  Dir, OutFile, Cmd, Line, Kind, Rest: String;
+  Lines: TArrayOfString;
+  ResultCode, P: Integer;
+begin
+  Result := True;
+  Dir := WizardDirValue + '\deploy\local';
+  if not FileExists(Dir + '\docker-compose.yml') then exit;
+  ExtractTemporaryFile('check_cloud.py');
+  OutFile := ExpandConstant('{tmp}\check_cloud.txt');
+  Cmd := '/c cd /d "' + Dir + '" && docker compose exec -T' +
+         ' -e CHECK_URL="' + V(ShopPage, 1) + '" -e CHECK_SLUG="' + Lowercase(V(ShopPage, 2)) + '" -e CHECK_SCHEMA="' + Lowercase(V(ShopPage, 0)) + '"' +
+         ' backend python - < "' + ExpandConstant('{tmp}\check_cloud.py') + '" > "' + OutFile + '" 2>nul';
+  Line := '';
+  if Exec(ExpandConstant('{cmd}'), Cmd, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and LoadStringsFromFile(OutFile, Lines) then
+    for P := 0 to GetArrayLength(Lines) - 1 do
+      if (Pos('OK|', Lines[P]) = 1) or (Pos('ERR|', Lines[P]) = 1) or (Pos('NET|', Lines[P]) = 1) then Line := Lines[P];
+  if Line = '' then begin
+    MsgBox('Serveur local arrêté : impossible de vérifier le jeton enregistré en base.' + #13#10#13#10 +
+      '1. Lancez Docker Desktop et attendez qu''il soit prêt.' + #13#10 +
+      '2. Démarrez le serveur (raccourci « Démarrer le serveur »).' + #13#10 +
+      '3. Cliquez à nouveau sur Suivant.' + #13#10#13#10 +
+      'Vous pouvez aussi saisir le jeton de synchronisation dans la case prévue.', mbError, MB_OK);
+    Result := False;
+    exit;
+  end;
+  P := Pos('|', Line);
+  Kind := Copy(Line, 1, P - 1);
+  Rest := Copy(Line, P + 1, MaxInt);
+  if Kind = 'OK' then begin
+    StringChangeEx(Rest, '|', '  ·  ', True);
+    MsgBox('Jeton enregistré en base validé sur le cloud : ' + Rest, mbInformation, MB_OK);
+  end else if Kind = 'NET' then begin
+    MsgBox(Rest + #13#10#13#10 + 'Vérifiez la connexion Internet de ce PC et l''adresse du cloud, puis cliquez à nouveau sur Suivant.', mbError, MB_OK);
+    Result := False;
+  end else begin
+    MsgBox(Rest + #13#10#13#10 + 'Corrigez les valeurs avant de continuer.', mbError, MB_OK);
+    Result := False;
+  end;
+end;
+
+function CheckCloud: Boolean;
+var
+  Http: Variant;
+  Url, Slug, Schema, Body, Msg, CloudSchema: String;
+  Code: Integer;
+begin
+  Result := True;
+  Slug := Lowercase(V(ShopPage, 2));
+  if IsUpdate and (V(ShopPage, 3) = '') then begin
+    Result := CheckStoredToken;
+    exit;
+  end;
+  if (Slug = '') or (V(ShopPage, 3) = '') then exit;
+  Url := V(ShopPage, 1);
+  if Url = '' then Url := 'https://dynpharmagn.com';
+  while (Length(Url) > 0) and (Url[Length(Url)] = '/') do Url := Copy(Url, 1, Length(Url) - 1);
+  Schema := Lowercase(V(ShopPage, 0));
+  try
+    Http := CreateOleObject('WinHttp.WinHttpRequest.5.1');
+    Http.SetTimeouts(10000, 10000, 20000, 20000);
+    Http.Open('GET', Url + '/api/cloud-sync/' + Slug + '/license', False);
+    Http.SetRequestHeader('X-Sync-Token', V(ShopPage, 3));
+    Http.Send('');
+    Code := Http.Status;
+    Body := Http.ResponseText;
+  except
+    MsgBox('Cloud injoignable (' + Url + ') : impossible de vérifier le jeton.' + #13#10#13#10 +
+      'Vérifiez la connexion Internet de ce PC et l''adresse du cloud (CLOUD_SYNC_URL), puis cliquez à nouveau sur Suivant.', mbError, MB_OK);
+    Result := False;
+    exit;
+  end;
+  Msg := '';
+  if Code = 401 then Msg := 'Jeton refusé par le cloud pour le commerce « ' + Slug + ' ».'
+  else if Code = 404 then Msg := 'Commerce « ' + Slug + ' » inconnu sur le cloud.'
+  else if Code = 403 then Msg := 'Synchronisation non activée sur le cloud pour « ' + Slug + ' » (générez le jeton dans /platform).'
+  else if Code <> 200 then Msg := 'Réponse inattendue du cloud (' + IntToStr(Code) + ').'
+  else begin
+    CloudSchema := Lowercase(JsonStr(Body, 'schema'));
+    if JsonStr(Body, 'is_active') = 'false' then Msg := 'Le commerce « ' + Slug + ' » est désactivé sur le cloud DynSoft.'
+    else if (Schema <> '') and (CloudSchema <> '') and (CloudSchema <> Schema) then
+      Msg := 'TENANT_SCHEMA « ' + Schema + ' » ne correspond pas à la base du commerce sur le cloud (« ' + CloudSchema + ' »).';
+  end;
+  if Msg <> '' then begin
+    MsgBox(Msg + #13#10#13#10 + 'Corrigez les valeurs avant de continuer.', mbError, MB_OK);
+    Result := False;
+    exit;
+  end;
+  MsgBox('Jeton validé sur le cloud : ' + JsonStr(Body, 'name') + ' (' + Slug + ' → ' + CloudSchema + ')', mbInformation, MB_OK);
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
-var
-  Port: Integer;
 begin
   Result := True;
-  if CurPageID = wpSelectDir then begin
-    { Mot de passe de la base pré-rempli depuis le .env existant (ou secrets\db_password d'une ancienne version) }
-    if PortPage.Values[1] = '' then
-      PortPage.Values[1] := OldPgPassword;
-  end
-  else if CurPageID = PharmacyPage.ID then begin
-    PharmacyPage.Values[1] := Lowercase(Trim(PharmacyPage.Values[1]));
-    if Trim(PharmacyPage.Values[0]) = '' then begin MsgBox('Indiquez le nom de la pharmacie.', mbError, MB_OK); Result := False; end
-    else if not IsValidSlug(PharmacyPage.Values[1]) then begin MsgBox('Identifiant invalide : 2 à 50 caractères parmi a-z, 0-9 et _ (ex. noormin).', mbError, MB_OK); Result := False; end;
-  end
-  else if CurPageID = AdminPage.ID then begin
-    if Pos('@', AdminPage.Values[0]) = 0 then begin MsgBox('Email invalide.', mbError, MB_OK); Result := False; end
-    else if Length(AdminPage.Values[1]) < 8 then begin MsgBox('Le mot de passe doit contenir au moins 8 caractères.', mbError, MB_OK); Result := False; end;
-  end
-  else if CurPageID = CloudPage.ID then begin
-    if Pos('http', Lowercase(Trim(CloudPage.Values[0]))) <> 1 then begin
-      MsgBox('URL du cloud invalide (elle doit commencer par https://).', mbError, MB_OK); Result := False;
-    end
-    else if (Trim(CloudPage.Values[3]) <> '0') and (Trim(CloudPage.Values[3]) <> '1') then begin
-      MsgBox('CLOUD_IMPORT_ON_START : saisissez 1 (importer depuis le cloud) ou 0 (pas d''import).', mbError, MB_OK); Result := False;
-    end
-    else if ImportOn and (Length(Trim(CloudPage.Values[1])) < 20) then begin
-      MsgBox('Le jeton de synchronisation est obligatoire : il permet d''importer la pharmacie depuis le cloud au premier démarrage.' + #13#10 +
-             'Il se génère sur la plateforme cloud : /platform > pharmacie > jeton de synchronisation.', mbError, MB_OK);
-      Result := False;
-    end
-    else if (StrToIntDef(Trim(CloudPage.Values[2]), -1) < 0) or (StrToIntDef(Trim(CloudPage.Values[2]), -1) > 23) then begin
-      MsgBox('Heure invalide (0 à 23).', mbError, MB_OK); Result := False;
-    end;
-  end
-  else if CurPageID = PortPage.ID then begin
-    Port := StrToIntDef(Trim(PortPage.Values[0]), 0);
-    if (Port < 1) or (Port > 65535) then begin MsgBox('Port invalide.', mbError, MB_OK); Result := False; end
-    else if Length(PortPage.Values[1]) < 8 then begin
-      MsgBox('Saisissez le mot de passe de la base PostgreSQL (8 caractères minimum).' + #13#10 +
-             'Base déjà installée sur ce PC : saisissez le mot de passe voulu, il sera appliqué à la base existante.', mbError, MB_OK);
-      Result := False;
-    end
-    else if (Pos('"', PortPage.Values[1]) > 0) or (Pos('%', PortPage.Values[1]) > 0) or (Pos('$', PortPage.Values[1]) > 0) then begin
-      MsgBox('Le mot de passe de la base ne doit pas contenir les caractères " % $.', mbError, MB_OK); Result := False;
-    end;
+  if CurPageID = NetPage.ID then begin
+    if not InRange(V(NetPage, 0), 1, 65535) then begin MsgBox('Port invalide (1 à 65535).', mbError, MB_OK); Result := False; end
+    else if not InRange(V(NetPage, 3), 1, 8) then begin MsgBox('UVICORN_WORKERS : 1 à 8.', mbError, MB_OK); Result := False; end
+    else if not IsUpdate and ((V(NetPage, 1) = '') or (V(NetPage, 2) = '')) then begin
+      MsgBox('Utilisateur et nom de la base PostgreSQL obligatoires à la première installation.', mbError, MB_OK); Result := False; end;
   end;
+  if CurPageID = ShopPage.ID then begin
+    if not InRange(V(ShopPage, 4), 0, 23) then begin MsgBox('CLOUD_SYNC_HOUR : 0 à 23.', mbError, MB_OK); Result := False; end
+    else if not IsFlag(V(ShopPage, 5)) then begin MsgBox('CLOUD_IMPORT_ON_START : 0 ou 1.', mbError, MB_OK); Result := False; end
+    else if (V(ShopPage, 2) <> '') and (V(ShopPage, 3) = '') and not IsUpdate then begin
+      MsgBox('Saisissez le jeton de synchronisation du commerce (CLOUD_SYNC_TOKEN).', mbError, MB_OK); Result := False; end
+    else if not CheckCloud then Result := False
+    else if (V(ShopPage, 2) <> '') and (V(ShopPage, 0) = '') and not IsUpdate then begin
+      MsgBox('Saisissez aussi le nom de la base du commerce (TENANT_SCHEMA, ex. t_test).', mbError, MB_OK); Result := False; end;
+  end;
+  if CurPageID = SecPage.ID then begin
+    if (V(SecPage, 2) <> '') and (Length(V(SecPage, 2)) < 8) then begin MsgBox('Mot de passe du super admin : 8 caractères minimum.', mbError, MB_OK); Result := False; end
+    else if (V(SecPage, 2) <> '') and (V(SecPage, 1) = '') then begin MsgBox('Saisissez l''email du super admin associé au mot de passe.', mbError, MB_OK); Result := False; end;
+  end;
+  if CurPageID = SmsPage.ID then begin
+    if not IsFlag(V(SmsPage, 0)) then begin MsgBox('TWO_FACTOR_SMS : 0 ou 1.', mbError, MB_OK); Result := False; end;
+  end;
+end;
+
+function OldEnv(Lines: TArrayOfString; Key: String): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    if Pos(Key + '=', Trim(Lines[I])) = 1 then Result := Trim(Copy(Trim(Lines[I]), Length(Key) + 2, MaxInt));
+end;
+
+function Keep(Value, Old, Fallback: String): String;
+begin
+  if Value <> '' then Result := Value
+  else if Old <> '' then Result := Old
+  else Result := Fallback;
+end;
+
+procedure WriteEnvFile;
+var
+  Path, LegacyDb: String;
+  Old: TArrayOfString;
+  Content: String;
+begin
+  Path := ExpandConstant('{app}\deploy\local\.env');
+  if not LoadStringsFromFile(Path, Old) then SetArrayLength(Old, 0);
+  if IsUpdate then LegacyDb := 'dynpharma' else LegacyDb := 'postgres';
+  Content :=
+    '# Ecrit par l''installateur DynPharma - DynShop. Valeur vide = valeur existante en base conservee.' + #13#10 +
+    'POSTGRES_USER=' + Keep(V(NetPage, 1), OldEnv(Old, 'POSTGRES_USER'), LegacyDb) + #13#10 +
+    'POSTGRES_DB=' + Keep(V(NetPage, 2), OldEnv(Old, 'POSTGRES_DB'), LegacyDb) + #13#10 +
+    'APP_PORT=' + Keep(V(NetPage, 0), OldEnv(Old, 'APP_PORT'), '80') + #13#10 +
+    'UVICORN_WORKERS=' + V(NetPage, 3) + #13#10 +
+    'GITHUB_REPO=' + Keep('', OldEnv(Old, 'GITHUB_REPO'), 'hbartho/Pharma-DynSoft') + #13#10 +
+    'POSTGRES_HOST=localhost' + #13#10 +
+    'POSTGRES_PORT=5432' + #13#10 +
+    'TWO_FACTOR_SMS_PROVIDER=' + V(SmsPage, 1) + #13#10 +
+    'ORANGE_SMS_CLIENT_ID=' + V(SmsPage, 2) + #13#10 +
+    'ORANGE_SMS_CLIENT_SECRET=' + V(SmsPage, 3) + #13#10 +
+    'ORANGE_SMS_SENDER=' + V(SmsPage, 4) + #13#10 +
+    'JWT_SECRET_KEY=' + V(SecPage, 0) + #13#10 +
+    'SUPERADMIN_EMAIL=' + Lowercase(V(SecPage, 1)) + #13#10 +
+    'SUPERADMIN_PASSWORD=' + V(SecPage, 2) + #13#10 +
+    'TENANT_SCHEMA=' + Lowercase(V(ShopPage, 0)) + #13#10 +
+    'CLOUD_SYNC_URL=' + V(ShopPage, 1) + #13#10 +
+    'CLOUD_SYNC_SLUG=' + Lowercase(V(ShopPage, 2)) + #13#10 +
+    'CLOUD_SYNC_TOKEN=' + V(ShopPage, 3) + #13#10 +
+    'CLOUD_SYNC_HOUR=' + V(ShopPage, 4) + #13#10 +
+    'CLOUD_IMPORT_ON_START=' + V(ShopPage, 5) + #13#10 +
+    'TWO_FACTOR_SMS=' + V(SmsPage, 0) + #13#10 +
+    'SUPER_ADMIN_PHONE=' + V(SecPage, 3) + #13#10;
+  ForceDirectories(ExtractFileDir(Path));
+  SaveStringToFile(Path, Content, False);
 end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 begin
-  Result := 'Opération : INSTALLATION' + NewLine +
-            Space + 'Pharmacie : ' + PharmacyPage.Values[0] + ' (t_' + PharmacyPage.Values[1] + ')' + NewLine;
-  if ImportOn then
-    Result := Result + Space + 'Import des données depuis ' + CloudPage.Values[0] + ' (CLOUD_IMPORT_ON_START=1)' + NewLine
+  if IsUpdate then
+    Result := 'Opération : MISE À JOUR (base conservée ; seules les valeurs saisies remplacent les valeurs existantes)' + NewLine
   else
-    Result := Result + Space + 'Pas d''import depuis le cloud (CLOUD_IMPORT_ON_START=0)' + NewLine;
-  Result := Result + Space + 'Port : ' + PortPage.Values[0] + NewLine + NewLine;
-  Result := Result + MemoDirInfo;
+    Result := 'Opération : PREMIÈRE INSTALLATION' + NewLine +
+              Space + 'Le jeton est vérifié sur le cloud puis le commerce est importé automatiquement.' + NewLine;
+  if V(ShopPage, 2) <> '' then Result := Result + Space + 'Commerce : ' + V(ShopPage, 2) + '  ·  Base : ' + V(ShopPage, 0) + NewLine;
+  if V(NetPage, 0) <> '' then Result := Result + Space + 'Port : ' + V(NetPage, 0) + NewLine;
+  Result := Result + Space + 'Les valeurs sensibles sont chiffrées en base puis effacées du .env.' + NewLine + NewLine + MemoDirInfo;
 end;
 
-procedure WriteEnv;
-var
-  L: TStringList;
-  Slug, PgUser, PgPass, PgDb: String;
+function Shown(Value, Fallback: String): String;
 begin
-  Slug := PharmacyPage.Values[1];
-  { Accès PostgreSQL : utilisateur / base d'une installation existante conservés ; mot de passe saisi (jamais généré) }
-  PgUser := OldEnv('POSTGRES_USER', 'dynpharma');
-  PgPass := PortPage.Values[1];
-  PgDb := OldEnv('POSTGRES_DB', 'dynpharma');
-  L := TStringList.Create;
-  try
-    L.Add('POSTGRES_USER=' + PgUser);
-    L.Add('POSTGRES_PASSWORD=' + PgPass);
-    L.Add('POSTGRES_DB=' + PgDb);
-    L.Add('JWT_SECRET_KEY=' + RandomToken(64));
-    L.Add('SUPERADMIN_EMAIL=' + Trim(AdminPage.Values[0]));
-    L.Add('SUPERADMIN_PASSWORD=' + AdminPage.Values[1]);
-    L.Add('APP_PORT=' + Trim(PortPage.Values[0]));
-    L.Add('UVICORN_WORKERS=2');
-    L.Add('TENANT_SCHEMA=t_' + Slug);
-    L.Add('CLOUD_SYNC_URL=' + Trim(CloudPage.Values[0]));
-    L.Add('CLOUD_SYNC_SLUG=' + Slug);
-    L.Add('CLOUD_SYNC_TOKEN=' + Trim(CloudPage.Values[1]));
-    L.Add('CLOUD_SYNC_HOUR=' + Trim(CloudPage.Values[2]));
-    L.Add('CLOUD_IMPORT_ON_START=' + Trim(CloudPage.Values[3]));
-    L.Add('TWO_FACTOR_SMS=0');
-    L.Add('TWO_FACTOR_SMS_PROVIDER=orange');
-    L.Add('ORANGE_SMS_CLIENT_ID=kxUn4ks5T9zzcF6eg5otaqhvDU58xXyA');
-    L.Add('ORANGE_SMS_CLIENT_SECRET=TxbRz2vlndi9NqXeprfkvsp5s6lXx0keoT4co2NL4IuQ');
-    L.Add('ORANGE_SMS_SENDER=tel:+2240000');
-    L.Add('SUPER_ADMIN_PHONE=');
-    L.Add('GITHUB_REPO=hbartho/Pharma-DynSoft');
-    L.SaveToFile(EnvPath);
-  finally
-    L.Free;
-  end;
+  if Value <> '' then Result := Value else Result := Fallback;
+end;
+
+function Secret(Value: String): String;
+begin
+  if Value <> '' then Result := 'saisi (chiffré en base, effacé du .env)'
+  else if IsUpdate then Result := 'inchangé'
+  else Result := 'non renseigné';
+end;
+
+function YesNo(Value: String): String;
+begin
+  if Value = '1' then Result := 'oui'
+  else if Value = '0' then Result := 'non'
+  else Result := 'inchangé';
+end;
+
+function BuildRecap: String;
+var
+  Status: AnsiString;
+  Kept, NL, Hour: String;
+begin
+  NL := #13#10;
+  if IsUpdate then Kept := 'inchangé' else Kept := 'non renseigné';
+  if V(ShopPage, 4) <> '' then Hour := V(ShopPage, 4) + ' h' else Hour := Kept;
+  if IsUpdate then Result := 'Opération : MISE À JOUR' else Result := 'Opération : PREMIÈRE INSTALLATION';
+  Result := Result + '  ·  ' + GetDateTimeString('dd/mm/yyyy hh:nn', '/', ':') + NL;
+  if LoadStringFromFile(ExpandConstant('{app}\import-status.txt'), Status) and (Trim(Status) <> '') then
+    Result := Result + 'Résultat : ' + Trim(Status) + NL
+  else if not HasDocker then
+    Result := Result + 'Résultat : fichiers copiés, serveur non démarré (Docker Desktop absent).' + NL;
+  Result := Result + NL +
+    '— Réseau et base' + NL +
+    '  Adresse                : http://localhost:' + Shown(V(NetPage, 0), '(port inchangé)') + NL +
+    '  Utilisateur PostgreSQL : ' + Shown(V(NetPage, 1), Kept) + NL +
+    '  Base PostgreSQL        : ' + Shown(V(NetPage, 2), Kept) + NL +
+    '  Processus serveur      : ' + Shown(V(NetPage, 3), Kept) + NL + NL +
+    '— Commerce et cloud' + NL +
+    '  Identifiant commerce   : ' + Shown(Lowercase(V(ShopPage, 2)), Kept) + NL +
+    '  Base du commerce       : ' + Shown(Lowercase(V(ShopPage, 0)), Kept) + NL +
+    '  Adresse du cloud       : ' + Shown(V(ShopPage, 1), Kept) + NL +
+    '  Jeton de synchro       : ' + Secret(V(ShopPage, 3)) + NL +
+    '  Remontée vers le cloud : ' + Hour + NL +
+    '  Import au démarrage    : ' + YesNo(V(ShopPage, 5)) + NL + NL +
+    '— Comptes et sécurité' + NL +
+    '  Clé de session (JWT)   : ' + Secret(V(SecPage, 0)) + NL +
+    '  Super admin            : ' + Shown(Lowercase(V(SecPage, 1)), Kept) + NL +
+    '  Mot de passe super adm.: ' + Secret(V(SecPage, 2)) + NL +
+    '  Téléphone 2FA          : ' + Secret(V(SecPage, 3)) + NL + NL +
+    '— Double authentification SMS' + NL +
+    '  2FA par SMS            : ' + YesNo(V(SmsPage, 0)) + NL +
+    '  Fournisseur            : ' + Shown(V(SmsPage, 1), Kept) + NL +
+    '  Identifiants Orange    : ' + Secret(V(SmsPage, 2) + V(SmsPage, 3)) + NL +
+    '  Expéditeur             : ' + Shown(V(SmsPage, 4), Kept) + NL + NL +
+    'Accès depuis les autres postes : http://ADRESSE_IP_DE_CE_PC:' + Shown(V(NetPage, 0), '(port)') + '  (voir ipconfig)' + NL +
+    'Mot de passe de la base et clé de chiffrement : conservés dans Docker (volume dynpharma_secrets).' + NL;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  Status: AnsiString;
+  Recap: String;
 begin
   if CurStep = ssPostInstall then begin
-    WriteEnv;
-  end
-  else if (CurStep = ssDone) and HasDocker then begin
-    if LoadStringFromFile(ExpandConstant('{app}\import-status.txt'), Status) and (Trim(Status) <> '') then
-      MsgBox(Trim(Status), mbInformation, MB_OK);
+    Recap := BuildRecap;
+    RecapPage.RichEditViewer.Lines.Text := Recap;
+    SaveStringToFile(ExpandConstant('{app}\recapitulatif-installation.txt'), Recap, False);
   end;
 end;
 
 function UninstallMode(Param: String): String;
 begin
-  if MsgBox('Supprimer aussi la base de données de la pharmacie (toutes les ventes, stocks, clients) ?' + #13#10#13#10 +
+  if MsgBox('Supprimer aussi la base de données du commerce (pharmacie ou boutique : toutes les ventes, stocks, clients) ?' + #13#10#13#10 +
             'Oui = suppression définitive des données.' + #13#10 +
             'Non = les conteneurs sont arrêtés mais les données sont conservées pour une réinstallation.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     Result := 'purge'

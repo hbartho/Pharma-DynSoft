@@ -1,6 +1,6 @@
-"""Initialise une installation locale : tables et migrations du schéma public et du schéma du commerce.
+"""Initialise une installation locale : tables du schéma public + super admin DynSoft.
 Idempotent : peut être relancé à chaque démarrage du conteneur backend.
-Variables : DATABASE_URL (ou SUPABASE_URL), TENANT_SCHEMA.
+Variables : DATABASE_URL (ou SUPABASE_URL), SUPERADMIN_EMAIL, SUPERADMIN_PASSWORD.
 """
 import os
 import sys
@@ -20,11 +20,7 @@ def wait_for_db(engine, retries: int = 30):
                 conn.execute(text("SELECT 1"))
             return
         except Exception as e:
-            reason = str(getattr(e, "orig", None) or e).strip().splitlines()[0][:160]
-            print(f"Base non prête ({attempt}/{retries}) : {reason}")
-            if "password authentication failed" in reason or "does not exist" in reason:
-                raise SystemExit("Accès PostgreSQL refusé : POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB du .env ne correspondent "
-                                 "pas à la base existante. Relancez l'installation (elle réaligne le mot de passe).")
+            print(f"Base non prête ({attempt}/{retries}) : {e.__class__.__name__}")
             time.sleep(2)
     raise SystemExit("Impossible de joindre PostgreSQL")
 
@@ -33,6 +29,9 @@ def main():
     from database.config import db_manager, USE_SUPABASE
     import database.models_master  # noqa: F401
     import database.models_tenant  # noqa: F401
+    from database.models_master import UserDirectory
+    from database.directory import upsert_directory_entry
+    from auth import hash_password
 
     if not USE_SUPABASE:
         raise SystemExit("DATABASE_URL manquant : le mode local requiert une URL PostgreSQL unique")
@@ -59,7 +58,30 @@ def main():
                 print(f"Pharmacie {tenant.slug} réactivée (serveur dédié)")
             elif tenant and not tenant.is_active:
                 print(f"Pharmacie {tenant.slug} désactivée par le cloud : reste désactivée en local")
-    # Super admin : enregistré par scripts/local_install.py finalize (.env) ou importé du cloud
+
+    with db_manager.get_master_session() as session:
+        has_super_admin = session.query(UserDirectory).filter(
+            UserDirectory.is_super_admin.is_(True)
+        ).first() is not None
+
+    email = (os.environ.get("SUPERADMIN_EMAIL") or "").strip().lower()
+    password = os.environ.get("SUPERADMIN_PASSWORD") or ""
+    if has_super_admin:
+        if email and len(password) >= 8:
+            upsert_directory_entry(email, tenant_slug=None, is_super_admin=True, password_hash=hash_password(password), name="DynSoft")
+            print(f"Super admin {email} : mot de passe mis à jour depuis le .env")
+        else:
+            print("Super admin déjà présent : conservé (SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD vides)")
+        return
+
+    if not email or len(password) < 8:
+        print("SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD (8 caractères min.) absents : super admin non créé")
+        return
+
+    if not upsert_directory_entry(email, tenant_slug=None, is_super_admin=True,
+                                  password_hash=hash_password(password), name="DynSoft"):
+        raise SystemExit("Echec de la création du super admin")
+    print(f"Super admin créé : {email}")
 
 
 if __name__ == "__main__":

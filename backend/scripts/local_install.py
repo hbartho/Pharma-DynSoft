@@ -1,8 +1,10 @@
 """Cycle d'installation d'un serveur local.
 
-  python scripts/local_install.py preflight   → 'install' (mode mise à jour en veille) ; vérifie le jeton cloud ; code 2 = abandon
-  python scripts/local_install.py finalize    → copie les valeurs remplies du .env en base (super admin compris) et marque l'installation terminée
+  python scripts/local_install.py env         → lignes `export CLE='valeur'` (TENANT_SCHEMA, UVICORN_WORKERS) lues en base, pour le conteneur
+  python scripts/local_install.py preflight   → 'update' | 'setup' (serveur local non installé : assistant web) | 'first-install' (serveur multi-pharmacies)
+  python scripts/local_install.py finalize    → copie les éventuels paramètres d'environnement en base et marque l'installation terminée
   python scripts/local_install.py status      → 'installed' | 'not-installed'
+  python scripts/local_install.py auto        → 1re installation sans assistant si le .env contient CLOUD_SYNC_URL/SLUG/TOKEN et TENANT_SCHEMA
 """
 import os
 import sys
@@ -11,7 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
-from services import local_settings  # noqa: E402
+from services import local_settings, secret_box  # noqa: E402
 from database.tenant_context import FORCED_SCHEMA  # noqa: E402
 
 
@@ -28,100 +30,127 @@ def _legacy_installed() -> bool:
         return False
 
 
-# Clés sans valeur par défaut dans docker-compose : présentes seulement tant que le .env n'a pas été réduit
-INSTALL_KEYS = ("JWT_SECRET_KEY", "CLOUD_SYNC_URL", "CLOUD_SYNC_SLUG", "CLOUD_SYNC_TOKEN", "SUPER_ADMIN_PHONE",
-                "SUPERADMIN_EMAIL", "SUPERADMIN_PASSWORD")
+def _is_local_server() -> bool:
+    return os.environ.get("LOCAL_SERVER") == "1" or bool(FORCED_SCHEMA)
 
 
-def _env(key: str) -> str:
-    return (os.environ.get(key) or "").strip()
-
-
-def _import_requested() -> bool:
-    return bool(FORCED_SCHEMA) and _env("CLOUD_IMPORT_ON_START") == "1"
-
-
-def _install_run() -> bool:
-    """Valeurs de paramétrage présentes dans le .env : installation (le .env est réduit ensuite, un redémarrage n'en contient plus)."""
-    return any(_env(k) for k in INSTALL_KEYS)
-
-
-def verify_cloud() -> str:
-    """Vérifie CLOUD_SYNC_TOKEN auprès du cloud (valeurs du .env, sinon celles en base). '' si OK, sinon le motif."""
-    import requests
-    url, slug, token = (local_settings.get(k) for k in ("CLOUD_SYNC_URL", "CLOUD_SYNC_SLUG", "CLOUD_SYNC_TOKEN"))
-    if not (url and slug and token):
-        return "CLOUD_SYNC_URL / CLOUD_SYNC_SLUG / CLOUD_SYNC_TOKEN manquants (.env ou base)"
-    try:
-        r = requests.get(f"{url.rstrip('/')}/api/cloud-sync/{slug}/license", headers={"X-Sync-Token": token}, timeout=20)
-    except requests.RequestException as e:
-        return f"cloud injoignable ({e.__class__.__name__}) : vérifiez la connexion Internet et CLOUD_SYNC_URL"
-    if r.status_code != 200:
+def env_exports() -> int:
+    """Paramètres de démarrage lus en base (après install) ou repris d'un ancien .env (puis enregistrés en base)."""
+    if local_settings.is_installed() or _legacy_installed():
+        if not local_settings.is_installed():
+            local_settings.mark_installed()
         try:
-            detail = r.json().get("detail")
-        except ValueError:
-            detail = r.text[:150]
-        return f"cloud {r.status_code} : {detail}"
-    return ""
-
-
-def preflight() -> int:
-    """Installation uniquement. Le jeton cloud doit être valide pour que les valeurs du .env soient écrites en base
-    et pour l'import (CLOUD_IMPORT_ON_START=1). Un simple redémarrage (.env réduit) ne vérifie rien."""
-    if _legacy_installed() and not local_settings.is_installed():
-        local_settings.mark_installed()
-    print("install")
-    if not (_install_run() or _import_requested()):
-        return 0
-    problem = verify_cloud()
-    if problem:
-        print("ABANDON DE L'INSTALLATION : vérification du jeton cloud impossible, la base n'est pas modifiée.")
-        print(f"  - {problem}")
-        return 2
-    print("Jeton cloud vérifié : les valeurs du .env vont remplacer celles en base")
+            local_settings.persist_from_env()
+        except Exception as e:
+            print(f"# persist_from_env ignoré : {e.__class__.__name__}")
+    local_settings.refresh()
+    for key in ("TENANT_SCHEMA", "UVICORN_WORKERS", "CLOUD_IMPORT_ON_START"):
+        value = local_settings.get(key)
+        if value:
+            print(f"export {key}='{value.replace(chr(39), '')}'")
+    print(f"export DYNPHARMA_INSTALLED='{'1' if local_settings.is_installed() else '0'}'")
     return 0
 
 
-def _apply_super_admin():
-    """Super admin du .env (remplace ceux en base), sauf si l'import cloud a fourni ceux du cloud."""
-    if _import_requested():
-        print("CLOUD_IMPORT_ON_START=1 : super admin du cloud conservé (SUPERADMIN_* du .env ignorés)")
-        return
-    email, password = _env("SUPERADMIN_EMAIL").lower(), os.environ.get("SUPERADMIN_PASSWORD") or ""
-    if not email and not password:
-        return
-    if not email or len(password) < 8:
-        print("SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD (8 caractères min.) incomplets : super admin inchangé")
-        return
-    from sqlalchemy import text
-    from auth import hash_password
-    from database.config import db_manager
-    from database.directory import upsert_directory_entry
-    if not upsert_directory_entry(email, tenant_slug=None, is_super_admin=True, password_hash=hash_password(password), name="DynSoft"):
-        raise SystemExit("Echec de l'enregistrement du super admin")
-    with db_manager.get_master_engine().begin() as conn:
-        conn.execute(text("DELETE FROM public.user_directory WHERE is_super_admin AND lower(email) <> :e"), {"e": email})
-    print(f"Super admin enregistré depuis le .env : {email}")
+def preflight() -> int:
+    if local_settings.is_installed():
+        print("update")
+        return 0
+    if _legacy_installed():
+        local_settings.mark_installed()
+        print("update")
+        return 0
+    if _is_local_server():
+        # Serveur local non installé : l'assistant web (routes/setup.py) prend le relais ; aucun paramètre dans le .env
+        print("setup")
+        return 0
+    print("first-install")
+    return 0
+
+
+def _check_cloud_access() -> list:
+    """Vérifie sur le cloud que le jeton est valide et correspond bien au slug et au schéma saisis."""
+    import requests
+    url = (os.environ.get("CLOUD_SYNC_URL") or "").strip().rstrip("/")
+    slug = (os.environ.get("CLOUD_SYNC_SLUG") or "").strip().lower()
+    token = (os.environ.get("CLOUD_SYNC_TOKEN") or "").strip()
+    try:
+        r = requests.get(f"{url}/api/cloud-sync/{slug}/license", headers={"X-Sync-Token": token}, timeout=20)
+    except requests.RequestException as e:
+        return [f"Cloud injoignable ({url}) : {e.__class__.__name__}. Vérifiez CLOUD_SYNC_URL et la connexion Internet"]
+    if r.status_code == 401:
+        return [f"CLOUD_SYNC_TOKEN refusé par le cloud pour la pharmacie '{slug}' (jeton invalide)"]
+    if r.status_code == 404:
+        return [f"CLOUD_SYNC_SLUG '{slug}' inconnu sur le cloud"]
+    if r.status_code == 403:
+        return [f"Synchronisation non activée sur le cloud pour la pharmacie '{slug}' (mode miroir / jeton non générés)"]
+    if r.status_code != 200:
+        return [f"Réponse inattendue du cloud ({r.status_code}) lors de la vérification du jeton"]
+    data = r.json()
+    cloud_schema = (data.get("schema") or "").strip().lower()
+    problems = []
+    if (data.get("slug") or slug).lower() != slug:
+        problems.append(f"Le jeton correspond à la pharmacie '{data.get('slug')}' et non à CLOUD_SYNC_SLUG '{slug}'")
+    if cloud_schema and cloud_schema != FORCED_SCHEMA:
+        problems.append(f"TENANT_SCHEMA '{FORCED_SCHEMA}' ne correspond pas au schéma de la pharmacie '{slug}' sur le cloud ('{cloud_schema}')")
+    if not data.get("is_active", True):
+        problems.append(f"La pharmacie '{slug}' est désactivée sur le cloud DynSoft")
+    if not problems:
+        print(f"Jeton validé sur le cloud : pharmacie '{data.get('name') or slug}' ({slug} → {FORCED_SCHEMA})")
+    return problems
 
 
 def finalize() -> int:
-    converted = local_settings.decrypt_existing()
-    if converted:
-        print(f"{converted} paramètre(s) chiffré(s) par une ancienne version réécrit(s) en clair : LOCAL_MASTER_KEY n'est plus nécessaire")
-    install = _install_run() or _import_requested()
-    n = local_settings.persist_from_env(copy_env=install)
-    if install:
-        _apply_super_admin()
+    n = local_settings.persist_from_env()
     if not local_settings.is_installed():
         local_settings.mark_installed()
-    print(f"Paramètres enregistrés en base : {n} clé(s). Installation finalisée — le .env peut être réduit aux accès PostgreSQL.")
+    n_enc = local_settings.encrypt_existing()
+    st = local_settings.encryption_status()
+    if secret_box.available():
+        crypto = f"chiffrement actif ({st['encrypted']}/{st['sensitive']} paramètres sensibles chiffrés, {n_enc} nouvellement)"
+    else:
+        crypto = "chiffrement inactif (aucune clé maître : secrets/master_key)"
+    print(f"Paramètres enregistrés en base : {n} clé(s) ; {crypto}. Installation finalisée — le .env peut être réduit.")
+    return 0
+
+
+def auto_install() -> int:
+    """Le .env (installateur .exe ou saisie manuelle) contient le commerce : vérification cloud, import, installation."""
+    import subprocess
+    if local_settings.is_installed():
+        return 0
+    missing = [k for k in ("CLOUD_SYNC_URL", "CLOUD_SYNC_SLUG", "CLOUD_SYNC_TOKEN", "TENANT_SCHEMA") if not (os.environ.get(k) or "").strip()]
+    if missing:
+        print(f"Installation automatique impossible ({', '.join(missing)} vide dans le .env) : assistant web de secours")
+        return 1
+    problems = _check_cloud_access()
+    if problems:
+        for p in problems:
+            print(f"ERREUR : {p}")
+        print("Installation automatique abandonnée : corrigez le .env ou utilisez l'assistant web")
+        return 1
+    local_settings.persist_from_env()
+    for key, default in (("CLOUD_SYNC_HOUR", "4"), ("CLOUD_IMPORT_ON_START", "0"), ("TWO_FACTOR_SMS_PROVIDER", "orange"),
+                         ("ORANGE_SMS_SENDER", "tel:+2240000"), ("UVICORN_WORKERS", "2")):
+        if not local_settings.get(key):
+            local_settings.set_value(key, default)
+    rc = subprocess.call([sys.executable, os.path.join(os.path.dirname(__file__), "import_from_cloud.py"), "--force"])
+    if rc != 0:
+        print("Import depuis le cloud échoué : assistant web de secours")
+        return 1
+    local_settings.mark_installed()
+    print("Installation automatique terminée")
     return 0
 
 
 def main():
     cmd = (sys.argv[1] if len(sys.argv) > 1 else "status").lower()
+    if cmd == "auto":
+        sys.exit(auto_install())
     if cmd == "preflight":
         sys.exit(preflight())
+    if cmd == "env":
+        sys.exit(env_exports())
     if cmd == "finalize":
         sys.exit(finalize())
     print("installed" if local_settings.is_installed() else "not-installed")

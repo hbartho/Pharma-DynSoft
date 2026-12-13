@@ -41,7 +41,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Setup-DynSoftPharma-${{ steps.ver.outputs.version }}
+          name: Setup-DynPharma-DynShop-${{ steps.ver.outputs.version }}
           path: deploy/windows/Output/*.exe
 
       - name: Release (tag)

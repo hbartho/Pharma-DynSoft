@@ -1,11 +1,12 @@
-# Pack d'installation locale DynSoft Pharma
+# Pack d'installation locale DynPharma
 
 Tout est dans ce dossier. Lire **GUIDE_INSTALLATION_LOCALE.pdf** (ou .md).
 
 | Fichier | Rôle |
 |---|---|
 | `install.bat` / `install.sh` | Première installation et mises à jour (`docker compose up -d --build`) |
-| `env.example.txt` | Exemple de configuration (le `.env` réel est généré par `install`) |
+| `env.example.txt` → `.env` | Paramètres (commerce, jeton, super admin, SMS…) ; valeurs sensibles chiffrées en base puis effacées |
+| volume Docker `dynpharma_secrets` | Mot de passe PostgreSQL et clé de chiffrement, générés au 1er démarrage (plus de dossier `secrets/`) |
 | `docker-compose.yml` | PostgreSQL 17 + backend FastAPI + frontend (nginx, port 80) |
 | `backup.bat` / `backup.sh` | Sauvegarde `pg_dump` dans `backups/` |
 | `restore.bat` / `restore.sh` | Restauration d'une sauvegarde |

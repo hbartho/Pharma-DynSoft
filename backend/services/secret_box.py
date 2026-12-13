@@ -1,6 +1,7 @@
-"""Lecture des paramètres chiffrés par d'anciennes installations locales (plus aucune clé n'est générée).
+"""Chiffrement des paramètres sensibles stockés en base (installation locale).
 
-La clé vient de LOCAL_MASTER_KEY (.env, contenu de l'ancien fichier secrets/master_key) ou de MASTER_KEY_FILE.
+La clé maître vient du fichier secret Docker MASTER_KEY_FILE (défaut /run/secrets/master_key) ou de LOCAL_MASTER_KEY.
+Sans clé (cloud / preview), les valeurs restent en clair : elles proviennent de l'environnement géré par la plateforme.
 """
 import base64
 import hashlib
