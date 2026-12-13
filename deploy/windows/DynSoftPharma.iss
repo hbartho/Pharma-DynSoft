@@ -68,7 +68,6 @@ Filename: "{app}\desinstaller.bat"; Parameters: "{code:UninstallMode}"; Flags: r
 
 [Code]
 var
-  ModePage: TInputOptionWizardPage;
   PharmacyPage: TInputQueryWizardPage;
   AdminPage: TInputQueryWizardPage;
   CloudPage: TInputQueryWizardPage;
@@ -80,9 +79,15 @@ begin
   Result := HasDocker;
 end;
 
+{ Mode « Mise à jour » en veille : chaque passage est une installation }
 function IsUpdate: Boolean;
 begin
-  Result := (ModePage <> nil) and ModePage.Values[1];
+  Result := False;
+end;
+
+function ImportOn: Boolean;
+begin
+  Result := Trim(CloudPage.Values[3]) = '1';
 end;
 
 function InstallMode(Param: String): String;
@@ -139,16 +144,6 @@ end;
 
 procedure InitializeWizard;
 begin
-  ModePage := CreateInputOptionPage(wpWelcome, 'Type d''opération',
-    'Première installation ou mise à jour ?',
-    'Choisissez « Première installation » sur un PC où DynSoft Pharma n''a jamais été installé : la pharmacie est configurée ' +
-    'puis ses données sont importées automatiquement depuis le cloud au premier démarrage.' + #13#10#13#10 +
-    'Choisissez « Mise à jour » pour installer une nouvelle version sur un serveur déjà en service : la configuration et la base ' +
-    'de données locales sont conservées, aucune donnée n''est réimportée.', True, False);
-  ModePage.Add('Première installation (nouveau serveur de pharmacie)');
-  ModePage.Add('Mise à jour d''une installation existante');
-  ModePage.Values[0] := True;
-
   PharmacyPage := CreateInputQueryPage(wpSelectDir, 'Pharmacie',
     'Identification de la pharmacie installée sur ce PC',
     'L''identifiant (slug) est celui attribué par DynSoft sur la plateforme cloud (ex. noormin). ' +
@@ -171,8 +166,10 @@ begin
   CloudPage.Add('URL du cloud :', False);
   CloudPage.Add('Jeton de synchronisation (obligatoire) :', False);
   CloudPage.Add('Heure de la remontée nocturne (0-23) :', False);
+  CloudPage.Add('Importer les données depuis le cloud (CLOUD_IMPORT_ON_START : 1 = oui, 0 = non) :', False);
   CloudPage.Values[0] := '{#AppURL}';
   CloudPage.Values[2] := '2';
+  CloudPage.Values[3] := '1';
 
   PortPage := CreateInputQueryPage(CloudPage.ID, 'Accès réseau',
     'Port d''accès à l''application',
@@ -194,19 +191,11 @@ var
 begin
   Result := True;
   if CurPageID = wpSelectDir then begin
-    if IsUpdate and HasDocker and (not DbExists) then begin
-      MsgBox('Aucune base de données DynSoft Pharma n''a été trouvée sur ce PC (Docker).' + #13#10#13#10 +
-             'Revenez en arrière et sélectionnez « Première installation » : la pharmacie sera importée depuis le cloud.', mbError, MB_OK);
-      Result := False;
-    end
-    else if (not IsUpdate) and DbExists then begin
-      MsgBox('Une base de données DynSoft Pharma existe déjà sur ce PC (Docker).' + #13#10#13#10 +
-             'Pour ne pas écraser ses données, revenez en arrière et sélectionnez « Mise à jour ».', mbError, MB_OK);
-      Result := False;
-    end
-    else if IsUpdate and (not FileExists(EnvPath)) then begin
-      MsgBox('Le fichier deploy\local\.env (accès PostgreSQL) est absent de ce dossier.' + #13#10#13#10 +
-             'Choisissez le dossier de l''installation existante.', mbError, MB_OK);
+    { Base Docker existante : ses accès PostgreSQL (deploy\local\.env) sont repris, sinon la base serait inaccessible }
+    if DbExists and (not FileExists(EnvPath)) then begin
+      MsgBox('Une base de données DynSoft Pharma existe déjà sur ce PC (Docker), mais le fichier deploy\local\.env ' +
+             '(mot de passe PostgreSQL) est absent de ce dossier.' + #13#10#13#10 +
+             'Choisissez le dossier de l''installation existante, ou désinstallez en supprimant la base avant de réinstaller.', mbError, MB_OK);
       Result := False;
     end;
   end
@@ -223,7 +212,10 @@ begin
     if Pos('http', Lowercase(Trim(CloudPage.Values[0]))) <> 1 then begin
       MsgBox('URL du cloud invalide (elle doit commencer par https://).', mbError, MB_OK); Result := False;
     end
-    else if Length(Trim(CloudPage.Values[1])) < 20 then begin
+    else if (Trim(CloudPage.Values[3]) <> '0') and (Trim(CloudPage.Values[3]) <> '1') then begin
+      MsgBox('CLOUD_IMPORT_ON_START : saisissez 1 (importer depuis le cloud) ou 0 (pas d''import).', mbError, MB_OK); Result := False;
+    end
+    else if ImportOn and (Length(Trim(CloudPage.Values[1])) < 20) then begin
       MsgBox('Le jeton de synchronisation est obligatoire : il permet d''importer la pharmacie depuis le cloud au premier démarrage.' + #13#10 +
              'Il se génère sur la plateforme cloud : /platform > pharmacie > jeton de synchronisation.', mbError, MB_OK);
       Result := False;
@@ -240,27 +232,43 @@ end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 begin
-  if IsUpdate then
-    Result := 'Opération : MISE À JOUR (configuration et données conservées, pas de réimport)' + NewLine + NewLine
+  Result := 'Opération : INSTALLATION' + NewLine +
+            Space + 'Pharmacie : ' + PharmacyPage.Values[0] + ' (t_' + PharmacyPage.Values[1] + ')' + NewLine;
+  if ImportOn then
+    Result := Result + Space + 'Import des données depuis ' + CloudPage.Values[0] + ' (CLOUD_IMPORT_ON_START=1)' + NewLine
   else
-    Result := 'Opération : PREMIÈRE INSTALLATION' + NewLine +
-              Space + 'Pharmacie : ' + PharmacyPage.Values[0] + ' (t_' + PharmacyPage.Values[1] + ')' + NewLine +
-              Space + 'Import des données depuis ' + CloudPage.Values[0] + ' au premier démarrage' + NewLine +
-              Space + 'Port : ' + PortPage.Values[0] + NewLine + NewLine;
+    Result := Result + Space + 'Pas d''import depuis le cloud (CLOUD_IMPORT_ON_START=0)' + NewLine;
+  Result := Result + Space + 'Port : ' + PortPage.Values[0] + NewLine + NewLine;
   Result := Result + MemoDirInfo;
+end;
+
+function OldEnv(Key, Default: String): String;
+var
+  Old: TArrayOfString;
+  I: Integer;
+begin
+  Result := Default;
+  if LoadStringsFromFile(EnvPath, Old) then
+    for I := 0 to GetArrayLength(Old) - 1 do
+      if (Pos(Key + '=', Trim(Old[I])) = 1) and (Length(Trim(Old[I])) > Length(Key) + 1) then
+        Result := Copy(Trim(Old[I]), Length(Key) + 2, MaxInt);
 end;
 
 procedure WriteEnv;
 var
   L: TStringList;
-  Slug: String;
+  Slug, PgUser, PgPass, PgDb: String;
 begin
   Slug := PharmacyPage.Values[1];
+  { Accès PostgreSQL d'une base existante conservés (sinon nouveau mot de passe) }
+  PgUser := OldEnv('POSTGRES_USER', 'dynpharma');
+  PgPass := OldEnv('POSTGRES_PASSWORD', RandomToken(28));
+  PgDb := OldEnv('POSTGRES_DB', 'dynpharma');
   L := TStringList.Create;
   try
-    L.Add('POSTGRES_USER=dynpharma');
-    L.Add('POSTGRES_PASSWORD=' + RandomToken(28));
-    L.Add('POSTGRES_DB=dynpharma');
+    L.Add('POSTGRES_USER=' + PgUser);
+    L.Add('POSTGRES_PASSWORD=' + PgPass);
+    L.Add('POSTGRES_DB=' + PgDb);
     L.Add('JWT_SECRET_KEY=' + RandomToken(64));
     L.Add('SUPERADMIN_EMAIL=' + Trim(AdminPage.Values[0]));
     L.Add('SUPERADMIN_PASSWORD=' + AdminPage.Values[1]);
@@ -271,7 +279,7 @@ begin
     L.Add('CLOUD_SYNC_SLUG=' + Slug);
     L.Add('CLOUD_SYNC_TOKEN=' + Trim(CloudPage.Values[1]));
     L.Add('CLOUD_SYNC_HOUR=' + Trim(CloudPage.Values[2]));
-    L.Add('CLOUD_IMPORT_ON_START=1');
+    L.Add('CLOUD_IMPORT_ON_START=' + Trim(CloudPage.Values[3]));
     L.Add('TWO_FACTOR_SMS=0');
     L.Add('TWO_FACTOR_SMS_PROVIDER=orange');
     L.Add('ORANGE_SMS_CLIENT_ID=kxUn4ks5T9zzcF6eg5otaqhvDU58xXyA');
@@ -285,32 +293,12 @@ begin
   end;
 end;
 
-{ Mise à jour : l'import automatique est désactivé dans le .env existant }
-procedure DisableAutoImport;
-var
-  L: TStringList;
-  I: Integer;
-  Found: Boolean;
-begin
-  L := TStringList.Create;
-  try
-    L.LoadFromFile(EnvPath);
-    Found := False;
-    for I := 0 to L.Count - 1 do
-      if Pos('CLOUD_IMPORT_ON_START=', L[I]) = 1 then begin L[I] := 'CLOUD_IMPORT_ON_START=0'; Found := True; end;
-    if not Found then L.Add('CLOUD_IMPORT_ON_START=0');
-    L.SaveToFile(EnvPath);
-  finally
-    L.Free;
-  end;
-end;
-
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Status: AnsiString;
 begin
   if CurStep = ssPostInstall then begin
-    if IsUpdate then DisableAutoImport else WriteEnv;
+    WriteEnv;
   end
   else if (CurStep = ssDone) and HasDocker then begin
     if LoadStringFromFile(ExpandConstant('{app}\import-status.txt'), Status) and (Trim(Status) <> '') then

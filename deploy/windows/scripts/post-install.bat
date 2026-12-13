@@ -1,7 +1,7 @@
 @echo off
 REM Lance (ou met a jour) DynSoft Pharma apres l'installation : base, detection premiere installation (en base),
 REM build des images, demarrage, attente de l'API, finalisation (parametres en base, .env reduit).
-REM %1 = install | update (indicatif : le mode reel est determine par la base de donnees)
+REM Installation uniquement (mode mise a jour en veille)
 setlocal EnableDelayedExpansion
 set MODE=%1
 cd /d "%~dp0deploy\local"
@@ -50,24 +50,9 @@ timeout /t 2 /nobreak >nul
 goto waitdb
 :dbok
 
-REM Premiere installation = aucune installation enregistree dans la base
-set INSTALLED=
-for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2^>nul`) do set INSTALLED=%%i
-if "%INSTALLED%"=="" if not "%TENANT_SCHEMA%"=="" (
-  REM installation anterieure (sans table local_settings) : la pharmacie est deja en base
-  for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT 'legacy' FROM public.tenants WHERE database_name='%TENANT_SCHEMA%' LIMIT 1" 2^>nul`) do set INSTALLED=%%i
-)
-if not "%INSTALLED%"=="" (
-  set MODE=update
-) else (
-  set MODE=install
-  if not "%CLOUD_IMPORT_ON_START%"=="1" (
-    echo ABANDON : CLOUD_IMPORT_ON_START different de 1 pour une premiere installation >> "%LOG%"
-    echo Installation abandonnee : une premiere installation exige l'import des donnees depuis le cloud ^(CLOUD_IMPORT_ON_START=1 dans deploy\local\.env^). > "%STATUS%"
-    exit /b 1
-  )
-)
-echo Mode reel : %MODE% >> "%LOG%"
+REM Installation uniquement (mode mise a jour en veille) : CLOUD_IMPORT_ON_START=1 import du cloud, 0 pas d'import
+set MODE=install
+echo Mode : installation, CLOUD_IMPORT_ON_START=%CLOUD_IMPORT_ON_START% >> "%LOG%"
 
 docker compose up -d --build >> "%LOG%" 2>&1
 if errorlevel 1 (echo Echec docker compose up >> "%LOG%" & echo Echec du demarrage des conteneurs : consultez install.log. > "%STATUS%" & exit /b 1)
@@ -82,7 +67,7 @@ goto waitapi
 :apifail
 echo API non joignable apres 10 min >> "%LOG%"
 docker compose logs --no-color --tail 40 backend >> "%LOG%" 2>&1
-if /i "%MODE%"=="install" (
+if "%CLOUD_IMPORT_ON_START%"=="1" (
   docker compose stop backend frontend >nul 2>&1
   echo Installation abandonnee : l'import des donnees depuis le cloud a echoue ^(jeton invalide, pharmacie inconnue ou pas d'Internet^). Verifiez deploy\local\.env puis relancez l'installation. Detail dans "Journal du serveur". > "%STATUS%"
 ) else (
@@ -108,8 +93,8 @@ if not errorlevel 1 (
   echo .env reduit aux acces PostgreSQL >> "%LOG%"
 )
 
-if /i "%MODE%"=="update" (
-  echo Mise a jour terminee. Le serveur est pret : http://localhost:%APP_PORT% > "%STATUS%"
+if not "%CLOUD_IMPORT_ON_START%"=="1" (
+  echo Installation terminee sans import depuis le cloud ^(CLOUD_IMPORT_ON_START=0^). Le serveur est pret : http://localhost:%APP_PORT% > "%STATUS%"
   exit /b 0
 )
 echo Installation terminee. Les donnees de la pharmacie ont ete importees depuis le cloud et les parametres sont enregistres en base ^(le fichier .env ne contient plus que les acces PostgreSQL^). Les employes se connectent avec leurs identifiants habituels : http://localhost:%APP_PORT% > "%STATUS%"

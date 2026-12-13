@@ -1,6 +1,6 @@
 """Cycle d'installation d'un serveur local.
 
-  python scripts/local_install.py preflight   → 'first-install' | 'update' ; code 2 si la première installation doit être abandonnée
+  python scripts/local_install.py preflight   → 'install' (mode mise à jour en veille) ; code 2 si l'import demandé est impossible
   python scripts/local_install.py finalize    → copie les paramètres du .env en base et marque l'installation terminée
   python scripts/local_install.py status      → 'installed' | 'not-installed'
 """
@@ -29,19 +29,13 @@ def _legacy_installed() -> bool:
 
 
 def preflight() -> int:
-    if local_settings.is_installed():
-        print("update")
-        return 0
-    if _legacy_installed():
+    """Installation uniquement : CLOUD_IMPORT_ON_START=1 → import du cloud (paramètres de synchro requis), 0 → aucun import."""
+    if _legacy_installed() and not local_settings.is_installed():
         local_settings.mark_installed()
-        print("update")
+    print("install")
+    if not FORCED_SCHEMA or (os.environ.get("CLOUD_IMPORT_ON_START") or "0").strip() != "1":
         return 0
-    print("first-install")
-    if not FORCED_SCHEMA:
-        return 0  # serveur multi-pharmacies : pas d'import cloud obligatoire
     problems = []
-    if (os.environ.get("CLOUD_IMPORT_ON_START") or "0").strip() != "1":
-        problems.append("CLOUD_IMPORT_ON_START doit valoir 1 pour une première installation (import des données de la pharmacie depuis le cloud)")
     for key in ("CLOUD_SYNC_URL", "CLOUD_SYNC_SLUG", "CLOUD_SYNC_TOKEN"):
         if not (os.environ.get(key) or "").strip():
             problems.append(f"{key} manquant dans le .env")

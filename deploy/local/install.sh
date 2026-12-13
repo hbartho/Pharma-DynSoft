@@ -47,20 +47,15 @@ if ! docker compose exec -T db pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2
   exit 1
 fi
 
-# Première installation = aucune installation enregistrée dans la base (et non : présence d'un dossier)
-if [ -n "$(installed_at)" ]; then
-  MODE=update
-  echo "Installation existante détectée (base de données joignable) : MISE À JOUR."
-else
-  MODE=install
-  echo "Aucune installation dans la base : PREMIÈRE INSTALLATION."
-  if [ "$(envval CLOUD_IMPORT_ON_START)" != "1" ]; then
-    echo "ABANDON : CLOUD_IMPORT_ON_START doit valoir 1 pour une première installation (import des données depuis le cloud)."
-    exit 1
-  fi
+# Installation uniquement (mode mise à jour en veille) : CLOUD_IMPORT_ON_START=1 → import du cloud, 0 → pas d'import
+MODE=install
+if [ "$(envval CLOUD_IMPORT_ON_START)" = "1" ]; then
+  echo "CLOUD_IMPORT_ON_START=1 : les données seront importées depuis le cloud."
   for k in TENANT_SCHEMA CLOUD_SYNC_URL CLOUD_SYNC_SLUG CLOUD_SYNC_TOKEN; do
     if [ -z "$(envval $k)" ]; then echo "ABANDON : $k manquant dans .env."; exit 1; fi
   done
+else
+  echo "CLOUD_IMPORT_ON_START=0 : pas d'import depuis le cloud."
 fi
 
 echo "Construction des images et démarrage (première fois : 5 à 15 minutes)..."

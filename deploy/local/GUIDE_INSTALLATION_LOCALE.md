@@ -74,12 +74,13 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
 
 ### Première installation ou mise à jour : détection et sécurité du `.env`
 
-- `install.bat` / `install.sh` démarrent d'abord la base de données puis **vérifient dans la base**
-  si une installation existe (table `local_settings`, ou pharmacie déjà importée). Ce n'est plus la
-  présence d'un dossier ou d'un fichier qui décide : base joignable et installée → **mise à jour**,
-  sinon → **première installation**.
-- Une première installation exige `CLOUD_IMPORT_ON_START=1` ainsi que `TENANT_SCHEMA`, `CLOUD_SYNC_URL`,
-  `CLOUD_SYNC_SLUG` et `CLOUD_SYNC_TOKEN` : les données de la pharmacie sont importées depuis le cloud.
+- **Installation uniquement** (le mode « mise à jour » est en veille) : chaque passage de l'installateur,
+  de `install.bat` ou de `install.sh` est une installation.
+- `CLOUD_IMPORT_ON_START=1` : les données de la pharmacie sont importées depuis le cloud (exige `TENANT_SCHEMA`,
+  `CLOUD_SYNC_URL`, `CLOUD_SYNC_SLUG` et `CLOUD_SYNC_TOKEN`) ; les données locales sont remplacées.
+  L'import n'a lieu qu'une fois par installation, jamais à un simple redémarrage du PC.
+- `CLOUD_IMPORT_ON_START=0` : aucun import, la base locale est conservée telle quelle.
+- Base Docker existante : ses accès PostgreSQL (`POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` du `.env`) sont repris.
   Si l'import échoue (jeton, pharmacie, Internet), **l'installation est abandonnée** : corrigez le `.env`
   et relancez.
 - Une fois l'installation finalisée, tous les paramètres sensibles (clé JWT, jeton cloud, identifiants
@@ -116,7 +117,7 @@ cloud n'est nécessaire : seul le **jeton de synchronisation** de la pharmacie e
 
 1. Sur le cloud, le super-admin génère le jeton (`/platform` → nuage → **Générer le jeton**).
 2. Dans `deploy/local/.env` : `TENANT_SCHEMA=t_<slug>`, `CLOUD_SYNC_URL`, `CLOUD_SYNC_SLUG`,
-   `CLOUD_SYNC_TOKEN` et `CLOUD_IMPORT_ON_START=1` (obligatoire), puis `install.bat` / `./install.sh`.
+   `CLOUD_SYNC_TOKEN` et `CLOUD_IMPORT_ON_START=1` (import) ou `0` (pas d'import), puis `install.bat` / `./install.sh`.
 3. Au premier démarrage, le backend importe la pharmacie : fiche, comptes des employés et toutes ses
    données (produits, ventes, dettes…). Les autres pharmacies ne sont pas copiées. En cas d'échec,
    l'installation est abandonnée.
@@ -231,8 +232,8 @@ peut en récupérer une copie **avec le seul jeton de synchronisation** (aucun a
 base cloud n'est nécessaire). Seuls le schéma `t_<slug>` de la pharmacie, sa fiche et l'annuaire
 de ses comptes sont copiés — jamais les autres pharmacies du schéma `public`.
 
-- Automatique : `CLOUD_IMPORT_ON_START=1` dans `.env` → au démarrage, si le schéma local est vide,
-  le backend importe la pharmacie (c'est ce que fait l'installateur Windows `.exe`).
+- À l'installation : `CLOUD_IMPORT_ON_START=1` dans `.env` (ou dans l'installateur `.exe`) → la pharmacie est importée
+  depuis le cloud ; `0` → pas d'import.
 - Manuel / remplacement : `importer-depuis-cloud.bat` (les données locales sont remplacées).
 
 ## Installateur Windows (.exe)

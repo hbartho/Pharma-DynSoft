@@ -70,28 +70,16 @@ timeout /t 2 /nobreak >nul
 goto waitdb
 :dbok
 
-REM Premiere installation = aucune installation enregistree dans la base (et non : presence d'un dossier)
-set INSTALLED=
-for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2^>nul`) do set INSTALLED=%%i
-if "%INSTALLED%"=="" if not "%TENANT_SCHEMA%"=="" (
-  REM installation anterieure (sans table local_settings) : la pharmacie est deja en base
-  for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT 'legacy' FROM public.tenants WHERE database_name='%TENANT_SCHEMA%' LIMIT 1" 2^>nul`) do set INSTALLED=%%i
-)
-if not "%INSTALLED%"=="" (
-  set MODE=update
-  echo Installation existante detectee ^(base de donnees joignable^) : MISE A JOUR.
-) else (
-  set MODE=install
-  echo Aucune installation dans la base : PREMIERE INSTALLATION.
-  if not "%CLOUD_IMPORT_ON_START%"=="1" (
-    echo ABANDON : CLOUD_IMPORT_ON_START doit valoir 1 pour une premiere installation ^(import des donnees depuis le cloud^).
-    pause
-    exit /b 1
-  )
+REM Installation uniquement (mode mise a jour en veille) : CLOUD_IMPORT_ON_START=1 import du cloud, 0 pas d'import
+set MODE=install
+if "%CLOUD_IMPORT_ON_START%"=="1" (
+  echo CLOUD_IMPORT_ON_START=1 : les donnees seront importees depuis le cloud.
   if "%TENANT_SCHEMA%"=="" (echo ABANDON : TENANT_SCHEMA manquant dans .env. & pause & exit /b 1)
   if "%CLOUD_SYNC_URL%"=="" (echo ABANDON : CLOUD_SYNC_URL manquant dans .env. & pause & exit /b 1)
   if "%CLOUD_SYNC_SLUG%"=="" (echo ABANDON : CLOUD_SYNC_SLUG manquant dans .env. & pause & exit /b 1)
   if "%CLOUD_SYNC_TOKEN%"=="" (echo ABANDON : CLOUD_SYNC_TOKEN manquant dans .env. & pause & exit /b 1)
+) else (
+  echo CLOUD_IMPORT_ON_START=0 : pas d'import depuis le cloud.
 )
 
 echo Construction des images et demarrage (premiere fois : 5 a 15 minutes)...

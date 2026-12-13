@@ -22,7 +22,7 @@ fi
 
 python scripts/init_local_db.py
 
-# Première installation ou mise à jour ? (état lu en base, pas sur le disque)
+# Installation uniquement (mode mise à jour en veille) : CLOUD_IMPORT_ON_START=1 → import du cloud, 0 → pas d'import
 set +e
 MODE=$(python scripts/local_install.py preflight)
 RC=$?
@@ -33,19 +33,17 @@ if [ "$RC" -ne 0 ]; then
   exit 1
 fi
 
-case "$MODE" in
-  first-install*)
-    if [ -n "$TENANT_SCHEMA" ]; then
-      # Import cloud obligatoire : un échec abandonne l'installation
-      python scripts/import_from_cloud.py --force
-    fi
-    ;;
-  *)
-    if [ "${CLOUD_IMPORT_ON_START:-0}" = "1" ]; then
-      python scripts/import_from_cloud.py --if-empty
-    fi
-    ;;
-esac
+# Marqueur dans le conteneur : import une seule fois par installation (conteneur recréé), jamais à un simple redémarrage
+IMPORT_MARK=/tmp/.cloud_import_done
+if [ "${CLOUD_IMPORT_ON_START:-0}" = "1" ] && [ -n "$TENANT_SCHEMA" ] && [ -f "$IMPORT_MARK" ]; then
+  echo "Import cloud déjà fait pour cette installation : redémarrage sans réimport"
+elif [ "${CLOUD_IMPORT_ON_START:-0}" = "1" ] && [ -n "$TENANT_SCHEMA" ]; then
+  # Import cloud demandé : un échec abandonne l'installation
+  python scripts/import_from_cloud.py --force
+  touch "$IMPORT_MARK"
+else
+  echo "CLOUD_IMPORT_ON_START=0 : pas d'import depuis le cloud"
+fi
 
 python scripts/local_install.py finalize
 
