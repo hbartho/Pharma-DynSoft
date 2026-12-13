@@ -6,7 +6,10 @@ ENV NODE_OPTIONS=--max-old-space-size=4096 \
     CI=false
 
 COPY package.json yarn.lock ./
-RUN yarn install --frozen-lockfile --network-timeout 600000
+# yarn.lock peut être en retard sur package.json (dépôt GitHub) : on le met à jour au lieu d'échouer
+RUN yarn config set network-timeout 600000 \
+ && (yarn install --frozen-lockfile --non-interactive \
+     || (echo "yarn.lock non synchronisé avec package.json : mise à jour automatique" && yarn install --non-interactive))
 
 COPY . .
 ARG REACT_APP_BACKEND_URL=""
