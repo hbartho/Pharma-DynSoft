@@ -1249,3 +1249,8 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Installateur .exe : 4 pages (réseau/base, commerce/cloud, comptes/sécurité, SMS) à l installation ET à la mise à jour ; MAJ = cases vides (valeur conservée) ; écrit deploy\local\.env (BeforeInstall WriteEnvFile)
 - Backend : local_install.py auto (vérif cloud + import + installé) appelé par docker-entrypoint si non installé ; échec → assistant web de secours (pré-rempli depuis l env) ; TWO_FACTOR_SMS → TWO_FACTOR_ENABLED ; super admin mis à jour si email+mot de passe saisis ; sms_defaults retirés du cloud
 - post-install.bat / install.bat / install.sh : après installation réussie, valeurs sensibles effacées du .env (chiffrées en base) ; installation existante sans POSTGRES_USER → dynpharma conservé
+
+## 2026-12-12 — Installateur : récapitulatif + nom DynPharma - DynShop
+- Page « Récapitulatif » après installation (wpInfoAfter) + fichier {app}\recapitulatif-installation.txt ; secrets affichés « saisi » / « inchangé » / « non renseigné »
+- AppName « DynPharma - DynShop », .exe Setup-DynPharma-DynShop-<version>.exe (workflow mis à jour), AppURL dynpharmagn.com, ancien raccourci Bureau supprimé ; AppId et dossier C:\DynSoftPharma inchangés (mises à jour OK)
+- Textes scripts / désinstallation : commerce (pharmacie ou boutique)

@@ -1,12 +1,12 @@
-; Installateur Windows DynPharma (Inno Setup 6) - serveur local d'une pharmacie (Docker Desktop requis)
+; Installateur Windows DynPharma - DynShop (Inno Setup 6) - serveur local d'une pharmacie ou d'une boutique (Docker Desktop requis)
 ; Compilation : iscc DynSoftPharma.iss /DAppVersion=1.2.0   (ou via GitHub Actions : .github/workflows/build-installer.yml)
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
-#define AppName "DynPharma"
+#define AppName "DynPharma - DynShop"
 #define AppPublisher "DynSoft"
-#define AppURL "https://pharmacy-deploy.emergent.host"
+#define AppURL "https://dynpharmagn.com"
 #define RepoRoot "..\.."
 
 [Setup]
@@ -21,7 +21,7 @@ DisableDirPage=no
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 OutputDir=Output
-OutputBaseFilename=Setup-DynSoftPharma-{#AppVersion}
+OutputBaseFilename=Setup-DynPharma-DynShop-{#AppVersion}
 SetupIconFile=dynsoft.ico
 UninstallDisplayIcon={app}\dynsoft.ico
 Compression=lzma2/ultra64
@@ -42,6 +42,10 @@ Source: "{#RepoRoot}\backend\*"; DestDir: "{app}\backend"; Excludes: ".env,__pyc
 Source: "{#RepoRoot}\frontend\*"; DestDir: "{app}\frontend"; Excludes: ".env,node_modules,build,.cache"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "scripts\*.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dynsoft.ico"; DestDir: "{app}"; Flags: ignoreversion
+
+[InstallDelete]
+; Ancien raccourci « DynPharma » remplacé par « DynPharma - DynShop »
+Type: files; Name: "{autodesktop}\DynPharma.lnk"
 
 [Dirs]
 Name: "{app}\deploy\local\backups"; Flags: uninsneveruninstall
@@ -74,6 +78,7 @@ Filename: "{app}\desinstaller.bat"; Parameters: "{code:UninstallMode}"; Flags: r
   (copiées chiffrées en base). Mot de passe PostgreSQL et clé maître : deploy\local\secrets (générés). }
 var
   NetPage, ShopPage, SecPage, SmsPage: TInputQueryWizardPage;
+  RecapPage: TOutputMsgMemoWizardPage;
   HasDocker, IsUpdate: Boolean;
 
 function DockerAvailable: Boolean;
@@ -149,6 +154,10 @@ begin
   SmsPage.Add('Client Secret Orange (ORANGE_SMS_CLIENT_SECRET) :', True);
   SmsPage.Add('Expéditeur (ORANGE_SMS_SENDER) :', False);
   Def(SmsPage, 0, '0'); Def(SmsPage, 1, 'orange'); Def(SmsPage, 4, 'tel:+2240000');
+
+  RecapPage := CreateOutputMsgMemoPage(wpInfoAfter, 'Récapitulatif de l''installation',
+    'Valeurs enregistrées (les secrets ne sont jamais affichés)',
+    'Ce récapitulatif est aussi enregistré dans recapitulatif-installation.txt (dossier d''installation).', '');
 end;
 
 function V(Page: TInputQueryWizardPage; Index: Integer): String;
@@ -258,19 +267,80 @@ begin
   Result := Result + Space + 'Les valeurs sensibles sont chiffrées en base puis effacées du .env.' + NewLine + NewLine + MemoDirInfo;
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+function Shown(Value, Fallback: String): String;
+begin
+  if Value <> '' then Result := Value else Result := Fallback;
+end;
+
+function Secret(Value: String): String;
+begin
+  if Value <> '' then Result := 'saisi (chiffré en base, effacé du .env)'
+  else if IsUpdate then Result := 'inchangé'
+  else Result := 'non renseigné';
+end;
+
+function YesNo(Value: String): String;
+begin
+  if Value = '1' then Result := 'oui'
+  else if Value = '0' then Result := 'non'
+  else Result := 'inchangé';
+end;
+
+function BuildRecap: String;
 var
   Status: AnsiString;
+  Kept, NL, Hour: String;
 begin
-  if (CurStep = ssDone) and HasDocker then begin
-    if LoadStringFromFile(ExpandConstant('{app}\import-status.txt'), Status) and (Trim(Status) <> '') then
-      MsgBox(Trim(Status), mbInformation, MB_OK);
+  NL := #13#10;
+  if IsUpdate then Kept := 'inchangé' else Kept := 'non renseigné';
+  if V(ShopPage, 4) <> '' then Hour := V(ShopPage, 4) + ' h' else Hour := Kept;
+  if IsUpdate then Result := 'Opération : MISE À JOUR' else Result := 'Opération : PREMIÈRE INSTALLATION';
+  Result := Result + '  ·  ' + GetDateTimeString('dd/mm/yyyy hh:nn', '/', ':') + NL;
+  if LoadStringFromFile(ExpandConstant('{app}\import-status.txt'), Status) and (Trim(Status) <> '') then
+    Result := Result + 'Résultat : ' + Trim(Status) + NL
+  else if not HasDocker then
+    Result := Result + 'Résultat : fichiers copiés, serveur non démarré (Docker Desktop absent).' + NL;
+  Result := Result + NL +
+    '— Réseau et base' + NL +
+    '  Adresse                : http://localhost:' + Shown(V(NetPage, 0), '(port inchangé)') + NL +
+    '  Utilisateur PostgreSQL : ' + Shown(V(NetPage, 1), Kept) + NL +
+    '  Base PostgreSQL        : ' + Shown(V(NetPage, 2), Kept) + NL +
+    '  Processus serveur      : ' + Shown(V(NetPage, 3), Kept) + NL + NL +
+    '— Commerce et cloud' + NL +
+    '  Identifiant commerce   : ' + Shown(Lowercase(V(ShopPage, 2)), Kept) + NL +
+    '  Base du commerce       : ' + Shown(Lowercase(V(ShopPage, 0)), Kept) + NL +
+    '  Adresse du cloud       : ' + Shown(V(ShopPage, 1), Kept) + NL +
+    '  Jeton de synchro       : ' + Secret(V(ShopPage, 3)) + NL +
+    '  Remontée vers le cloud : ' + Hour + NL +
+    '  Import au démarrage    : ' + YesNo(V(ShopPage, 5)) + NL + NL +
+    '— Comptes et sécurité' + NL +
+    '  Clé de session (JWT)   : ' + Secret(V(SecPage, 0)) + NL +
+    '  Super admin            : ' + Shown(Lowercase(V(SecPage, 1)), Kept) + NL +
+    '  Mot de passe super adm.: ' + Secret(V(SecPage, 2)) + NL +
+    '  Téléphone 2FA          : ' + Secret(V(SecPage, 3)) + NL + NL +
+    '— Double authentification SMS' + NL +
+    '  2FA par SMS            : ' + YesNo(V(SmsPage, 0)) + NL +
+    '  Fournisseur            : ' + Shown(V(SmsPage, 1), Kept) + NL +
+    '  Identifiants Orange    : ' + Secret(V(SmsPage, 2) + V(SmsPage, 3)) + NL +
+    '  Expéditeur             : ' + Shown(V(SmsPage, 4), Kept) + NL + NL +
+    'Accès depuis les autres postes : http://ADRESSE_IP_DE_CE_PC:' + Shown(V(NetPage, 0), '(port)') + '  (voir ipconfig)' + NL +
+    'Sauvegardez le dossier deploy\local\secrets avec vos sauvegardes.' + NL;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Recap: String;
+begin
+  if CurStep = ssPostInstall then begin
+    Recap := BuildRecap;
+    RecapPage.RichEditViewer.Lines.Text := Recap;
+    SaveStringToFile(ExpandConstant('{app}\recapitulatif-installation.txt'), Recap, False);
   end;
 end;
 
 function UninstallMode(Param: String): String;
 begin
-  if MsgBox('Supprimer aussi la base de données de la pharmacie (toutes les ventes, stocks, clients) ?' + #13#10#13#10 +
+  if MsgBox('Supprimer aussi la base de données du commerce (pharmacie ou boutique : toutes les ventes, stocks, clients) ?' + #13#10#13#10 +
             'Oui = suppression définitive des données.' + #13#10 +
             'Non = les conteneurs sont arrêtés mais les données sont conservées pour une réinstallation.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     Result := 'purge'

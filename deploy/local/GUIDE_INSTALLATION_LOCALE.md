@@ -83,6 +83,10 @@ web de secours** s'affiche sur `http://localhost` (pré-rempli avec le `.env`).
 **Mise à jour** (relancer le `.exe` ou le script) : **une case / valeur vide conserve la valeur existante en base** ;
 seules les valeurs saisies la remplacent. Le mot de passe du super admin est remplacé s'il est saisi avec son email.
 
+**Fin de l'installateur** : une page **Récapitulatif** liste les valeurs enregistrées (port, base, commerce, cloud, heure,
+options, super admin, SMS). Les secrets n'y apparaissent jamais (« saisi » / « inchangé »). Copie dans
+`recapitulatif-installation.txt` (dossier d'installation).
+
 **Après une installation réussie**, les valeurs sensibles (`JWT_SECRET_KEY`, `SUPERADMIN_PASSWORD`, `CLOUD_SYNC_TOKEN`,
 `ORANGE_SMS_CLIENT_ID`, `ORANGE_SMS_CLIENT_SECRET`, `SUPER_ADMIN_PHONE`) sont **chiffrées en base puis effacées du `.env`**.
 Les réglages restent modifiables dans **Paramètres → Serveur local** (admin).
@@ -222,7 +226,7 @@ de ses comptes sont copiés — jamais les autres pharmacies du schéma `public`
 
 ## Installateur Windows (.exe)
 
-`deploy/windows/` contient un script Inno Setup qui produit `Setup-DynSoftPharma-<version>.exe`
+`deploy/windows/` contient un script Inno Setup qui produit `Setup-DynPharma-DynShop-<version>.exe`
 (port ; génération des secrets ; `docker compose up` ; ouverture de l'assistant web pour la pharmacie et le jeton cloud ;
 raccourcis ; mise à jour et désinstallation — aucun secret écrit dans un fichier). Il est compilé automatiquement par
 GitHub Actions à chaque tag `v*` (voir `deploy/windows/README.md`). Docker Desktop reste le seul prérequis.

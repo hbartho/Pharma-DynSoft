@@ -1,6 +1,6 @@
-# Installateur Windows (.exe) — DynPharma serveur local
+# Installateur Windows (.exe) — DynPharma - DynShop, serveur local (pharmacie ou boutique)
 
-Produit `Setup-DynSoftPharma-<version>.exe` qui installe de bout en bout le serveur local d'une pharmacie
+Produit `Setup-DynPharma-DynShop-<version>.exe` qui installe de bout en bout le serveur local d'une pharmacie
 (Docker Desktop doit être installé au préalable ; PostgreSQL tourne **dans** Docker, inutile de l'installer).
 
 ## Ce que fait l'installateur
@@ -12,8 +12,10 @@ Produit `Setup-DynSoftPharma-<version>.exe` qui installe de bout en bout le serv
    `docker compose up -d --build`. 1re installation : vérification du jeton sur le cloud puis import du commerce
    (assistant web de secours si une valeur manque ou est refusée).
 4. Une fois installé : les valeurs sensibles sont chiffrées en base puis **effacées du `.env`**.
-5. Raccourcis : Ouvrir, Démarrer, Arrêter, Sauvegarder, Importer depuis le cloud, Journal, Guide PDF.
-6. Désinstallation : arrêt des conteneurs, question « supprimer aussi la base ? ».
+5. Fin d'installation : **récapitulatif** des valeurs enregistrées (secrets jamais affichés : « saisi » / « inchangé »),
+   aussi enregistré dans `C:\DynSoftPharma\recapitulatif-installation.txt`.
+6. Raccourcis : Ouvrir, Démarrer, Arrêter, Sauvegarder, Importer depuis le cloud, Journal, Guide PDF.
+7. Désinstallation : arrêt des conteneurs, question « supprimer aussi la base ? ».
 
 ## Produire le .exe
 - **Automatique (GitHub Actions)** : pousser un tag `v1.2.0` (ou lancer manuellement le workflow « Installateur Windows »).

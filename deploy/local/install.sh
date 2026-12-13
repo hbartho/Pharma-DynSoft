@@ -80,9 +80,9 @@ if [ -n "$(installed)" ]; then
   for k in JWT_SECRET_KEY SUPERADMIN_PASSWORD CLOUD_SYNC_TOKEN ORANGE_SMS_CLIENT_ID ORANGE_SMS_CLIENT_SECRET SUPER_ADMIN_PHONE POSTGRES_PASSWORD; do
     sed -i.bak -e "s/^$k=.*/$k=/" .env && rm -f .env.bak
   done
-  echo "DynPharma est installé / à jour et démarré. Valeurs sensibles effacées du .env (conservées chiffrées en base)."
+  echo "DynPharma - DynShop est installé / à jour et démarré. Valeurs sensibles effacées du .env (conservées chiffrées en base)."
 else
-  echo "DynPharma est démarré mais le commerce n'est pas encore installé."
+  echo "DynPharma - DynShop est démarré mais le commerce n'est pas encore installé."
   echo "  → .env incomplet ou refusé par le cloud (voir : docker compose logs backend)."
   echo "  → Corrigez le .env puis relancez ./install.sh, ou terminez dans l'assistant web : http://localhost:${PORT}"
 fi

@@ -102,9 +102,9 @@ for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -
 echo.
 if not "%INSTALLED%"=="" (
   powershell -NoProfile -Command "$k='JWT_SECRET_KEY','SUPERADMIN_PASSWORD','CLOUD_SYNC_TOKEN','ORANGE_SMS_CLIENT_ID','ORANGE_SMS_CLIENT_SECRET','SUPER_ADMIN_PHONE','POSTGRES_PASSWORD'; (Get-Content .env) | ForEach-Object { $l=$_; foreach($x in $k){ if($l -match ('^'+$x+'=')){ $l=$x+'=' } }; $l } | Set-Content -Encoding ASCII .env"
-  echo DynPharma est installe / a jour et demarre. Valeurs sensibles effacees du .env ^(conservees chiffrees en base^).
+  echo DynPharma - DynShop est installe / a jour et demarre. Valeurs sensibles effacees du .env ^(conservees chiffrees en base^).
 ) else (
-  echo DynPharma est demarre mais le commerce n'est pas encore installe.
+  echo DynPharma - DynShop est demarre mais le commerce n'est pas encore installe.
   echo   ^> .env incomplet ou refuse par le cloud ^(voir : docker compose logs backend^).
   echo   ^> Corrigez le .env puis relancez install.bat, ou terminez dans l'assistant web.
   start http://localhost:%APP_PORT%

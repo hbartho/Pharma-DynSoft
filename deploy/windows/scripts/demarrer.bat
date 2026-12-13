@@ -1,5 +1,5 @@
 @echo off
-REM Demarre les conteneurs DynPharma (apres un arret manuel ou si Docker Desktop vient d'etre lance)
+REM Demarre les conteneurs DynPharma - DynShop (apres un arret manuel ou si Docker Desktop vient d'etre lance)
 cd /d "%~dp0deploy\local"
 docker info >nul 2>&1
 if errorlevel 1 (
@@ -21,5 +21,5 @@ if %N% GEQ 60 (echo Le serveur ne repond pas. Consultez "Journal du serveur". & 
 timeout /t 3 /nobreak >nul
 goto wait
 :ok
-echo DynPharma est pret : http://localhost:%APP_PORT%
+echo DynPharma - DynShop est pret : http://localhost:%APP_PORT%
 if not "%1"=="nopause" pause
