@@ -71,9 +71,12 @@ def preflight() -> int:
 def _check_cloud_access() -> list:
     """Vérifie sur le cloud que le jeton est valide et correspond bien au slug et au schéma saisis."""
     import requests
-    url = (os.environ.get("CLOUD_SYNC_URL") or "").strip().rstrip("/")
-    slug = (os.environ.get("CLOUD_SYNC_SLUG") or "").strip().lower()
-    token = (os.environ.get("CLOUD_SYNC_TOKEN") or "").strip()
+    url = local_settings.get("CLOUD_SYNC_URL").rstrip("/")
+    slug = local_settings.get("CLOUD_SYNC_SLUG").lower()
+    token = local_settings.get("CLOUD_SYNC_TOKEN")
+    schema = (local_settings.get("TENANT_SCHEMA") or FORCED_SCHEMA or "").lower()
+    if not (url and slug and token):
+        return ["Paramètres de synchro incomplets (CLOUD_SYNC_URL / CLOUD_SYNC_SLUG / CLOUD_SYNC_TOKEN vides ou illisibles en base) : ressaisissez le jeton dans l'installateur"]
     try:
         r = requests.get(f"{url}/api/cloud-sync/{slug}/license", headers={"X-Sync-Token": token}, timeout=20)
     except requests.RequestException as e:
@@ -91,12 +94,12 @@ def _check_cloud_access() -> list:
     problems = []
     if (data.get("slug") or slug).lower() != slug:
         problems.append(f"Le jeton correspond à la pharmacie '{data.get('slug')}' et non à CLOUD_SYNC_SLUG '{slug}'")
-    if cloud_schema and cloud_schema != FORCED_SCHEMA:
-        problems.append(f"TENANT_SCHEMA '{FORCED_SCHEMA}' ne correspond pas au schéma de la pharmacie '{slug}' sur le cloud ('{cloud_schema}')")
+    if cloud_schema and cloud_schema != schema:
+        problems.append(f"TENANT_SCHEMA '{schema}' ne correspond pas au schéma de la pharmacie '{slug}' sur le cloud ('{cloud_schema}')")
     if not data.get("is_active", True):
         problems.append(f"La pharmacie '{slug}' est désactivée sur le cloud DynSoft")
     if not problems:
-        print(f"Jeton validé sur le cloud : pharmacie '{data.get('name') or slug}' ({slug} → {FORCED_SCHEMA})")
+        print(f"Jeton validé sur le cloud : pharmacie '{data.get('name') or slug}' ({slug} → {schema})")
     return problems
 
 
@@ -174,10 +177,22 @@ def auto_install() -> int:
     return 0
 
 
+def check_cloud() -> int:
+    """Teste la synchro cloud avec les paramètres enregistrés (jeton déchiffré en base) : une ligne OK|… ou ERR|…"""
+    problems = _check_cloud_access()
+    if problems:
+        print("ERR|" + " ; ".join(problems))
+        return 1
+    print(f"OK|Synchro cloud opérationnelle : {local_settings.get('CLOUD_SYNC_SLUG')} → {local_settings.get('CLOUD_SYNC_URL')}")
+    return 0
+
+
 def main():
     cmd = (sys.argv[1] if len(sys.argv) > 1 else "status").lower()
     if cmd == "auto":
         sys.exit(auto_install())
+    if cmd == "check-cloud":
+        sys.exit(check_cloud())
     if cmd == "import-on-start":
         sys.exit(import_on_start())
     if cmd == "preflight":

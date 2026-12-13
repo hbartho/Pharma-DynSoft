@@ -357,6 +357,8 @@ begin
     'GITHUB_REPO=' + Keep(V(NetPage, 4), OldEnv(Old, 'GITHUB_REPO'), 'hbartho/Pharma-DynSoft') + #13#10 +
     'POSTGRES_HOST=localhost' + #13#10 +
     'POSTGRES_PORT=5432' + #13#10 +
+    'POSTGRES_PASSWORD=' + OldEnv(Old, 'POSTGRES_PASSWORD') + #13#10 +
+    'LOCAL_MASTER_KEY=' + OldEnv(Old, 'LOCAL_MASTER_KEY') + #13#10 +
     'TWO_FACTOR_SMS_PROVIDER=' + V(SmsPage, 1) + #13#10 +
     'ORANGE_SMS_CLIENT_ID=' + V(SmsPage, 2) + #13#10 +
     'ORANGE_SMS_CLIENT_SECRET=' + V(SmsPage, 3) + #13#10 +

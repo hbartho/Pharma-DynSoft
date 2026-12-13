@@ -97,8 +97,9 @@ set INSTALLED=
 for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2^>nul`) do set INSTALLED=%%i
 echo.
 if not "%INSTALLED%"=="" (
-  powershell -NoProfile -Command "$k='JWT_SECRET_KEY','SUPERADMIN_PASSWORD','CLOUD_SYNC_TOKEN','ORANGE_SMS_CLIENT_ID','ORANGE_SMS_CLIENT_SECRET','SUPER_ADMIN_PHONE','POSTGRES_PASSWORD'; (Get-Content .env) | ForEach-Object { $l=$_; foreach($x in $k){ if($l -match ('^'+$x+'=')){ $l=$x+'=' } }; $l } | Set-Content -Encoding ASCII .env"
+  powershell -NoProfile -Command "$k='JWT_SECRET_KEY','SUPERADMIN_PASSWORD','CLOUD_SYNC_TOKEN','ORANGE_SMS_CLIENT_ID','ORANGE_SMS_CLIENT_SECRET','SUPER_ADMIN_PHONE','POSTGRES_PASSWORD','LOCAL_MASTER_KEY'; (Get-Content .env) | ForEach-Object { $l=$_; foreach($x in $k){ if($l -match ('^'+$x+'=')){ $l=$x+'=' } }; $l } | Set-Content -Encoding ASCII .env"
   echo DynPharma - DynShop est installe / a jour et demarre. Valeurs sensibles effacees du .env ^(conservees chiffrees en base^).
+  call :cloudcheck
 ) else (
   echo DynPharma - DynShop est demarre mais le commerce n'est pas encore installe.
   echo   ^> .env incomplet ou refuse par le cloud ^(voir : docker compose logs backend^).
@@ -110,4 +111,15 @@ echo   Depuis un autre poste du reseau : http://ADRESSE_IP_DE_CE_PC:%APP_PORT%  
 echo.
 echo Journal backend : docker compose logs -f backend
 pause
+exit /b 0
+
+:cloudcheck
+REM Test systematique de la synchro cloud (jeton dechiffre en base)
+set CLOUD_MSG=
+for /f "usebackq tokens=1,* delims=|" %%a in (`docker compose exec -T backend python scripts/local_install.py check-cloud 2^>nul`) do (
+  if "%%a"=="OK" set CLOUD_MSG=%%b
+  if "%%a"=="ERR" set CLOUD_MSG=ECHEC synchro cloud : %%b
+)
+if "!CLOUD_MSG!"=="" set CLOUD_MSG=ECHEC synchro cloud : test impossible (backend injoignable)
+echo !CLOUD_MSG!
 exit /b 0

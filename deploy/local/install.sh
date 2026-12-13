@@ -94,7 +94,7 @@ IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo
 if [ -n "$(installed)" ]; then
   # Valeurs sensibles désormais chiffrées en base : effacées du .env (vide = valeur en base conservée)
-  for k in JWT_SECRET_KEY SUPERADMIN_PASSWORD CLOUD_SYNC_TOKEN ORANGE_SMS_CLIENT_ID ORANGE_SMS_CLIENT_SECRET SUPER_ADMIN_PHONE POSTGRES_PASSWORD; do
+  for k in JWT_SECRET_KEY SUPERADMIN_PASSWORD CLOUD_SYNC_TOKEN ORANGE_SMS_CLIENT_ID ORANGE_SMS_CLIENT_SECRET SUPER_ADMIN_PHONE POSTGRES_PASSWORD LOCAL_MASTER_KEY; do
     sed -i.bak -e "s/^$k=.*/$k=/" .env && rm -f .env.bak
   done
   echo "DynPharma - DynShop est installé / à jour et démarré. Valeurs sensibles effacées du .env (conservées chiffrées en base)."

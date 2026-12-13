@@ -92,6 +92,14 @@ seules les valeurs saisies la remplacent. Le mot de passe du super admin est rem
 options, super admin, SMS). Les secrets n'y apparaissent jamais (« saisi » / « inchangé »). Copie dans
 `recapitulatif-installation.txt` (dossier d'installation).
 
+**À chaque installation / mise à jour** :
+- le mot de passe du rôle PostgreSQL est réaligné sur le secret Docker (au premier contrôle de santé de la base) : plus de
+  « password authentication failed » si le secret a été régénéré ou repris d'une ancienne installation ;
+- un **super admin déjà présent en base est conservé** (`SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` ne servent qu'à la 1re création) ;
+- `CLOUD_IMPORT_ON_START=1` : le commerce est réimporté depuis le cloud (1re installation comme mise à jour) ;
+- la **synchro cloud est toujours testée** (jeton déchiffré en base) ; le résultat (« Synchro cloud opérationnelle » ou
+  « ÉCHEC synchro cloud : … ») est affiché en fin d'installation et noté dans `install.log`.
+
 **Après une installation réussie**, les valeurs sensibles (`JWT_SECRET_KEY`, `SUPERADMIN_PASSWORD`, `CLOUD_SYNC_TOKEN`,
 `ORANGE_SMS_CLIENT_ID`, `ORANGE_SMS_CLIENT_SECRET`, `SUPER_ADMIN_PHONE`) sont **chiffrées en base puis effacées du `.env`**.
 Les réglages restent modifiables dans **Paramètres → Serveur local** (admin).

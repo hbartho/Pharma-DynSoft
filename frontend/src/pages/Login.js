@@ -255,6 +255,7 @@ const Login = () => {
 
   const friendlyLoginError = (message, status) => {
     if (!status) return 'Connexion au serveur impossible. Vérifiez votre réseau.';
+    if (status >= 500) return 'Serveur indisponible (démarrage ou mise à jour en cours ?). Réessayez dans une minute ; si cela persiste, consultez le journal du serveur.';
     if (/incorrect email or password/i.test(message || '')) return 'Email ou mot de passe incorrect';
     if (/login failed/i.test(message || '')) return 'Erreur de connexion';
     return message || 'Erreur de connexion';

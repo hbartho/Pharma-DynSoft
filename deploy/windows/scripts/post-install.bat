@@ -81,11 +81,22 @@ echo Serveur pret sur http://localhost:%APP_PORT% >> "%LOG%"
 set INSTALLED=
 for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2^>nul`) do set INSTALLED=%%i
 if not "%INSTALLED%"=="" (
-  powershell -NoProfile -Command "$k='JWT_SECRET_KEY','SUPERADMIN_PASSWORD','CLOUD_SYNC_TOKEN','ORANGE_SMS_CLIENT_ID','ORANGE_SMS_CLIENT_SECRET','SUPER_ADMIN_PHONE','POSTGRES_PASSWORD'; (Get-Content .env) | ForEach-Object { $l=$_; foreach($x in $k){ if($l -match ('^'+$x+'=')){ $l=$x+'=' } }; $l } | Set-Content -Encoding ASCII .env" >> "%LOG%" 2>&1
+  powershell -NoProfile -Command "$k='JWT_SECRET_KEY','SUPERADMIN_PASSWORD','CLOUD_SYNC_TOKEN','ORANGE_SMS_CLIENT_ID','ORANGE_SMS_CLIENT_SECRET','SUPER_ADMIN_PHONE','POSTGRES_PASSWORD','LOCAL_MASTER_KEY'; (Get-Content .env) | ForEach-Object { $l=$_; foreach($x in $k){ if($l -match ('^'+$x+'=')){ $l=$x+'=' } }; $l } | Set-Content -Encoding ASCII .env" >> "%LOG%" 2>&1
   echo Valeurs sensibles effacees du .env ^(chiffrees en base^) >> "%LOG%"
-  echo Installation / mise a jour terminee. Le serveur est pret : http://localhost:%APP_PORT% > "%STATUS%"
-  exit /b 0
+  goto cloudcheck
 )
 docker compose logs --no-color --tail 30 backend >> "%LOG%" 2>&1
 echo Le serveur est demarre mais le commerce n'est pas installe ^(valeurs manquantes ou refusees par le cloud, voir install.log^). Terminez dans l'assistant du navigateur ^(http://localhost:%APP_PORT%^) ou relancez l'installateur avec les bonnes valeurs. > "%STATUS%"
+exit /b 0
+
+:cloudcheck
+REM Test systematique de la synchro cloud (jeton dechiffre en base)
+set CLOUD_MSG=
+for /f "usebackq tokens=1,* delims=|" %%a in (`docker compose exec -T backend python scripts/local_install.py check-cloud 2^>nul`) do (
+  if "%%a"=="OK" set CLOUD_MSG=%%b
+  if "%%a"=="ERR" set CLOUD_MSG=ECHEC synchro cloud : %%b
+)
+if "!CLOUD_MSG!"=="" set CLOUD_MSG=ECHEC synchro cloud : test impossible (backend injoignable)
+echo !CLOUD_MSG! >> "%LOG%"
+(echo Installation / mise a jour terminee. Le serveur est pret : http://localhost:%APP_PORT%& echo !CLOUD_MSG!) > "%STATUS%"
 exit /b 0

@@ -10,6 +10,7 @@ services:
     restart: "no"
     environment:
       LEGACY_DB_PASSWORD: ${POSTGRES_PASSWORD:-}
+      LEGACY_MASTER_KEY: ${LOCAL_MASTER_KEY:-}
     volumes:
       - secrets:/secrets
     entrypoint:
@@ -24,6 +25,7 @@ services:
           done
         fi
         if [ -n "$$LEGACY_DB_PASSWORD" ] && [ ! -s /secrets/db_password ]; then printf '%s' "$$LEGACY_DB_PASSWORD" > /secrets/db_password; fi
+        if [ -n "$$LEGACY_MASTER_KEY" ] && [ ! -s /secrets/master_key ]; then printf '%s' "$$LEGACY_MASTER_KEY" > /secrets/master_key; fi
         for f in db_password master_key; do
           if [ ! -s /secrets/$$f ]; then head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /secrets/$$f; echo "$$f généré"; fi
         done
@@ -45,7 +47,15 @@ services:
       secrets-init:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-postgres}"]
+      # Prête + mot de passe du rôle aligné sur le secret Docker (base existante, secret régénéré ou repris) : évite
+      # « password authentication failed » au démarrage du backend après une installation / mise à jour
+      test:
+        - CMD-SHELL
+        - |
+          pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" || exit 1
+          [ -f /tmp/.pw_synced ] && exit 0
+          echo "ALTER ROLE \"$$POSTGRES_USER\" PASSWORD :'pw';" | psql -v ON_ERROR_STOP=1 -v pw="$$(cat /run/secrets/db_password)" -U "$$POSTGRES_USER" -d postgres -q >/dev/null 2>&1 && touch /tmp/.pw_synced
+          exit 0
       interval: 10s
       timeout: 5s
       retries: 10
