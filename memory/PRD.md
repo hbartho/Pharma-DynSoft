@@ -1254,3 +1254,7 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Page « Récapitulatif » après installation (wpInfoAfter) + fichier {app}\recapitulatif-installation.txt ; secrets affichés « saisi » / « inchangé » / « non renseigné »
 - AppName « DynPharma - DynShop », .exe Setup-DynPharma-DynShop-<version>.exe (workflow mis à jour), AppURL dynpharmagn.com, ancien raccourci Bureau supprimé ; AppId et dossier C:\DynSoftPharma inchangés (mises à jour OK)
 - Textes scripts / désinstallation : commerce (pharmacie ou boutique)
+
+## 2026-12-13 — Installateur : jeton vérifié avant copie + logo
+- Page Commerce : CheckCloud (WinHttp) GET {CLOUD_SYNC_URL}/api/cloud-sync/{slug}/license (X-Sync-Token) avant la copie : 401/404/403/inactif/TENANT_SCHEMA différent → blocage ; cloud injoignable → choix de continuer ; jeton obligatoire en 1re installation si slug saisi
+- Logo double (croix verte / sac bleu) : deploy/windows/wizard-large(-2x).bmp, wizard-small(-2x).bmp, dynsoft.ico régénéré

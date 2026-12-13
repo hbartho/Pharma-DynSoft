@@ -23,6 +23,10 @@ DisableProgramGroupPage=yes
 OutputDir=Output
 OutputBaseFilename=Setup-DynPharma-DynShop-{#AppVersion}
 SetupIconFile=dynsoft.ico
+WizardImageFile=wizard-large.bmp,wizard-large-2x.bmp
+WizardSmallImageFile=wizard-small.bmp,wizard-small-2x.bmp
+WizardImageStretch=no
+WizardImageBackColor=$FFFFFF
 UninstallDisplayIcon={app}\dynsoft.ico
 Compression=lzma2/ultra64
 SolidCompression=yes
@@ -178,6 +182,69 @@ begin
   Result := (Value = '') or ((N >= Lo) and (N <= Hi));
 end;
 
+function JsonStr(Json, Key: String): String;
+var
+  P: Integer;
+begin
+  Result := '';
+  P := Pos('"' + Key + '":', Json);
+  if P = 0 then exit;
+  Json := Trim(Copy(Json, P + Length(Key) + 3, MaxInt));
+  if (Length(Json) > 0) and (Json[1] = '"') then begin
+    Json := Copy(Json, 2, MaxInt);
+    Result := Copy(Json, 1, Pos('"', Json) - 1);
+  end else if Pos('false', Json) = 1 then Result := 'false'
+  else if Pos('true', Json) = 1 then Result := 'true';
+end;
+
+{ Vérifie le jeton sur le cloud AVANT la copie des fichiers : commerce connu, synchro activée, jeton valide,
+  commerce actif et TENANT_SCHEMA identique à celui du cloud. Cloud injoignable : l'utilisateur peut continuer. }
+function CheckCloud: Boolean;
+var
+  Http: Variant;
+  Url, Slug, Schema, Body, Msg, CloudSchema: String;
+  Code: Integer;
+begin
+  Result := True;
+  Slug := Lowercase(V(ShopPage, 2));
+  if (Slug = '') or (V(ShopPage, 3) = '') then exit;
+  Url := V(ShopPage, 1);
+  if Url = '' then Url := 'https://dynpharmagn.com';
+  while (Length(Url) > 0) and (Url[Length(Url)] = '/') do Url := Copy(Url, 1, Length(Url) - 1);
+  Schema := Lowercase(V(ShopPage, 0));
+  try
+    Http := CreateOleObject('WinHttp.WinHttpRequest.5.1');
+    Http.SetTimeouts(10000, 10000, 20000, 20000);
+    Http.Open('GET', Url + '/api/cloud-sync/' + Slug + '/license', False);
+    Http.SetRequestHeader('X-Sync-Token', V(ShopPage, 3));
+    Http.Send('');
+    Code := Http.Status;
+    Body := Http.ResponseText;
+  except
+    Result := MsgBox('Cloud injoignable (' + Url + ') : impossible de vérifier le jeton.' + #13#10 +
+      'Vérifiez l''adresse du cloud et la connexion Internet.' + #13#10#13#10 +
+      'Continuer quand même ? (le jeton sera vérifié au démarrage du serveur)', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+    exit;
+  end;
+  Msg := '';
+  if Code = 401 then Msg := 'Jeton refusé par le cloud pour le commerce « ' + Slug + ' ».'
+  else if Code = 404 then Msg := 'Commerce « ' + Slug + ' » inconnu sur le cloud.'
+  else if Code = 403 then Msg := 'Synchronisation non activée sur le cloud pour « ' + Slug + ' » (générez le jeton dans /platform).'
+  else if Code <> 200 then Msg := 'Réponse inattendue du cloud (' + IntToStr(Code) + ').'
+  else begin
+    CloudSchema := Lowercase(JsonStr(Body, 'schema'));
+    if JsonStr(Body, 'is_active') = 'false' then Msg := 'Le commerce « ' + Slug + ' » est désactivé sur le cloud DynSoft.'
+    else if (Schema <> '') and (CloudSchema <> '') and (CloudSchema <> Schema) then
+      Msg := 'TENANT_SCHEMA « ' + Schema + ' » ne correspond pas à la base du commerce sur le cloud (« ' + CloudSchema + ' »).';
+  end;
+  if Msg <> '' then begin
+    MsgBox(Msg + #13#10#13#10 + 'Corrigez les valeurs avant de continuer.', mbError, MB_OK);
+    Result := False;
+    exit;
+  end;
+  MsgBox('Jeton validé sur le cloud : ' + JsonStr(Body, 'name') + ' (' + Slug + ' → ' + CloudSchema + ')', mbInformation, MB_OK);
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
@@ -190,6 +257,9 @@ begin
   if CurPageID = ShopPage.ID then begin
     if not InRange(V(ShopPage, 4), 0, 23) then begin MsgBox('CLOUD_SYNC_HOUR : 0 à 23.', mbError, MB_OK); Result := False; end
     else if not IsFlag(V(ShopPage, 5)) then begin MsgBox('CLOUD_IMPORT_ON_START : 0 ou 1.', mbError, MB_OK); Result := False; end
+    else if (V(ShopPage, 2) <> '') and (V(ShopPage, 3) = '') and not IsUpdate then begin
+      MsgBox('Saisissez le jeton de synchronisation du commerce (CLOUD_SYNC_TOKEN).', mbError, MB_OK); Result := False; end
+    else if not CheckCloud then Result := False
     else if (V(ShopPage, 2) <> '') and (V(ShopPage, 0) = '') and not IsUpdate then begin
       MsgBox('Saisissez aussi le nom de la base du commerce (TENANT_SCHEMA, ex. t_test).', mbError, MB_OK); Result := False; end;
   end;
