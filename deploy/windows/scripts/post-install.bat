@@ -57,6 +57,8 @@ goto waitdb
 call fix-db-user.bat >> "%LOG%" 2>&1
 echo Base utilisee : %PG_DB% / utilisateur %PG_USER% >> "%LOG%"
 
+REM Identifiant de ce passage d'installateur : CLOUD_IMPORT_ON_START=1 reimporte le commerce une fois par installation / mise a jour
+powershell -NoProfile -Command "$id=Get-Date -Format yyyyMMddHHmmss; $l=@(Get-Content .env | Where-Object { $_ -notmatch '^INSTALL_RUN_ID=' }); $l+='INSTALL_RUN_ID='+$id; $l | Set-Content -Encoding ASCII .env" >> "%LOG%" 2>&1
 docker compose up -d --build >> "%LOG%" 2>&1
 if errorlevel 1 (echo Echec docker compose up >> "%LOG%" & echo Echec du demarrage des conteneurs : consultez install.log. > "%STATUS%" & exit /b 1)
 

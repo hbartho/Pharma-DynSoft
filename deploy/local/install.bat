@@ -73,6 +73,8 @@ set POSTGRES_USER=%PG_USER%
 set POSTGRES_DB=%PG_DB%
 
 echo Construction des images et demarrage (premiere fois : 5 a 15 minutes, import du commerce compris)...
+REM Identifiant de ce passage : CLOUD_IMPORT_ON_START=1 reimporte le commerce une fois par installation / mise a jour
+powershell -NoProfile -Command "$id=Get-Date -Format yyyyMMddHHmmss; $l=@(Get-Content .env | Where-Object { $_ -notmatch '^INSTALL_RUN_ID=' }); $l+='INSTALL_RUN_ID='+$id; $l | Set-Content -Encoding ASCII .env"
 docker compose up -d --build
 if errorlevel 1 (
   echo Echec du demarrage. Verifiez que Docker Desktop est lance.

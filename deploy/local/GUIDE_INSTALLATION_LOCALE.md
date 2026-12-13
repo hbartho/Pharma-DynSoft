@@ -73,7 +73,7 @@ complétez-le puis relancez le script.
 | `CLOUD_SYNC_URL` | `https://dynpharmagn.com` | Adresse du cloud |
 | `CLOUD_SYNC_SLUG` / `CLOUD_SYNC_TOKEN` | — | Identifiant du commerce et jeton (DynSoft `/platform` → commerce → jeton) |
 | `CLOUD_SYNC_HOUR` | `4` | Heure de la remontée nocturne vers le cloud |
-| `CLOUD_IMPORT_ON_START` | `0` | `1` = réimport depuis le cloud au démarrage si la base locale est vide |
+| `CLOUD_IMPORT_ON_START` | `0` | `1` = le commerce est **réimporté depuis le cloud à chaque installation et mise à jour** (données locales remplacées par celles du cloud) ; jamais à un simple redémarrage du PC |
 | `TWO_FACTOR_SMS` | `0` | `1` = double authentification par SMS |
 | `SUPER_ADMIN_PHONE` | — | Téléphone du super admin pour la 2FA (`+224…`) |
 

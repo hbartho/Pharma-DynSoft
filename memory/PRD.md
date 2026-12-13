@@ -1270,3 +1270,4 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Risque documenté : réinitialisation Docker = perte clé + base → réinstallation depuis le cloud
 - 2026-12-13 : GITHUB_REPO saisi dans l installateur (page Réseau, défaut hbartho/Pharma-DynSoft, vide en MAJ = valeur du .env conservée, format vérifié) + récapitulatif
 - 2026-12-13 : deploy/local/fix-db-user.bat (+ équivalent install.sh) : détecte le rôle/la base réellement présents (psql local trust : .env, dynpharma, postgres) et corrige POSTGRES_USER/DB du .env ; appelé par post-install.bat, install.bat, demarrer.bat
+- 2026-12-13 : CLOUD_IMPORT_ON_START=1 → réimport forcé du commerce une fois par passage d installateur (INSTALL_RUN_ID écrit dans .env par post-install.bat / install.bat / install.sh ; LAST_IMPORT_RUN_ID en base ; jamais au simple redémarrage) — local_install.py import-on-start appelé par docker-entrypoint

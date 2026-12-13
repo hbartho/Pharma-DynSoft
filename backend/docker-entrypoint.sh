@@ -59,9 +59,7 @@ while :; do
       python scripts/init_local_db.py   # schéma de la pharmacie (migrations) maintenant que TENANT_SCHEMA est connu
     fi
     python scripts/local_install.py finalize
-    if [ "$CLOUD_IMPORT_ON_START" = "1" ]; then
-      python scripts/import_from_cloud.py --if-empty || echo "Import cloud au démarrage ignoré (voir journal)"
-    fi
+    python scripts/local_install.py import-on-start || echo "Import cloud au démarrage ignoré (voir journal)"
     echo "Démarrage DynPharma (${TENANT_SCHEMA:-multi-pharmacies}, ${UVICORN_WORKERS:-2} workers)"
     exec uvicorn server:app --host 0.0.0.0 --port 8001 --workers "${UVICORN_WORKERS:-2}"
   fi

@@ -148,6 +148,8 @@ def _run_import(env: dict):
         _state.update(phase="failed", error="L'import depuis le cloud a échoué (voir le journal ci-dessous)")
         return
     local_settings.mark_installed()
+    if (os.environ.get("INSTALL_RUN_ID") or "").strip():
+        local_settings.set_value("LAST_IMPORT_RUN_ID", os.environ["INSTALL_RUN_ID"].strip())
     _state["phase"] = "done"
     logger.warning("Installation terminée : redémarrage du serveur pour charger la pharmacie")
     threading.Timer(2.0, lambda: os.kill(os.getpid(), signal.SIGTERM)).start()

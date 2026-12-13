@@ -79,6 +79,8 @@ fi
 installed() { docker compose exec -T db psql -U "$PG_USER" -d "$PG_DB" -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2>/dev/null | tr -d '[:space:]'; }
 
 echo "Construction des images et démarrage (première fois : 5 à 15 minutes, import du commerce compris)..."
+# Identifiant de ce passage : CLOUD_IMPORT_ON_START=1 réimporte le commerce une fois par installation / mise à jour
+sed -i.bak -e '/^INSTALL_RUN_ID=/d' .env && rm -f .env.bak && echo "INSTALL_RUN_ID=$(date +%Y%m%d%H%M%S)" >> .env
 docker compose up -d --build
 
 echo

@@ -114,6 +114,35 @@ def finalize() -> int:
     return 0
 
 
+RUN_KEY = "LAST_IMPORT_RUN_ID"
+
+
+def _run_id() -> str:
+    return (os.environ.get("INSTALL_RUN_ID") or "").strip()
+
+
+def import_on_start() -> int:
+    """CLOUD_IMPORT_ON_START=1 : réimporte le commerce depuis le cloud une fois par installation / mise à jour
+    (INSTALL_RUN_ID change à chaque passage de l'installateur), jamais à un simple redémarrage."""
+    import subprocess
+    if local_settings.get("CLOUD_IMPORT_ON_START") not in ("1", "true", "True", "oui"):
+        return 0
+    run_id = _run_id()
+    if not run_id:
+        print("CLOUD_IMPORT_ON_START=1 mais aucun INSTALL_RUN_ID : import ignoré (lancez l'installateur ou install.bat / install.sh)")
+        return 0
+    if local_settings.get(RUN_KEY) == run_id:
+        print("Import cloud déjà fait pour cette installation / mise à jour : ignoré")
+        return 0
+    print("CLOUD_IMPORT_ON_START=1 : import du commerce depuis le cloud (données locales remplacées)...")
+    rc = subprocess.call([sys.executable, os.path.join(os.path.dirname(__file__), "import_from_cloud.py"), "--force"])
+    if rc != 0:
+        print("Import depuis le cloud échoué : le serveur démarre avec les données locales actuelles")
+        return 0
+    local_settings.set_value(RUN_KEY, run_id)
+    return 0
+
+
 def auto_install() -> int:
     """Le .env (installateur .exe ou saisie manuelle) contient le commerce : vérification cloud, import, installation."""
     import subprocess
@@ -139,6 +168,8 @@ def auto_install() -> int:
         print("Import depuis le cloud échoué : assistant web de secours")
         return 1
     local_settings.mark_installed()
+    if _run_id():
+        local_settings.set_value(RUN_KEY, _run_id())
     print("Installation automatique terminée")
     return 0
 
@@ -147,6 +178,8 @@ def main():
     cmd = (sys.argv[1] if len(sys.argv) > 1 else "status").lower()
     if cmd == "auto":
         sys.exit(auto_install())
+    if cmd == "import-on-start":
+        sys.exit(import_on_start())
     if cmd == "preflight":
         sys.exit(preflight())
     if cmd == "env":
