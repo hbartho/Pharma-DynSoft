@@ -1258,3 +1258,4 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 ## 2026-12-13 — Installateur : jeton vérifié avant copie + logo
 - Page Commerce : CheckCloud (WinHttp) GET {CLOUD_SYNC_URL}/api/cloud-sync/{slug}/license (X-Sync-Token) avant la copie : 401/404/403/inactif/TENANT_SCHEMA différent → blocage ; cloud injoignable → choix de continuer ; jeton obligatoire en 1re installation si slug saisi
 - Logo double (croix verte / sac bleu) : deploy/windows/wizard-large(-2x).bmp, wizard-small(-2x).bmp, dynsoft.ico régénéré
+- 2026-12-13 : mise à jour avec jeton vide → CheckStoredToken : deploy/windows/check_cloud.py (dontcopy) exécuté dans le conteneur backend existant (docker compose exec -T backend python -) avec le jeton chiffré en base ; OK/ERR bloquant/NET ou serveur arrêté → choix de continuer

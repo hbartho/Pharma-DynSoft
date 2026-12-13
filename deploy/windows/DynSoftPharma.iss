@@ -46,6 +46,7 @@ Source: "{#RepoRoot}\backend\*"; DestDir: "{app}\backend"; Excludes: ".env,__pyc
 Source: "{#RepoRoot}\frontend\*"; DestDir: "{app}\frontend"; Excludes: ".env,node_modules,build,.cache"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "scripts\*.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dynsoft.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "check_cloud.py"; Flags: dontcopy
 
 [InstallDelete]
 ; Ancien raccourci « DynPharma » remplacé par « DynPharma - DynShop »
@@ -199,6 +200,44 @@ end;
 
 { Vérifie le jeton sur le cloud AVANT la copie des fichiers : commerce connu, synchro activée, jeton valide,
   commerce actif et TENANT_SCHEMA identique à celui du cloud. Cloud injoignable : l'utilisateur peut continuer. }
+{ Mise à jour, jeton laissé vide : vérification avec le jeton chiffré en base, via le conteneur backend existant. }
+function CheckStoredToken: Boolean;
+var
+  Dir, OutFile, Cmd, Line, Kind, Rest: String;
+  Lines: TArrayOfString;
+  ResultCode, P: Integer;
+begin
+  Result := True;
+  Dir := WizardDirValue + '\deploy\local';
+  if not FileExists(Dir + '\docker-compose.yml') then exit;
+  ExtractTemporaryFile('check_cloud.py');
+  OutFile := ExpandConstant('{tmp}\check_cloud.txt');
+  Cmd := '/c cd /d "' + Dir + '" && docker compose exec -T' +
+         ' -e CHECK_URL="' + V(ShopPage, 1) + '" -e CHECK_SLUG="' + Lowercase(V(ShopPage, 2)) + '" -e CHECK_SCHEMA="' + Lowercase(V(ShopPage, 0)) + '"' +
+         ' backend python - < "' + ExpandConstant('{tmp}\check_cloud.py') + '" > "' + OutFile + '" 2>nul';
+  Line := '';
+  if Exec(ExpandConstant('{cmd}'), Cmd, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and LoadStringsFromFile(OutFile, Lines) then
+    for P := 0 to GetArrayLength(Lines) - 1 do
+      if (Pos('OK|', Lines[P]) = 1) or (Pos('ERR|', Lines[P]) = 1) or (Pos('NET|', Lines[P]) = 1) then Line := Lines[P];
+  if Line = '' then begin
+    Result := MsgBox('Impossible de vérifier le jeton enregistré en base (serveur local arrêté ou Docker Desktop non lancé).' + #13#10#13#10 +
+      'Continuer quand même ? (le jeton sera vérifié au démarrage du serveur)', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+    exit;
+  end;
+  P := Pos('|', Line);
+  Kind := Copy(Line, 1, P - 1);
+  Rest := Copy(Line, P + 1, MaxInt);
+  if Kind = 'OK' then begin
+    StringChangeEx(Rest, '|', '  ·  ', True);
+    MsgBox('Jeton enregistré en base validé sur le cloud : ' + Rest, mbInformation, MB_OK);
+  end else if Kind = 'NET' then
+    Result := MsgBox(Rest + #13#10#13#10 + 'Continuer quand même ? (le jeton sera vérifié au démarrage du serveur)', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES
+  else begin
+    MsgBox(Rest + #13#10#13#10 + 'Corrigez les valeurs avant de continuer.', mbError, MB_OK);
+    Result := False;
+  end;
+end;
+
 function CheckCloud: Boolean;
 var
   Http: Variant;
@@ -207,6 +246,10 @@ var
 begin
   Result := True;
   Slug := Lowercase(V(ShopPage, 2));
+  if IsUpdate and (V(ShopPage, 3) = '') then begin
+    Result := CheckStoredToken;
+    exit;
+  end;
   if (Slug = '') or (V(ShopPage, 3) = '') then exit;
   Url := V(ShopPage, 1);
   if Url = '' then Url := 'https://dynpharmagn.com';
