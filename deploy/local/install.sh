@@ -22,6 +22,19 @@ if grep -q "CHANGEZ_MOI" .env; then
 fi
 
 envval() { grep -E "^$1=" .env | head -1 | cut -d= -f2- | tr -d '\r'; }
+# Secrets d'anciennes versions (dossier secrets/) repris dans .env : aucun secret n'est plus généré
+for pair in POSTGRES_PASSWORD:secrets/db_password LOCAL_MASTER_KEY:secrets/master_key; do
+  k=${pair%%:*}; f=${pair#*:}
+  if [ -z "$(envval "$k")" ] && [ -s "$f" ]; then
+    grep -v "^$k=" .env > .env.tmp || true; mv .env.tmp .env
+    printf '\n%s=%s\n' "$k" "$(tr -d '\r\n' < "$f")" >> .env
+    echo "$k repris depuis $f"
+  fi
+done
+if [ -z "$(envval POSTGRES_PASSWORD)" ]; then
+  echo "POSTGRES_PASSWORD manquant dans .env : renseignez le mot de passe de la base (celui de la première installation si la base existe déjà)."
+  exit 1
+fi
 PG_USER=$(envval POSTGRES_USER); PG_USER=${PG_USER:-dynpharma}
 PG_DB=$(envval POSTGRES_DB); PG_DB=${PG_DB:-dynpharma}
 TENANT=$(envval TENANT_SCHEMA)

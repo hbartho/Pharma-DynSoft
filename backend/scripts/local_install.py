@@ -105,6 +105,9 @@ def _apply_super_admin():
 
 
 def finalize() -> int:
+    converted = local_settings.decrypt_existing()
+    if converted:
+        print(f"{converted} paramètre(s) chiffré(s) par une ancienne version réécrit(s) en clair : LOCAL_MASTER_KEY n'est plus nécessaire")
     install = _install_run() or _import_requested()
     n = local_settings.persist_from_env(copy_env=install)
     if install:

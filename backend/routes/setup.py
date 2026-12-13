@@ -159,8 +159,6 @@ def _run_import(env: dict):
 def setup_install(creds: CloudCredentials):
     if not needs_setup():
         raise HTTPException(status_code=403, detail="Serveur déjà installé")
-    if not secret_box.available():
-        raise HTTPException(status_code=500, detail="Clé de chiffrement absente (secrets/master_key) : relancez install.bat / install.sh")
     schema = _clean_schema(creds)
     url, slug, token = _clean(creds)
     info = _verify_on_cloud(url, slug, token)

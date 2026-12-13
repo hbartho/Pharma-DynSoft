@@ -29,6 +29,12 @@ if not errorlevel 1 (
   exit /b 1
 )
 
+call recover-secrets.bat
+if errorlevel 1 (
+  pause
+  exit /b 1
+)
+
 set PG_USER=dynpharma
 set PG_DB=dynpharma
 set CLOUD_IMPORT_ON_START=

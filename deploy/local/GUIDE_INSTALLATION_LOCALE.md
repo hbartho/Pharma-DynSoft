@@ -90,6 +90,9 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
 - Base Docker existante : ses accès PostgreSQL (`POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` du `.env`) sont repris.
   L'installation (et le raccourci « Démarrer le serveur ») **réaligne le mot de passe** de la base sur `POSTGRES_PASSWORD`
   du `.env` : un mot de passe changé ne bloque plus le backend (« Base non prête »).
+- **Aucun secret n'est généré automatiquement** : le mot de passe de la base vient du `.env` (saisi dans l'installateur `.exe`,
+  pré-rempli avec l'ancienne valeur). Les fichiers `secrets\db_password` et `secrets\master_key` d'anciennes versions sont
+  repris automatiquement dans le `.env` ; les paramètres chiffrés en base sont alors réécrits en clair et la clé n'est plus nécessaire.
 - Le `.env` n'est **réduit qu'à la fin**, une fois l'installation réussie (paramètres enregistrés en base) ; en cas d'échec il reste complet.
   Si l'import échoue (jeton, pharmacie, Internet), **l'installation est abandonnée** : corrigez le `.env`
   et relancez.

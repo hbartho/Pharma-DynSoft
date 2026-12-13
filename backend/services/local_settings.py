@@ -3,7 +3,8 @@
 Première installation : les valeurs du .env sont copiées en base (persist_from_env) puis le script
 d'installation retire les clés sensibles du .env ; aux démarrages suivants, elles proviennent de la base.
 Priorité : variable d'environnement non vide > base > valeur par défaut.
-Les clés SENSITIVE_KEYS sont chiffrées en base (services.secret_box) quand une clé maître est disponible.
+Aucune clé maître n'est générée : les valeurs sont stockées en clair dans la base (protégée par POSTGRES_PASSWORD).
+Les valeurs chiffrées par d'anciennes versions sont relues avec LOCAL_MASTER_KEY puis réécrites en clair (decrypt_existing).
 """
 import logging
 import os
@@ -63,7 +64,7 @@ def _load() -> Dict[str, str]:
         try:
             values[k] = secret_box.decrypt(v)
         except RuntimeError as e:
-            logger.error(f"Paramètre '{k}' illisible : {e}. Si le fichier secrets/master_key a été perdu, réinstallez depuis le cloud.")
+            logger.error(f"Paramètre '{k}' illisible : {e}. Renseignez LOCAL_MASTER_KEY (ancien secrets/master_key) dans le .env, ou ressaisissez la valeur dans le .env.")
             values[k] = ""
     _cache = values
     return values
@@ -85,7 +86,7 @@ def set_value(key: str, value: str):
     engine = _engine()
     if engine is None:
         raise RuntimeError("DATABASE_URL requis pour enregistrer les paramètres locaux")
-    stored = secret_box.encrypt(value) if key in SENSITIVE_KEYS else value
+    stored = value
     try:
         with engine.begin() as conn:
             conn.execute(text(
@@ -115,17 +116,17 @@ def persist_from_env(copy_env: bool = True) -> int:
     return n
 
 
-def encrypt_existing() -> int:
-    """Chiffre les valeurs sensibles encore en clair en base (installations antérieures). Retourne le nombre chiffré."""
-    if not secret_box.available():
-        return 0
+def decrypt_existing() -> int:
+    """Réécrit en clair les valeurs chiffrées par d'anciennes versions (clé LOCAL_MASTER_KEY requise). Retourne le nombre converti."""
     raw = _load_raw() or {}
     n = 0
-    for key in SENSITIVE_KEYS:
-        value = raw.get(key) or ""
-        if value and not secret_box.is_encrypted(value):
-            set_value(key, value)
-            n += 1
+    for key, value in raw.items():
+        if secret_box.is_encrypted(value):
+            try:
+                set_value(key, secret_box.decrypt(value))
+                n += 1
+            except RuntimeError as e:
+                logger.error(f"Paramètre '{key}' toujours chiffré : {e}")
     return n
 
 

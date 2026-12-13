@@ -111,6 +111,28 @@ begin
     Result := Result + Chars[Random(Length(Chars)) + 1];
 end;
 
+function OldEnv(Key, Default: String): String;
+var
+  Old: TArrayOfString;
+  I: Integer;
+begin
+  Result := Default;
+  if LoadStringsFromFile(EnvPath, Old) then
+    for I := 0 to GetArrayLength(Old) - 1 do
+      if (Pos(Key + '=', Trim(Old[I])) = 1) and (Length(Trim(Old[I])) > Length(Key) + 1) then
+        Result := Copy(Trim(Old[I]), Length(Key) + 2, MaxInt);
+end;
+
+{ Mot de passe de la base : .env existant, sinon fichier secrets\db_password d'une ancienne version (jamais généré) }
+function OldPgPassword: String;
+var
+  S: AnsiString;
+begin
+  Result := OldEnv('POSTGRES_PASSWORD', '');
+  if (Result = '') and LoadStringFromFile(ExpandConstant('{app}\deploy\local\secrets\db_password'), S) then
+    Result := Trim(String(S));
+end;
+
 function IsValidSlug(S: String): Boolean;
 var
   I: Integer;
@@ -176,6 +198,7 @@ begin
     'Laissez 80 pour ouvrir http://localhost (et http://ADRESSE_IP_DU_PC depuis les autres postes). ' +
     'Choisissez un autre port (ex. 8080) uniquement si le 80 est déjà utilisé.');
   PortPage.Add('Port :', False);
+  PortPage.Add('Mot de passe de la base PostgreSQL (POSTGRES_PASSWORD) :', True);
   PortPage.Values[0] := '80';
 end;
 
@@ -191,13 +214,9 @@ var
 begin
   Result := True;
   if CurPageID = wpSelectDir then begin
-    { Base Docker existante : ses accès PostgreSQL (deploy\local\.env) sont repris, sinon la base serait inaccessible }
-    if DbExists and (not FileExists(EnvPath)) then begin
-      MsgBox('Une base de données DynSoft Pharma existe déjà sur ce PC (Docker), mais le fichier deploy\local\.env ' +
-             '(mot de passe PostgreSQL) est absent de ce dossier.' + #13#10#13#10 +
-             'Choisissez le dossier de l''installation existante, ou désinstallez en supprimant la base avant de réinstaller.', mbError, MB_OK);
-      Result := False;
-    end;
+    { Mot de passe de la base pré-rempli depuis le .env existant (ou secrets\db_password d'une ancienne version) }
+    if PortPage.Values[1] = '' then
+      PortPage.Values[1] := OldPgPassword;
   end
   else if CurPageID = PharmacyPage.ID then begin
     PharmacyPage.Values[1] := Lowercase(Trim(PharmacyPage.Values[1]));
@@ -226,7 +245,15 @@ begin
   end
   else if CurPageID = PortPage.ID then begin
     Port := StrToIntDef(Trim(PortPage.Values[0]), 0);
-    if (Port < 1) or (Port > 65535) then begin MsgBox('Port invalide.', mbError, MB_OK); Result := False; end;
+    if (Port < 1) or (Port > 65535) then begin MsgBox('Port invalide.', mbError, MB_OK); Result := False; end
+    else if Length(PortPage.Values[1]) < 8 then begin
+      MsgBox('Saisissez le mot de passe de la base PostgreSQL (8 caractères minimum).' + #13#10 +
+             'Base déjà installée sur ce PC : saisissez le mot de passe voulu, il sera appliqué à la base existante.', mbError, MB_OK);
+      Result := False;
+    end
+    else if (Pos('"', PortPage.Values[1]) > 0) or (Pos('%', PortPage.Values[1]) > 0) or (Pos('$', PortPage.Values[1]) > 0) then begin
+      MsgBox('Le mot de passe de la base ne doit pas contenir les caractères " % $.', mbError, MB_OK); Result := False;
+    end;
   end;
 end;
 
@@ -242,27 +269,15 @@ begin
   Result := Result + MemoDirInfo;
 end;
 
-function OldEnv(Key, Default: String): String;
-var
-  Old: TArrayOfString;
-  I: Integer;
-begin
-  Result := Default;
-  if LoadStringsFromFile(EnvPath, Old) then
-    for I := 0 to GetArrayLength(Old) - 1 do
-      if (Pos(Key + '=', Trim(Old[I])) = 1) and (Length(Trim(Old[I])) > Length(Key) + 1) then
-        Result := Copy(Trim(Old[I]), Length(Key) + 2, MaxInt);
-end;
-
 procedure WriteEnv;
 var
   L: TStringList;
   Slug, PgUser, PgPass, PgDb: String;
 begin
   Slug := PharmacyPage.Values[1];
-  { Accès PostgreSQL d'une base existante conservés (sinon nouveau mot de passe) }
+  { Accès PostgreSQL : utilisateur / base d'une installation existante conservés ; mot de passe saisi (jamais généré) }
   PgUser := OldEnv('POSTGRES_USER', 'dynpharma');
-  PgPass := OldEnv('POSTGRES_PASSWORD', RandomToken(28));
+  PgPass := PortPage.Values[1];
   PgDb := OldEnv('POSTGRES_DB', 'dynpharma');
   L := TStringList.Create;
   try

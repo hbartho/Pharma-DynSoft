@@ -25,6 +25,9 @@ if errorlevel 1 (
 )
 :dockerok
 
+call recover-secrets.bat >> "%LOG%" 2>&1
+if errorlevel 1 (echo POSTGRES_PASSWORD manquant >> "%LOG%" & echo Mot de passe de la base ^(POSTGRES_PASSWORD^) manquant dans deploy\local\.env : renseignez-le puis relancez l'installation. > "%STATUS%" & exit /b 1)
+
 set PG_USER=dynpharma
 set PG_DB=dynpharma
 set APP_PORT=

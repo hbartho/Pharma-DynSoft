@@ -9,7 +9,7 @@ Produit `Setup-DynSoftPharma-<version>.exe` qui installe de bout en bout le serv
    - Première installation refusée si un `.env` existe déjà dans le dossier (protection des données) ;
    - Mise à jour refusée si aucune installation n'est trouvée dans le dossier.
 3. Première installation → assistant : nom + identifiant (slug), compte super-admin local, URL cloud + **jeton obligatoire**,
-   heure de la remontée nocturne, port (80). Génère `deploy\local\.env` (secrets aléatoires, `TENANT_SCHEMA=t_<slug>`,
+   heure de la remontée nocturne, port (80). Génère `deploy\local\.env` (mot de passe PostgreSQL **saisi**, pré-rempli depuis l'ancien `.env` — aucun mot de passe n'est généré ; `TENANT_SCHEMA=t_<slug>`,
    `CLOUD_IMPORT_ON_START=1`) → import automatique de la pharmacie au premier démarrage, pharmacie forcée **active** en local.
    Mise à jour → aucune question, `.env` conservé, `CLOUD_IMPORT_ON_START=0` (jamais de réimport).
 4. Copie le code (`backend`, `frontend`, `deploy\local`) dans `C:\DynSoftPharma`, lance `docker compose up -d --build`,
