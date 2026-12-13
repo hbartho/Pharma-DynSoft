@@ -136,7 +136,7 @@ const useRefreshTheoretical = () => {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['inventory'] });
       if (data.updates_count > 0) {
-        toast.success(`${data.updates_count} produit(s) mis à jour avec le stock actuel`);
+        toast.success(`${data.updates_count} stock(s) théorique(s) mis à jour avec le stock actuel`);
       } else {
         toast.info('Tous les stocks théoriques sont déjà à jour');
       }
@@ -150,7 +150,8 @@ const useRefreshTheoretical = () => {
 const Inventory = () => {
   const confirm = useConfirm();
   const { user } = useAuth();
-  const { formatAmount, settings: bizSettings, vocabulary } = useSettings();
+  const { formatAmount, settings: bizSettings, vocabulary, isShop } = useSettings();
+  const lbl = isShop ? 'article' : 'produit';
   const queryClient = useQueryClient();
   
   // State
@@ -576,9 +577,9 @@ const Inventory = () => {
                     Mouvements de stock détectés pendant l&apos;inventaire
                   </p>
                   <p className="text-sm text-amber-700 mt-1">
-                    {autoUpdatedCount} produit{autoUpdatedCount > 1 ? 's ont' : ' a'} eu des mouvements de stock (ventes, approvisionnements, pertes...) 
+                    {autoUpdatedCount} {lbl}{autoUpdatedCount > 1 ? 's ont' : ' a'} eu des mouvements de stock (ventes, approvisionnements, pertes...) 
                     pendant cet inventaire. Les quantités théoriques ont été automatiquement mises à jour.
-                    Les produits concernés sont marqués avec <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-100 rounded text-xs"><RefreshCw className="w-3 h-3" />MAJ auto</span>
+                    Les {lbl}s concernés sont marqués avec <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-100 rounded text-xs"><RefreshCw className="w-3 h-3" />MAJ auto</span>
                   </p>
                 </div>
               </div>
@@ -777,7 +778,7 @@ const Inventory = () => {
               {filteredItems.length === 0 && (
                 <div className="p-8 text-center text-slate-500">
                   <Package className="w-12 h-12 mx-auto mb-3 text-slate-300" />
-                  <p>Aucun produit trouvé</p>
+                  <p>Aucun {lbl} trouvé</p>
                 </div>
               )}
             </div>
@@ -853,7 +854,7 @@ const Inventory = () => {
                   ))}
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
-                  Cochez une ou plusieurs catégories pour un inventaire partiel ; aucune coche = tous les produits
+                  Cochez une ou plusieurs catégories pour un inventaire partiel ; aucune coche = tous les {lbl}s
                 </p>
               </div>
             </div>
@@ -916,7 +917,7 @@ const Inventory = () => {
                   <strong>Action qui sera effectuée :</strong>
                   <br />
                   <span className="text-green-700">
-                    Les stocks de tous les produits seront ajustés selon les quantités réelles comptées lors de l&apos;inventaire.
+                    Les stocks de tous les {lbl}s seront ajustés selon les quantités réelles comptées lors de l&apos;inventaire.
                   </span>
                 </p>
               </div>
@@ -1034,7 +1035,7 @@ const Inventory = () => {
                         <>
                           <div className="mt-3 grid grid-cols-4 gap-4 text-sm">
                             <div>
-                              <span className="text-slate-500">Produits:</span>
+                              <span className="text-slate-500">{lbl === 'article' ? 'Articles' : 'Produits'}:</span>
                               <span className="font-medium ml-1">{session.stats?.total_items || session.total_products || 0}</span>
                             </div>
                             <div>
@@ -1301,7 +1302,7 @@ const InventoryItemRow = ({ item, onCount, formatAmount, isUpdating }) => {
           item.discrepancy === 0 ? (
             <span className="font-medium text-slate-600">0 GNF</span>
           ) : item.unit_cost === 0 ? (
-            <span className="text-xs text-slate-400 italic" title="Le prix de ce produit n'est pas défini dans le système">
+            <span className="text-xs text-slate-400 italic" title="Le prix n'est pas défini dans le système">
               Prix non défini
             </span>
           ) : (

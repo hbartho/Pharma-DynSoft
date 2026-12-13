@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { FileSpreadsheet, Download, Upload, CheckCircle2, AlertCircle, AlertTriangle, Loader2, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../services/api';
+import { useSettings } from '../contexts/SettingsContext';
 
 const fmt = (n) => new Intl.NumberFormat('fr-FR').format(Math.round(n || 0));
 
@@ -22,6 +23,8 @@ const downloadTemplate = async (format) => {
 
 export const SupplyImportDialog = ({ open, onOpenChange, suppliers = [], onCreate, creating }) => {
   const fileRef = useRef(null);
+  const { isShop } = useSettings();
+  const lbl = isShop ? 'article' : 'produit';
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -77,7 +80,7 @@ export const SupplyImportDialog = ({ open, onOpenChange, suppliers = [], onCreat
             <FileSpreadsheet className="w-5 h-5 text-teal-700" strokeWidth={1.5} /> Importer un approvisionnement (CSV / Excel)
           </DialogTitle>
           <DialogDescription>
-            Une ligne par produit : Produit (ou Référence / Code-barres), Quantité, Prix cession HT, Date péremption, puis Prix public, N° lot et TVA facultatifs.
+            Une ligne par {lbl} : Produit (ou Référence / Code-barres), Quantité, Prix cession HT, Date péremption, puis Prix public, N° lot et TVA facultatifs.
             L'approvisionnement est créé « En attente » et se valide comme d'habitude.
           </DialogDescription>
         </DialogHeader>
@@ -130,7 +133,7 @@ export const SupplyImportDialog = ({ open, onOpenChange, suppliers = [], onCreat
             </div>
             {priceChanges.length > 0 && (
               <div className="p-3 bg-red-50 border border-red-300 rounded-lg text-sm" data-testid="supply-import-price-alert">
-                <p className="font-semibold text-red-800">Le prix public de ces produits sera modifié à la validation de l'approvisionnement :</p>
+                <p className="font-semibold text-red-800">Le prix public de ces {lbl}s sera modifié à la validation de l'approvisionnement :</p>
                 <ul className="mt-1 space-y-0.5 text-red-700">
                   {priceChanges.map((r) => (
                     <li key={r.line}>Ligne {r.line} — <span className="font-medium">{r.product_name}</span> : {fmt(r.current_price)} → <strong>{fmt(r.selling_price)}</strong> GNF{r.selling_price < r.current_price ? ' (baisse)' : ''}</li>
@@ -144,7 +147,7 @@ export const SupplyImportDialog = ({ open, onOpenChange, suppliers = [], onCreat
               <table className="w-full text-xs">
                 <thead className="bg-slate-50 sticky top-0">
                   <tr className="text-left text-slate-500">
-                    <th className="px-2 py-2">Ligne</th><th className="px-2 py-2">Produit</th><th className="px-2 py-2 text-right">Qté</th>
+                    <th className="px-2 py-2">Ligne</th><th className="px-2 py-2">{isShop ? 'Article' : 'Produit'}</th><th className="px-2 py-2 text-right">Qté</th>
                     <th className="px-2 py-2 text-right">Cession HT</th><th className="px-2 py-2 text-right">Prix public</th><th className="px-2 py-2">Péremption</th><th className="px-2 py-2">Lot</th><th className="px-2 py-2">Statut</th>
                   </tr>
                 </thead>

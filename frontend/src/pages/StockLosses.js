@@ -27,7 +27,10 @@ import {
 import { useStockLossesInfinite } from '../hooks/useInfiniteScroll';
 
 const StockLosses = () => {
-  const { formatAmount } = useSettings();
+  const { formatAmount, isShop } = useSettings();
+  const lbl = isShop ? 'article' : 'produit';
+  const Lbl = isShop ? 'Article' : 'Produit';
+  const reasonText = (label) => (isShop && label ? label.replace(/^Produit /, 'Article ') : label);
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const loadMoreRef = useRef(null);
@@ -168,7 +171,7 @@ const StockLosses = () => {
     e.preventDefault();
     
     if (!declareForm.productId) {
-      toast.error('Veuillez sélectionner un produit');
+      toast.error(`Veuillez sélectionner un ${lbl}`);
       return;
     }
     if (!declareForm.quantity || parseInt(declareForm.quantity) <= 0) {
@@ -422,7 +425,7 @@ const StockLosses = () => {
                 <table className="w-full">
                   <thead className="bg-slate-50 border-b border-slate-200">
                     <tr>
-                      <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">Produit</th>
+                      <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">{Lbl}</th>
                       <th className="px-6 py-4 text-center text-sm font-semibold text-slate-900">Quantité</th>
                       <th className="px-6 py-4 text-center text-sm font-semibold text-slate-900">Motif</th>
                       <th className="px-6 py-4 text-right text-sm font-semibold text-slate-900">Valeur est.</th>
@@ -450,7 +453,7 @@ const StockLosses = () => {
                         <td className="px-6 py-4">
                           <div className="flex items-center justify-center gap-2">
                             {getReasonIcon(loss.reason)}
-                            <span className="text-sm">{loss.reason_label}</span>
+                            <span className="text-sm">{reasonText(loss.reason_label)}</span>
                           </div>
                           {loss.reason_details && (
                             <p className="text-xs text-slate-500 text-center mt-1">{loss.reason_details}</p>
@@ -537,7 +540,7 @@ const StockLosses = () => {
                     <SelectContent>
                       <SelectItem value="all">Tous les motifs</SelectItem>
                       {lossReasons.map((r) => (
-                        <SelectItem key={r.id} value={r.id}>{r.label}</SelectItem>
+                        <SelectItem key={r.id} value={r.id}>{reasonText(r.label)}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
@@ -592,7 +595,7 @@ const StockLosses = () => {
                   <thead className="bg-slate-50 border-b border-slate-200">
                     <tr>
                       <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">Date</th>
-                      <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">Produit</th>
+                      <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">{Lbl}</th>
                       <th className="px-6 py-4 text-center text-sm font-semibold text-slate-900">Quantité</th>
                       <th className="px-6 py-4 text-center text-sm font-semibold text-slate-900">Motif</th>
                       <th className="px-6 py-4 text-center text-sm font-semibold text-slate-900">Statut</th>
@@ -621,7 +624,7 @@ const StockLosses = () => {
                         <td className="px-6 py-4">
                           <div className="flex items-center justify-center gap-2">
                             {getReasonIcon(loss.reason)}
-                            <span className="text-sm">{loss.reason_label}</span>
+                            <span className="text-sm">{reasonText(loss.reason_label)}</span>
                           </div>
                         </td>
                         <td className="px-6 py-4 text-center">
@@ -674,7 +677,7 @@ const StockLosses = () => {
                     <div key={code} className="flex items-center gap-4">
                       <div className="flex items-center gap-2 w-40">
                         {getReasonIcon(code)}
-                        <span className="text-sm font-medium">{data.label}</span>
+                        <span className="text-sm font-medium">{reasonText(data.label)}</span>
                       </div>
                       <div className="flex-1 bg-slate-100 rounded-full h-4 overflow-hidden">
                         <div 
@@ -717,7 +720,7 @@ const StockLosses = () => {
           <form onSubmit={handleSubmitDeclaration} className="space-y-4">
             {/* Recherche Produit */}
             <div className="relative">
-              <Label>Produit <span className="text-red-500">*</span></Label>
+              <Label>{Lbl} <span className="text-red-500">*</span></Label>
               <div className="relative mt-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                 <Input
@@ -732,7 +735,7 @@ const StockLosses = () => {
                     }
                   }}
                   onFocus={() => setShowProductResults(true)}
-                  placeholder="Rechercher un produit..."
+                  placeholder={`Rechercher un ${lbl}...`}
                   className="pl-10"
                   data-testid="loss-product-search"
                 />
@@ -743,7 +746,7 @@ const StockLosses = () => {
                 <div className="absolute z-[100] w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
                   {filteredProducts.length === 0 ? (
                     <div className="p-3 text-sm text-slate-500 text-center">
-                      Aucun produit trouvé
+                      Aucun {lbl} trouvé
                     </div>
                   ) : (
                     filteredProducts.slice(0, 10).map((product) => (
@@ -821,7 +824,7 @@ const StockLosses = () => {
                   {lossReasons.map((reason) => (
                     <SelectItem key={reason.id} value={reason.id}>
                       {getReasonIcon(reason.id)}
-                      {reason.label}
+                      {reasonText(reason.label)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -834,7 +837,7 @@ const StockLosses = () => {
               <Input
                 value={declareForm.reasonDetails}
                 onChange={(e) => setDeclareForm({...declareForm, reasonDetails: e.target.value})}
-                placeholder="Ex: Boîte tombée, produit périmé..."
+                placeholder={`Ex: Boîte tombée, ${lbl} périmé...`}
                 className={`mt-1 ${!declareForm.reasonDetails?.trim() && declareForm.reason ? 'border-red-300' : ''}`}
                 required
               />
@@ -858,7 +861,7 @@ const StockLosses = () => {
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
               <p className="text-xs text-amber-700">
                 <AlertTriangle className="w-3 h-3 inline mr-1" />
-                Cette déclaration sera soumise à validation par un administrateur avant d&apos;être appliquée au stock.
+                Cette déclaration sera soumise à validation par un {isShop ? 'gérant' : 'administrateur'} avant d&apos;être appliquée au stock.
               </p>
             </div>
             
@@ -893,7 +896,7 @@ const StockLosses = () => {
           {selectedLoss && (
             <div className="space-y-4">
               <div className="p-3 bg-slate-50 rounded-lg">
-                <p className="text-sm"><strong>Produit:</strong> {selectedLoss.product_name}</p>
+                <p className="text-sm"><strong>{Lbl}:</strong> {selectedLoss.product_name}</p>
                 <p className="text-sm"><strong>Quantité:</strong> {selectedLoss.quantity}</p>
                 <p className="text-sm"><strong>Motif:</strong> {selectedLoss.reason_label}</p>
               </div>

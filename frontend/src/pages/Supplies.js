@@ -130,6 +130,8 @@ const Supplies = () => {
   const { data: units = [], isLoading: unitsLoading } = useUnits();
   const { data: appSettings = { currency: 'GNF' } } = useSettingsQuery();
   const isShopBiz = appSettings?.business_type === 'shop';
+  const lbl = isShopBiz ? 'article' : 'produit';
+  const Lbl = isShopBiz ? 'Article' : 'Produit';
   
   // Filter active suppliers and products
   const suppliers = allSuppliers.filter(s => s.is_active !== false);
@@ -266,7 +268,7 @@ const Supplies = () => {
 
   const handleAddItem = () => {
     if (!itemForm.product_id || !itemForm.quantity || !itemForm.unit_price) {
-      toast.error('Veuillez remplir Produit, Quantité et Prix d\'achat');
+      toast.error(`Veuillez remplir ${Lbl}, Quantité et Prix d'achat`);
       return;
     }
     
@@ -346,7 +348,7 @@ const Supplies = () => {
           selling_price: sellingPrice  // Prix final utilisé (modifié ou base)
         };
         setFormData({ ...formData, items: updatedItems });
-        toast.success(`Produit "${product.name}" mis à jour`);
+        toast.success(`${Lbl} "${product.name}" mis à jour`);
       }
     } else {
       // Ajouter un nouvel item
@@ -371,7 +373,7 @@ const Supplies = () => {
         selling_price: sellingPrice
       };
       setFormData({ ...formData, items: [...formData.items, newItem] });
-      toast.success(`Produit "${product.name}" ajouté`);
+      toast.success(`${Lbl} "${product.name}" ajouté`);
     }
     
     // Réinitialiser le formulaire
@@ -389,7 +391,7 @@ const Supplies = () => {
       ...formData,
       items: formData.items.filter(item => item.id !== itemId)
     });
-    toast.success(`Produit "${item?.product_name}" retiré`);
+    toast.success(`${Lbl} "${item?.product_name}" retiré`);
     refreshForm();
   };
 
@@ -488,9 +490,9 @@ const Supplies = () => {
     const product = products.find(p => p.barcode === barcode);
     if (product) {
       handleSelectProduct(product.id);
-      toast.success(`Produit trouvé: ${product.name}`);
+      toast.success(`${Lbl} trouvé: ${product.name}`);
     } else {
-      toast.error(`Aucun produit trouvé avec le code-barres: ${barcode}`);
+      toast.error(`Aucun ${lbl} trouvé avec le code-barres: ${barcode}`);
     }
     setShowBarcodeScanner(false);
   };
@@ -548,7 +550,7 @@ const Supplies = () => {
     }
     
     if (formData.items.length === 0) {
-      toast.error('Veuillez ajouter au moins un produit');
+      toast.error(`Veuillez ajouter au moins un ${lbl}`);
       return;
     }
     
@@ -871,7 +873,7 @@ const Supplies = () => {
                       <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
                       <p className="text-sm">
                         Cet approvisionnement est déjà validé. Les écarts de quantité seront appliqués au stock (mouvement « Correction appro »),
-                        les prix modifiés seront appliqués aux produits et la dette fournisseur sera recalculée.
+                        les prix modifiés seront appliqués aux {lbl}s et la dette fournisseur sera recalculée.
                         Une réduction en dessous des quantités déjà vendues sera refusée.
                       </p>
                     </div>
@@ -1003,7 +1005,7 @@ const Supplies = () => {
                       className="text-teal-600 hover:text-teal-700"
                     >
                       <PlusCircle className="w-4 h-4 mr-1" />
-                      Nouveau produit
+                      {isShopBiz ? 'Nouvel article' : 'Nouveau produit'}
                     </Button>
                   </div>
                   
@@ -1011,7 +1013,7 @@ const Supplies = () => {
                   <div className="p-4 bg-slate-50 rounded-lg mb-4" key={refreshKey}>
                     {/* Recherche produit */}
                     <div className="relative mb-4">
-                      <Label className="text-sm">Rechercher un produit</Label>
+                      <Label className="text-sm">Rechercher un {lbl}</Label>
                       <div className="relative mt-1 flex gap-2">
                         <div className="relative flex-1">
                           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -1268,12 +1270,12 @@ const Supplies = () => {
                         {editingItemId ? (
                           <>
                             <Edit className="w-4 h-4 mr-1" />
-                            Modifier le produit
+                            {isShopBiz ? "Modifier l'article" : 'Modifier le produit'}
                           </>
                         ) : (
                           <>
                             <Plus className="w-4 h-4 mr-1" />
-                            Ajouter le produit
+                            {isShopBiz ? "Ajouter l'article" : 'Ajouter le produit'}
                           </>
                         )}
                       </Button>
@@ -1284,15 +1286,15 @@ const Supplies = () => {
                   {formData.items.length === 0 ? (
                     <div className="text-center py-8 border-2 border-dashed border-slate-200 rounded-lg">
                       <Package className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-                      <p className="text-sm text-slate-500">Aucun produit ajouté</p>
-                      <p className="text-xs text-slate-400">Recherchez et ajoutez des produits ci-dessus</p>
+                      <p className="text-sm text-slate-500">Aucun {lbl} ajouté</p>
+                      <p className="text-xs text-slate-400">Recherchez et ajoutez des {lbl}s ci-dessus</p>
                     </div>
                   ) : (
                     <div className="border border-slate-200 rounded-lg overflow-hidden">
                       <table className="w-full text-sm">
                         <thead className="bg-slate-50">
                           <tr>
-                            <th className="text-left px-3 py-2 font-medium text-slate-600">Produit</th>
+                            <th className="text-left px-3 py-2 font-medium text-slate-600">{Lbl}</th>
                             <th className="text-center px-2 py-2 font-medium text-slate-600">Stock</th>
                             <th className="text-right px-2 py-2 font-medium text-slate-600">Qté</th>
                             <th className="text-right px-2 py-2 font-medium text-slate-600">P. Cession</th>
@@ -1366,7 +1368,7 @@ const Supplies = () => {
                         <tfoot className="bg-teal-50">
                           <tr>
                             <td colSpan="11" className="px-4 py-3 font-medium text-slate-700 text-right">
-                              Total approvisionnement ({formData.items.length} produit{formData.items.length > 1 ? 's' : ''})
+                              Total approvisionnement ({formData.items.length} {lbl}{formData.items.length > 1 ? 's' : ''})
                             </td>
                             <td className="px-4 py-3 text-right font-bold text-teal-700 text-lg">{formatAmount(calculateTotal())}</td>
                             <td></td>
@@ -1568,7 +1570,7 @@ const Supplies = () => {
                       <div>
                         <p className="text-slate-500 flex items-center gap-1">
                           <Package className="w-3.5 h-3.5" />
-                          Produits / Montant
+                          {Lbl}s / Montant
                         </p>
                         <p className="font-medium text-slate-900">
                           {supply.items_count ?? supply.items?.length ?? 0} article{(supply.items_count ?? supply.items?.length ?? 0) > 1 ? 's' : ''}
@@ -1773,13 +1775,13 @@ const Supplies = () => {
               )}
               
               <div className="border-t pt-4">
-                <h4 className="font-medium text-slate-900 mb-3">Produits ({viewingSupply.items?.length || 0})</h4>
+                <h4 className="font-medium text-slate-900 mb-3">{Lbl}s ({viewingSupply.items?.length || 0})</h4>
                 <div className="border border-slate-200 rounded-lg overflow-hidden">
                   <div className="max-h-[320px] overflow-auto">
                     <table className="w-full text-sm">
                       <thead className="bg-slate-50 sticky top-0">
                         <tr>
-                          <th className="text-left px-3 py-2 font-medium text-slate-600 whitespace-nowrap">Produit</th>
+                          <th className="text-left px-3 py-2 font-medium text-slate-600 whitespace-nowrap">{Lbl}</th>
                           <th className="text-right px-2 py-2 font-medium text-slate-600 whitespace-nowrap">Qté</th>
                           <th className="text-right px-2 py-2 font-medium text-slate-600 whitespace-nowrap">P. Cession</th>
                           <th className="text-center px-2 py-2 font-medium text-slate-600 whitespace-nowrap">Coef.</th>
@@ -1944,14 +1946,14 @@ const Supplies = () => {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Package className="w-5 h-5 text-teal-600" />
-              Nouveau produit
+              {isShopBiz ? 'Nouvel article' : 'Nouveau produit'}
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleAddProduct} className="space-y-4">
             {/* Nom et Référence */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label htmlFor="product-name">Nom du produit *</Label>
+                <Label htmlFor="product-name">Nom {isShopBiz ? "de l'article" : 'du produit'} *</Label>
                 <Input
                   id="product-name"
                   value={productForm.name}
@@ -1969,7 +1971,7 @@ const Supplies = () => {
                     setProductForm({ ...productForm, name: name, internal_reference: ref });
                   }}
                   required
-                  placeholder="Nom du produit"
+                  placeholder={isShopBiz ? "Nom de l'article" : 'Nom du produit'}
                   className="mt-1"
                 />
               </div>
@@ -2007,7 +2009,7 @@ const Supplies = () => {
                 id="product-description"
                 value={productForm.description || ''}
                 onChange={(e) => setProductForm({ ...productForm, description: e.target.value })}
-                placeholder="Description du produit"
+                placeholder={isShopBiz ? "Description de l'article" : 'Description du produit'}
                 className="mt-1"
               />
             </div>
@@ -2163,7 +2165,7 @@ const Supplies = () => {
                   <table className="w-full text-sm">
                     <thead className="bg-slate-50 sticky top-0">
                       <tr>
-                        <th className="text-left px-3 py-2 font-medium text-slate-600">Produit</th>
+                        <th className="text-left px-3 py-2 font-medium text-slate-600">{Lbl}</th>
                         <th className="text-right px-2 py-2 font-medium text-slate-600">Qté</th>
                         <th className="text-right px-2 py-2 font-medium text-slate-600">P. Cession</th>
                         <th className="text-right px-2 py-2 font-medium text-slate-600">P. Public</th>
@@ -2249,7 +2251,7 @@ const Supplies = () => {
                   <div>
                     <p className="font-medium text-amber-800">Cette action est irréversible</p>
                     <ul className="list-disc list-inside mt-1 text-sm text-amber-700">
-                      <li>Les stocks des {supplyToValidate.items?.length || 0} produit(s) seront mis à jour</li>
+                      <li>Les stocks des {supplyToValidate.items?.length || 0} {lbl}(s) seront mis à jour</li>
                       <li>Les lots de stock seront créés avec les N° Lot et dates de péremption</li>
                       <li>L'approvisionnement ne pourra plus être modifié</li>
                     </ul>
