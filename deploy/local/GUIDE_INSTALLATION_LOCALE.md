@@ -62,7 +62,8 @@ complétez-le puis relancez le script.
 | `POSTGRES_USER` / `POSTGRES_DB` | `postgres` | Base PostgreSQL locale (ne pas changer après la 1re installation) |
 | `APP_PORT` | `80` | Port d'accès (`http://localhost`) |
 | `UVICORN_WORKERS` | `2` | Processus serveur (1 à 8) |
-| `GITHUB_REPO`, `POSTGRES_HOST`, `POSTGRES_PORT` | `hbartho/Pharma-DynSoft`, `localhost`, `5432` | Écrits par défaut (dans Docker, la base est toujours le conteneur `db`) |
+| `GITHUB_REPO` | `hbartho/Pharma-DynSoft` | Dépôt GitHub dont la dernière release donne la version affichée (format `propriétaire/dépôt`) |
+| `POSTGRES_HOST`, `POSTGRES_PORT` | `localhost`, `5432` | Écrits par défaut (dans Docker, la base est toujours le conteneur `db`) |
 | `TWO_FACTOR_SMS_PROVIDER` | `orange` | Fournisseur SMS |
 | `ORANGE_SMS_CLIENT_ID` / `_SECRET` | — | Identifiants Orange SMS (à saisir ; aucun identifiant par défaut) |
 | `ORANGE_SMS_SENDER` | `tel:+2240000` | Expéditeur SMS |

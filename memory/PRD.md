@@ -1268,3 +1268,4 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - docker-compose : service secrets-init (postgres:17-alpine) génère db_password + master_key dans le volume dynpharma_secrets (monté :ro sur /run/secrets pour db et backend) ; reprend POSTGRES_PASSWORD d un ancien .env ; plus de dossier secrets/ ni de secrets compose fichiers
 - Scripts : ancien dossier secrets\ copié dans le volume (/legacy) puis supprimé après vérification
 - Risque documenté : réinitialisation Docker = perte clé + base → réinstallation depuis le cloud
+- 2026-12-13 : GITHUB_REPO saisi dans l installateur (page Réseau, défaut hbartho/Pharma-DynSoft, vide en MAJ = valeur du .env conservée, format vérifié) + récapitulatif

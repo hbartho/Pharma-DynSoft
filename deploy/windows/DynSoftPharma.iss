@@ -132,7 +132,8 @@ begin
   NetPage.Add('Utilisateur PostgreSQL (POSTGRES_USER) :', False);
   NetPage.Add('Nom de la base PostgreSQL (POSTGRES_DB) :', False);
   NetPage.Add('Processus serveur (UVICORN_WORKERS, 1 à 8) :', False);
-  Def(NetPage, 0, '80'); Def(NetPage, 1, 'postgres'); Def(NetPage, 2, 'postgres'); Def(NetPage, 3, '2');
+  NetPage.Add('Dépôt GitHub des versions (GITHUB_REPO, propriétaire/dépôt) :', False);
+  Def(NetPage, 0, '80'); Def(NetPage, 1, 'postgres'); Def(NetPage, 2, 'postgres'); Def(NetPage, 3, '2'); Def(NetPage, 4, 'hbartho/Pharma-DynSoft');
 
   ShopPage := CreateInputQueryPage(NetPage.ID, 'Commerce et synchronisation cloud', 'Pharmacie ou boutique reliée à ce serveur',
     Hint + #13#10 + 'Identifiant et jeton fournis par DynSoft (plateforme cloud → commerce → jeton). Le jeton est vérifié sur le cloud avant l''import.');
@@ -299,6 +300,8 @@ begin
   if CurPageID = NetPage.ID then begin
     if not InRange(V(NetPage, 0), 1, 65535) then begin MsgBox('Port invalide (1 à 65535).', mbError, MB_OK); Result := False; end
     else if not InRange(V(NetPage, 3), 1, 8) then begin MsgBox('UVICORN_WORKERS : 1 à 8.', mbError, MB_OK); Result := False; end
+    else if (V(NetPage, 4) <> '') and ((Pos('/', V(NetPage, 4)) < 2) or (Pos(' ', V(NetPage, 4)) > 0)) then begin
+      MsgBox('GITHUB_REPO : format propriétaire/dépôt (ex. hbartho/Pharma-DynSoft).', mbError, MB_OK); Result := False; end
     else if not IsUpdate and ((V(NetPage, 1) = '') or (V(NetPage, 2) = '')) then begin
       MsgBox('Utilisateur et nom de la base PostgreSQL obligatoires à la première installation.', mbError, MB_OK); Result := False; end;
   end;
@@ -351,7 +354,7 @@ begin
     'POSTGRES_DB=' + Keep(V(NetPage, 2), OldEnv(Old, 'POSTGRES_DB'), LegacyDb) + #13#10 +
     'APP_PORT=' + Keep(V(NetPage, 0), OldEnv(Old, 'APP_PORT'), '80') + #13#10 +
     'UVICORN_WORKERS=' + V(NetPage, 3) + #13#10 +
-    'GITHUB_REPO=' + Keep('', OldEnv(Old, 'GITHUB_REPO'), 'hbartho/Pharma-DynSoft') + #13#10 +
+    'GITHUB_REPO=' + Keep(V(NetPage, 4), OldEnv(Old, 'GITHUB_REPO'), 'hbartho/Pharma-DynSoft') + #13#10 +
     'POSTGRES_HOST=localhost' + #13#10 +
     'POSTGRES_PORT=5432' + #13#10 +
     'TWO_FACTOR_SMS_PROVIDER=' + V(SmsPage, 1) + #13#10 +
@@ -423,7 +426,8 @@ begin
     '  Adresse                : http://localhost:' + Shown(V(NetPage, 0), '(port inchangé)') + NL +
     '  Utilisateur PostgreSQL : ' + Shown(V(NetPage, 1), Kept) + NL +
     '  Base PostgreSQL        : ' + Shown(V(NetPage, 2), Kept) + NL +
-    '  Processus serveur      : ' + Shown(V(NetPage, 3), Kept) + NL + NL +
+    '  Processus serveur      : ' + Shown(V(NetPage, 3), Kept) + NL +
+    '  Dépôt GitHub           : ' + Shown(V(NetPage, 4), Kept) + NL + NL +
     '— Commerce et cloud' + NL +
     '  Identifiant commerce   : ' + Shown(Lowercase(V(ShopPage, 2)), Kept) + NL +
     '  Base du commerce       : ' + Shown(Lowercase(V(ShopPage, 0)), Kept) + NL +
