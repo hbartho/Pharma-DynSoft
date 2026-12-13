@@ -100,11 +100,34 @@ def _check_cloud_access() -> list:
     return problems
 
 
+def _purge_other_tenants():
+    """Serveur dédié : à chaque démarrage, ne garde que le commerce installé (s'il est bien présent en base)."""
+    slug = (local_settings.get("CLOUD_SYNC_SLUG") or "").strip().lower()
+    schema = (FORCED_SCHEMA or "").strip().lower()
+    if not (slug and schema and _is_local_server()):
+        return
+    try:
+        from database.config import db_manager
+        from database.models_master import Tenant
+        from services.cloud_import import purge_foreign_tenants
+        with db_manager.get_master_session() as session:
+            own = session.query(Tenant.id).filter(Tenant.slug == slug, Tenant.database_name == schema).first()
+        if own is None:
+            print(f"Nettoyage des autres commerces ignoré : commerce '{slug}' ({schema}) absent de la base")
+            return
+        removed = purge_foreign_tenants(slug, schema)
+        if removed:
+            print(f"Autres commerces retirés du serveur local : {', '.join(removed)}")
+    except Exception as e:
+        print(f"Nettoyage des autres commerces ignoré : {e.__class__.__name__}")
+
+
 def finalize() -> int:
     n = local_settings.persist_from_env()
     if not local_settings.is_installed():
         local_settings.mark_installed()
     n_enc = local_settings.encrypt_existing()
+    _purge_other_tenants()
     st = local_settings.encryption_status()
     if secret_box.available():
         crypto = f"chiffrement actif ({st['encrypted']}/{st['sensitive']} paramètres sensibles chiffrés, {n_enc} nouvellement)"
