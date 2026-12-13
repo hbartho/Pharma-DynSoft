@@ -2,7 +2,8 @@
 
 Première installation : les valeurs du .env sont copiées en base (persist_from_env) puis le script
 d'installation retire les clés sensibles du .env ; aux démarrages suivants, elles proviennent de la base.
-Priorité : variable d'environnement non vide > base > valeur par défaut.
+Priorité : pendant une installation (jeton présent dans le .env) le .env l'emporte ; sinon la base l'emporte
+(réglages faits dans Paramètres → Serveur local), puis le .env, puis la valeur par défaut.
 Les clés SENSITIVE_KEYS sont chiffrées en base (services.secret_box) quand une clé maître est disponible.
 """
 import logging
@@ -20,7 +21,7 @@ logger = logging.getLogger(__name__)
 MANAGED_KEYS = (
     "JWT_SECRET_KEY", "CLOUD_SYNC_URL", "CLOUD_SYNC_SLUG", "CLOUD_SYNC_TOKEN", "CLOUD_SYNC_HOUR",
     "TWO_FACTOR_ENABLED", "TWO_FACTOR_SMS_PROVIDER", "ORANGE_SMS_CLIENT_ID", "ORANGE_SMS_CLIENT_SECRET",
-    "ORANGE_SMS_SENDER", "SUPER_ADMIN_PHONE", "TENANT_SCHEMA", "UVICORN_WORKERS", "CLOUD_IMPORT_ON_START",
+    "ORANGE_SMS_SENDER", "SUPER_ADMIN_PHONE", "TENANT_SCHEMA", "UVICORN_WORKERS", "CLOUD_IMPORT_ON_START", "CLOUD_SYNC_NUM",
 )
 SENSITIVE_KEYS = ("JWT_SECRET_KEY", "CLOUD_SYNC_TOKEN", "ORANGE_SMS_CLIENT_ID", "ORANGE_SMS_CLIENT_SECRET", "SUPER_ADMIN_PHONE")
 INSTALLED_KEY = "INSTALLED_AT"
@@ -74,11 +75,20 @@ def refresh():
     _cache = None
 
 
+def _is_local() -> bool:
+    return os.environ.get("LOCAL_SERVER") == "1" or bool((os.environ.get("TENANT_SCHEMA") or "").strip())
+
+
+def install_run() -> bool:
+    """Installation en cours : le jeton est dans le .env (il en est effacé après une installation réussie)."""
+    return bool((os.environ.get("CLOUD_SYNC_TOKEN") or "").strip())
+
+
 def get(key: str, default: str = "") -> str:
     env = (os.environ.get(key) or "").strip()
-    if env:
+    if env and (key not in MANAGED_KEYS or install_run() or not _is_local()):
         return env
-    return (_load().get(key) or "").strip() or default
+    return (_load().get(key) or "").strip() or env or default
 
 
 def set_value(key: str, value: str):
@@ -98,7 +108,9 @@ def set_value(key: str, value: str):
 
 
 def persist_from_env() -> int:
-    """Copie en base toutes les clés gérées présentes (non vides) dans l'environnement."""
+    """Copie en base toutes les clés gérées présentes (non vides) dans l'environnement (1re installation ou installation relancée)."""
+    if is_installed() and not install_run():
+        return 0
     n = 0
     for key in MANAGED_KEYS:
         value = (os.environ.get(key) or "").strip()

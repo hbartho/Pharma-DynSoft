@@ -173,7 +173,7 @@ def auto_install() -> int:
         print("Installation automatique abandonnée : corrigez le .env ou utilisez l'assistant web")
         return 1
     local_settings.persist_from_env()
-    for key, default in (("CLOUD_SYNC_HOUR", "4"), ("CLOUD_IMPORT_ON_START", "0"), ("TWO_FACTOR_SMS_PROVIDER", "orange"),
+    for key, default in (("CLOUD_SYNC_HOUR", "4"), ("CLOUD_SYNC_NUM", "1"), ("CLOUD_IMPORT_ON_START", "0"), ("TWO_FACTOR_SMS_PROVIDER", "orange"),
                          ("ORANGE_SMS_SENDER", "tel:+2240000"), ("UVICORN_WORKERS", "2")):
         if not local_settings.get(key):
             local_settings.set_value(key, default)

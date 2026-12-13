@@ -197,6 +197,7 @@ class LocalConfigIn(BaseModel):
     uvicorn_workers: Optional[int] = Field(default=None, ge=1, le=8)
     backup_hour: Optional[int] = Field(default=None, ge=0, le=23)
     cloud_sync_hour: Optional[int] = Field(default=None, ge=0, le=23)
+    cloud_sync_num: Optional[int] = Field(default=None, ge=1, le=24)
     two_factor_enabled: Optional[bool] = None
     two_factor_sms_provider: Optional[str] = Field(default=None, max_length=30)
     orange_sms_client_id: Optional[str] = Field(default=None, max_length=200)
@@ -216,6 +217,7 @@ def _config_view() -> dict:
         "has_token": bool(local_settings.get("CLOUD_SYNC_TOKEN")),
         "uvicorn_workers": int(local_settings.get("UVICORN_WORKERS", "2") or 2),
         "cloud_sync_hour": int(local_settings.get("CLOUD_SYNC_HOUR", "2") or 2),
+        "cloud_sync_num": int(local_settings.get("CLOUD_SYNC_NUM", "1") or 1),
         "backup_hour": int(local_settings.get("BACKUP_HOUR", "3") or 3),
         "two_factor_enabled": local_settings.get("TWO_FACTOR_ENABLED") in ("1", "true", "True"),
         "two_factor_sms_provider": local_settings.get("TWO_FACTOR_SMS_PROVIDER") or "orange",
@@ -241,6 +243,7 @@ def update_local_config(body: LocalConfigIn, current_user: dict = Depends(requir
     mapping = {
         "uvicorn_workers": ("UVICORN_WORKERS", lambda v: str(int(v))),
         "cloud_sync_hour": ("CLOUD_SYNC_HOUR", lambda v: str(int(v))),
+        "cloud_sync_num": ("CLOUD_SYNC_NUM", lambda v: str(int(v))),
         "backup_hour": ("BACKUP_HOUR", lambda v: str(int(v))),
         "two_factor_enabled": ("TWO_FACTOR_ENABLED", lambda v: "1" if v else "0"),
         "two_factor_sms_provider": ("TWO_FACTOR_SMS_PROVIDER", lambda v: re.sub(r"[^a-z0-9_]", "", str(v).lower())),
@@ -258,8 +261,37 @@ def update_local_config(body: LocalConfigIn, current_user: dict = Depends(requir
             continue  # champs écriture seule : vide = inchangé
         local_settings.set_value(key, conv(value))
         changed.append(key)
-    return {"updated": changed, "restart_required": any(k in changed for k in ("UVICORN_WORKERS", "CLOUD_SYNC_HOUR", "TWO_FACTOR_ENABLED", "TWO_FACTOR_SMS_PROVIDER",
+    return {"updated": changed, "restart_required": any(k in changed for k in ("UVICORN_WORKERS", "CLOUD_SYNC_HOUR", "CLOUD_SYNC_NUM", "TWO_FACTOR_ENABLED", "TWO_FACTOR_SMS_PROVIDER",
                                                                               "ORANGE_SMS_CLIENT_ID", "ORANGE_SMS_CLIENT_SECRET", "ORANGE_SMS_SENDER")), **_config_view()}
+
+
+# ---------- Commerce relié au serveur local (vérifié sur le cloud avant enregistrement) ----------
+class LocalCommerceIn(BaseModel):
+    cloud_url: str = Field(min_length=8, max_length=300)
+    slug: str = Field(min_length=2, max_length=50)
+    tenant_schema: str = Field(min_length=2, max_length=63)
+    token: str = Field("", max_length=500)  # vide = jeton déjà enregistré
+
+
+@router.put("/local-commerce")
+def update_local_commerce(body: LocalCommerceIn, current_user: dict = Depends(require_admin)):
+    if not is_local_server():
+        raise HTTPException(status_code=400, detail="Réglages disponibles uniquement sur un serveur local")
+    local_settings.refresh()
+    creds = CloudCredentials(cloud_url=body.cloud_url, slug=body.slug, tenant_schema=body.tenant_schema,
+                             token=body.token.strip() or local_settings.get("CLOUD_SYNC_TOKEN"))
+    url, slug, token = _clean(creds)
+    schema = _clean_schema(creds)
+    info = _verify_on_cloud(url, slug, token)
+    if info["schema"] != schema:
+        raise HTTPException(status_code=400, detail=f"La base « {schema} » ne correspond pas à celle du commerce « {slug} » sur le cloud (« {info['schema']} »)")
+    current_schema = (local_settings.get("TENANT_SCHEMA") or FORCED_SCHEMA).lower()
+    commerce_changed = slug != local_settings.get("CLOUD_SYNC_SLUG").lower() or schema != current_schema
+    for key, value in (("CLOUD_SYNC_URL", url), ("CLOUD_SYNC_SLUG", slug), ("TENANT_SCHEMA", schema), ("CLOUD_SYNC_TOKEN", token)):
+        local_settings.set_value(key, value)
+    if commerce_changed:
+        local_settings.set_value("CLOUD_IMPORT_ON_START", "1")  # le nouveau commerce est importé au redémarrage
+    return {"verified_name": info["name"], "commerce_changed": commerce_changed, "restart_required": True, **_config_view()}
 
 
 # ---------- Sauvegarde nocturne de la base locale ----------

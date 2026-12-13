@@ -71,7 +71,8 @@ complétez-le puis relancez le script.
 | `TENANT_SCHEMA` | — | Nom de la base du commerce (ex. `t_test`) |
 | `CLOUD_SYNC_URL` | `https://dynpharmagn.com` | Adresse du cloud |
 | `CLOUD_SYNC_SLUG` / `CLOUD_SYNC_TOKEN` | — | Identifiant du commerce et jeton (DynSoft `/platform` → commerce → jeton) |
-| `CLOUD_SYNC_HOUR` | `4` | Heure de la remontée nocturne vers le cloud |
+| `CLOUD_SYNC_HOUR` | `4` | Heure de la première remontée vers le cloud |
+| `CLOUD_SYNC_NUM` | `1` | Nombre de remontées par jour (1 à 24), réparties sur 24 h à partir de `CLOUD_SYNC_HOUR` (ex. 4 → 4h, 10h, 16h, 22h) |
 | `CLOUD_IMPORT_ON_START` | `0` | `1` = réimport depuis le cloud au démarrage si la base locale est vide |
 | `TWO_FACTOR_SMS` | `0` | `1` = double authentification par SMS |
 | `SUPER_ADMIN_PHONE` | — | Téléphone du super admin pour la 2FA (`+224…`) |

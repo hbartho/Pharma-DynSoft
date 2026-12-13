@@ -131,7 +131,8 @@ begin
   NetPage.Add('Utilisateur PostgreSQL (POSTGRES_USER) :', False);
   NetPage.Add('Nom de la base PostgreSQL (POSTGRES_DB) :', False);
   NetPage.Add('Processus serveur (UVICORN_WORKERS, 1 à 8) :', False);
-  Def(NetPage, 0, '80'); Def(NetPage, 1, 'postgres'); Def(NetPage, 2, 'postgres'); Def(NetPage, 3, '2');
+  NetPage.Add('Remontées vers le cloud par jour (CLOUD_SYNC_NUM, 1 à 24) :', False);
+  Def(NetPage, 0, '80'); Def(NetPage, 1, 'postgres'); Def(NetPage, 2, 'postgres'); Def(NetPage, 3, '2'); Def(NetPage, 4, '1');
 
   ShopPage := CreateInputQueryPage(NetPage.ID, 'Commerce et synchronisation cloud', 'Pharmacie ou boutique reliée à ce serveur',
     Hint + #13#10 + 'Identifiant et jeton fournis par DynSoft (plateforme cloud → commerce → jeton). Le jeton est vérifié sur le cloud avant l''import.');
@@ -250,6 +251,7 @@ begin
   if CurPageID = NetPage.ID then begin
     if not InRange(V(NetPage, 0), 1, 65535) then begin MsgBox('Port invalide (1 à 65535).', mbError, MB_OK); Result := False; end
     else if not InRange(V(NetPage, 3), 1, 8) then begin MsgBox('UVICORN_WORKERS : 1 à 8.', mbError, MB_OK); Result := False; end
+    else if not InRange(V(NetPage, 4), 1, 24) then begin MsgBox('CLOUD_SYNC_NUM : 1 à 24.', mbError, MB_OK); Result := False; end
     else if not IsUpdate and ((V(NetPage, 1) = '') or (V(NetPage, 2) = '')) then begin
       MsgBox('Utilisateur et nom de la base PostgreSQL obligatoires à la première installation.', mbError, MB_OK); Result := False; end;
   end;
@@ -319,6 +321,7 @@ begin
     'CLOUD_SYNC_SLUG=' + Lowercase(V(ShopPage, 2)) + #13#10 +
     'CLOUD_SYNC_TOKEN=' + V(ShopPage, 3) + #13#10 +
     'CLOUD_SYNC_HOUR=' + V(ShopPage, 4) + #13#10 +
+    'CLOUD_SYNC_NUM=' + V(NetPage, 4) + #13#10 +
     'CLOUD_IMPORT_ON_START=' + V(ShopPage, 5) + #13#10 +
     'TWO_FACTOR_SMS=' + V(SmsPage, 0) + #13#10 +
     'SUPER_ADMIN_PHONE=' + V(SecPage, 3) + #13#10;
@@ -383,6 +386,7 @@ begin
     '  Adresse du cloud       : ' + Shown(V(ShopPage, 1), Kept) + NL +
     '  Jeton de synchro       : ' + Secret(V(ShopPage, 3)) + NL +
     '  Remontée vers le cloud : ' + Hour + NL +
+    '  Remontées par jour     : ' + Shown(V(NetPage, 4), Kept) + NL +
     '  Import au démarrage    : ' + YesNo(V(ShopPage, 5)) + NL + NL +
     '— Comptes et sécurité' + NL +
     '  Clé de session (JWT)   : ' + Secret(V(SecPage, 0)) + NL +

@@ -48,6 +48,8 @@ def local_status(current_user: dict = Depends(require_admin)):
         "cloud_url": cloud_sync.CLOUD_SYNC_URL,
         "slug": cloud_sync.CLOUD_SYNC_SLUG,
         "sync_hour": cloud_sync.CLOUD_SYNC_HOUR,
+        "sync_num": cloud_sync.CLOUD_SYNC_NUM,
+        "sync_times": [f"{m // 60:02d}:{m % 60:02d}" for m in cloud_sync.sync_times()],
         "running": cloud_sync._lock.locked(),
         **cloud_sync.attempts_status(),
         **{k: state.get(k) for k in ("last_success_at", "last_attempt_at", "last_full_at", "last_error", "last_stats", "needs_full")},

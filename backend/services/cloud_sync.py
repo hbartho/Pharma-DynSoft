@@ -28,6 +28,7 @@ CLOUD_SYNC_URL = local_settings.get("CLOUD_SYNC_URL").rstrip("/")
 CLOUD_SYNC_TOKEN = local_settings.get("CLOUD_SYNC_TOKEN")
 CLOUD_SYNC_SLUG = local_settings.get("CLOUD_SYNC_SLUG").lower()
 CLOUD_SYNC_HOUR = min(23, max(0, int(local_settings.get("CLOUD_SYNC_HOUR", "2") or 2)))  # 0–23 ; 24 ne déclencherait jamais
+CLOUD_SYNC_NUM = min(24, max(1, int(local_settings.get("CLOUD_SYNC_NUM", "1") or 1)))  # synchros par jour, la 1re à CLOUD_SYNC_HOUR
 FULL_EVERY_DAYS = 7
 CHUNK = 300
 CURSOR_OVERLAP = timedelta(minutes=5)
@@ -324,18 +325,35 @@ ADVISORY_LOCK_KEY = 7342901  # verrou PostgreSQL : une seule synchro à la fois,
 ATTEMPTS_KEY = "SYNC_ATTEMPTS"  # local_settings : "AAAA-MM-JJ:n" (compteur partagé entre workers)
 
 
+def sync_times() -> list:
+    """Heures des synchros du jour (minutes depuis minuit), réparties sur 24 h à partir de CLOUD_SYNC_HOUR."""
+    return sorted({(CLOUD_SYNC_HOUR * 60 + round(i * 1440 / CLOUD_SYNC_NUM)) % 1440 for i in range(CLOUD_SYNC_NUM)})
+
+
+def _latest_slot(now: Optional[datetime] = None) -> datetime:
+    """Dernier créneau de synchro échu (heure locale du serveur)."""
+    now = now or datetime.now()
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    slots = [midnight + timedelta(days=d, minutes=m) for d in (-1, 0) for m in sync_times()]
+    return max(s for s in slots if s <= now)
+
+
+def _slot_key() -> str:
+    return _latest_slot().strftime("%Y-%m-%dT%H%M")
+
+
 def _attempts_today() -> int:
+    """Tentatives automatiques déjà faites pour le créneau en cours."""
     from services import local_settings
     local_settings.refresh()
-    raw = local_settings.get(ATTEMPTS_KEY)
-    day, _, count = raw.partition(":")
-    return int(count or 0) if day == datetime.now().date().isoformat() else 0
+    slot, _, count = local_settings.get(ATTEMPTS_KEY).rpartition(":")
+    return int(count or 0) if slot == _slot_key() else 0
 
 
 def _bump_attempts() -> int:
     from services import local_settings
     n = _attempts_today() + 1
-    local_settings.set_value(ATTEMPTS_KEY, f"{datetime.now().date().isoformat()}:{n}")
+    local_settings.set_value(ATTEMPTS_KEY, f"{_slot_key()}:{n}")
     return n
 
 
@@ -369,13 +387,11 @@ def trigger_sync():
 
 
 def _due(state: Dict[str, Any]) -> bool:
-    now = datetime.now()  # heure locale du serveur (TZ du conteneur)
     last_ok = state.get("last_success_at")
-    synced_today = bool(last_ok) and datetime.fromisoformat(last_ok).astimezone().date() == now.date()
-    if synced_today or now.hour < CLOUD_SYNC_HOUR:
-        return False
+    if last_ok and datetime.fromisoformat(last_ok).astimezone().replace(tzinfo=None) >= _latest_slot():
+        return False  # déjà synchronisé depuis le dernier créneau
     if _attempts_today() >= MAX_ATTEMPTS_PER_NIGHT:
-        return False  # 3 échecs cette nuit : on réessaiera la nuit prochaine
+        return False  # 3 échecs pour ce créneau : on réessaiera au créneau suivant
     if _last_fail_at and datetime.now(timezone.utc) - _last_fail_at < RETRY_AFTER:
         return False  # Internet absent : nouvelle tentative dans 15 min
     return True
@@ -398,7 +414,7 @@ def _loop():
                 result = run_sync()
                 _last_fail_at = None if result.get("ok") else datetime.now(timezone.utc)
                 if not result.get("ok") and not forced and attempts >= MAX_ATTEMPTS_PER_NIGHT:
-                    logger.warning(f"Synchro cloud : {MAX_ATTEMPTS_PER_NIGHT} tentatives échouées, prochaine tentative la nuit prochaine")
+                    logger.warning(f"Synchro cloud : {MAX_ATTEMPTS_PER_NIGHT} tentatives échouées, prochaine tentative au créneau suivant")
         except Exception as e:
             logger.warning(f"Scheduler synchro : {e}")
             _last_fail_at = datetime.now(timezone.utc)
@@ -408,4 +424,4 @@ def start_scheduler():
     if not LOCAL_ENABLED:
         return
     threading.Thread(target=_loop, name="cloud-sync", daemon=True).start()
-    logger.info(f"Synchro cloud activée : {CLOUD_SYNC_SLUG} → {CLOUD_SYNC_URL} (chaque nuit à {CLOUD_SYNC_HOUR}h, {MAX_ATTEMPTS_PER_NIGHT} tentatives max)")
+    logger.info(f"Synchro cloud activée : {CLOUD_SYNC_SLUG} → {CLOUD_SYNC_URL} ({CLOUD_SYNC_NUM} fois par jour à partir de {CLOUD_SYNC_HOUR}h, {MAX_ATTEMPTS_PER_NIGHT} tentatives max par créneau)")

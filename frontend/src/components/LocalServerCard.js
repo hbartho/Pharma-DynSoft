@@ -1,7 +1,8 @@
 import { useSettings } from '../contexts/SettingsContext';
 import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Server, Save, Loader2, ShieldCheck, ShieldAlert, DatabaseBackup, HardDrive, AlertTriangle } from 'lucide-react';
+import { Server, Save, Loader2, ShieldCheck, ShieldAlert, DatabaseBackup, HardDrive, AlertTriangle, Store } from 'lucide-react';
+import { useConfirm } from './ConfirmDialog';
 import { toast } from 'sonner';
 import api from '../services/api';
 import { Button } from './ui/button';
@@ -41,6 +42,59 @@ const BackupSection = () => {
   );
 };
 
+const CommerceSection = ({ data, biz }) => {
+  const qc = useQueryClient();
+  const confirm = useConfirm();
+  const [form, setForm] = useState({ tenant_schema: data.tenant_schema || '', slug: data.slug || '', cloud_url: data.cloud_url || '', token: '' });
+  const save = useMutation({
+    mutationFn: async (body) => (await api.put('/setup/local-commerce', body)).data,
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['setup', 'local-config'] });
+      setForm((f) => ({ ...f, token: '' }));
+      toast.success(`Commerce « ${res.verified_name} » confirmé par le cloud et enregistré — appliqué au prochain redémarrage du serveur${res.commerce_changed ? ' (ses données seront importées du cloud)' : ''}`);
+    },
+    onError: (e) => toast.error(e?.response?.data?.detail || 'Enregistrement impossible'),
+  });
+  const changed = form.slug.trim().toLowerCase() !== (data.slug || '') || form.tenant_schema.trim().toLowerCase() !== (data.tenant_schema || '');
+  const submit = async () => {
+    if (changed) {
+      const ok = await confirm({
+        title: 'Changer de commerce ?',
+        description: `Au prochain redémarrage, les données de « ${form.slug} » seront importées du cloud et celles de « ${data.slug || '—'} » seront supprimées de ce serveur. Lancez d'abord une synchronisation pour ne perdre aucune vente.`,
+        confirmLabel: 'Changer de commerce',
+        destructive: true,
+      });
+      if (!ok) return;
+    }
+    save.mutate(form);
+  };
+  return (
+    <div className="mt-5 pt-4 border-t border-slate-100" data-testid="local-commerce-section">
+      <h4 className="text-sm font-semibold text-slate-800 flex items-center gap-2"><Store className="w-4 h-4 text-slate-700" /> Commerce relié et jeton cloud</h4>
+      <p className="text-xs text-slate-500 mt-0.5 mb-3">La {biz} et son jeton sont vérifiés sur le cloud avant d'être enregistrés. Jeton refusé ou cloud injoignable : rien n'est modifié.</p>
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <Field id="lc-schema" label="Base du commerce (TENANT_SCHEMA)">
+          <Input id="lc-schema" value={form.tenant_schema} onChange={(e) => setForm({ ...form, tenant_schema: e.target.value })} placeholder="t_test" className="font-mono" data-testid="local-commerce-schema" />
+        </Field>
+        <Field id="lc-slug" label="Identifiant du commerce (CLOUD_SYNC_SLUG)">
+          <Input id="lc-slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} placeholder="test" className="font-mono" data-testid="local-commerce-slug" />
+        </Field>
+        <Field id="lc-url" label="Adresse du cloud (CLOUD_SYNC_URL)">
+          <Input id="lc-url" value={form.cloud_url} onChange={(e) => setForm({ ...form, cloud_url: e.target.value })} placeholder="https://dynpharmagn.com" data-testid="local-commerce-url" />
+        </Field>
+        <Field id="lc-token" label="Jeton de synchronisation (CLOUD_SYNC_TOKEN)" hint={data.has_token ? 'Déjà enregistré (laisser vide pour conserver)' : 'Non renseigné'}>
+          <Input id="lc-token" type="password" value={form.token} onChange={(e) => setForm({ ...form, token: e.target.value })} placeholder={data.has_token ? '••••••••' : ''} autoComplete="new-password" data-testid="local-commerce-token" />
+        </Field>
+        <div className="flex items-end">
+          <Button onClick={submit} disabled={save.isPending} variant="outline" className="w-full" data-testid="local-commerce-save">
+            {save.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <ShieldCheck className="w-4 h-4 mr-2" />} Vérifier et enregistrer
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const Field = ({ id, label, hint, children }) => (
   <div className="space-y-1">
     <Label htmlFor={id} className="text-xs text-slate-600">{label}</Label>
@@ -57,7 +111,7 @@ export const LocalServerCard = () => {
   const [form, setForm] = useState(null);
   useEffect(() => {
     if (data?.local_server && !form) {
-      setForm({ uvicorn_workers: data.uvicorn_workers, cloud_sync_hour: data.cloud_sync_hour, backup_hour: data.backup_hour, two_factor_enabled: data.two_factor_enabled,
+      setForm({ uvicorn_workers: data.uvicorn_workers, cloud_sync_hour: data.cloud_sync_hour, cloud_sync_num: data.cloud_sync_num, backup_hour: data.backup_hour, two_factor_enabled: data.two_factor_enabled,
         orange_sms_sender: data.orange_sms_sender || '', super_admin_phone: data.super_admin_phone || '', orange_sms_client_id: '', orange_sms_client_secret: '' });
     }
   }, [data, form]);
@@ -88,8 +142,11 @@ export const LocalServerCard = () => {
         <Field id="ls-workers" label="Processus backend (workers)" hint="2 à 4 selon le PC">
           <Input id="ls-workers" type="number" min={1} max={8} value={form.uvicorn_workers} onChange={(e) => setForm({ ...form, uvicorn_workers: Number(e.target.value) })} data-testid="local-server-workers" />
         </Field>
-        <Field id="ls-hour" label="Heure de la remontée cloud (0-23)">
+        <Field id="ls-hour" label="Heure de la 1re remontée cloud (0-23)">
           <Input id="ls-hour" type="number" min={0} max={23} value={form.cloud_sync_hour} onChange={(e) => setForm({ ...form, cloud_sync_hour: Number(e.target.value) })} data-testid="local-server-sync-hour" />
+        </Field>
+        <Field id="ls-num" label="Remontées cloud par jour (1-24)" hint="La première à l'heure indiquée, les suivantes réparties sur 24 h">
+          <Input id="ls-num" type="number" min={1} max={24} value={form.cloud_sync_num} onChange={(e) => setForm({ ...form, cloud_sync_num: Number(e.target.value) })} data-testid="local-server-sync-num" />
         </Field>
         <Field id="ls-backup-hour" label="Heure de la sauvegarde (0-23)" hint="Appliquée immédiatement">
           <Input id="ls-backup-hour" type="number" min={0} max={23} value={form.backup_hour} onChange={(e) => setForm({ ...form, backup_hour: Number(e.target.value) })} data-testid="local-server-backup-hour" />
@@ -115,6 +172,7 @@ export const LocalServerCard = () => {
           </Button>
         </div>
       </div>
+      <CommerceSection data={data} biz={biz} />
       <BackupSection />
     </div>
   );
