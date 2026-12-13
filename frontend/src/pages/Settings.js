@@ -14,6 +14,7 @@ import { formatCurrency } from '../services/currencyService';
 import { preloadDataForOffline, getOfflineStats } from '../services/offlineOperations';
 import { getStoreCounts, clearLocalChanges } from '../services/indexedDB';
 import { toast } from 'sonner';
+import api from '../services/api';
 import { useConfirm } from '../components/ConfirmDialog';
 import OfflineIndicator from '../components/OfflineIndicator';
 import SyncQueuePanel from '../components/SyncQueuePanel';
@@ -24,6 +25,25 @@ const Settings = () => {
   const confirm = useConfirm();
   const { refreshSettings, isShop } = useSettings();
   const { isOnline, isSyncing, performSync, forceFullSync, pendingChangesCount, lastSyncTime, getTimeSinceLastSync } = useOffline();
+  const [manualLoading, setManualLoading] = useState(false);
+
+  const downloadManual = async () => {
+    setManualLoading(true);
+    try {
+      const res = await api.get('/manual/download', { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Manuel_Utilisation_${isShop ? 'DynShop' : 'DynPharma'}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error('Téléchargement du manuel impossible');
+    } finally {
+      setManualLoading(false);
+    }
+  };
+
   
   // React Query hooks
   const { data: settingsData, isLoading, isError } = useSettingsQuery();
@@ -272,17 +292,15 @@ const Settings = () => {
               </p>
             </div>
           </div>
-          <a
-            href={`${process.env.REACT_APP_BACKEND_URL}/api/manual/download?type=${isShop ? 'shop' : 'pharmacy'}`}
-            target="_blank"
-            rel="noopener noreferrer"
+          <Button
+            onClick={downloadManual}
+            disabled={manualLoading}
+            className="bg-teal-600 hover:bg-teal-700 w-full sm:w-auto"
             data-testid="download-manual-button"
           >
-            <Button className="bg-teal-600 hover:bg-teal-700 w-full sm:w-auto">
-              <Download className="w-4 h-4 mr-2" strokeWidth={1.5} />
-              Télécharger le manuel (PDF)
-            </Button>
-          </a>
+            {manualLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" strokeWidth={1.5} />}
+            Télécharger le manuel {isShop ? 'DynShop' : 'DynPharma'} (PDF)
+          </Button>
         </div>
 
         <CloudSyncCard />
