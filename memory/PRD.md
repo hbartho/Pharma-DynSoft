@@ -1259,3 +1259,7 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Page Commerce : CheckCloud (WinHttp) GET {CLOUD_SYNC_URL}/api/cloud-sync/{slug}/license (X-Sync-Token) avant la copie : 401/404/403/inactif/TENANT_SCHEMA différent → blocage ; cloud injoignable → choix de continuer ; jeton obligatoire en 1re installation si slug saisi
 - Logo double (croix verte / sac bleu) : deploy/windows/wizard-large(-2x).bmp, wizard-small(-2x).bmp, dynsoft.ico régénéré
 - 2026-12-13 : mise à jour avec jeton vide → CheckStoredToken : deploy/windows/check_cloud.py (dontcopy) exécuté dans le conteneur backend existant (docker compose exec -T backend python -) avec le jeton chiffré en base ; OK ; ERR, cloud injoignable ou serveur arrêté → message adapté et blocage (pas de « continuer »)
+
+## 2026-12-13 — Fix build Docker frontend
+- Cause : yarn.lock du dépôt (HEAD) en retard sur package.json (jsbarcode, react-to-print) → yarn install --frozen-lockfile échoue
+- frontend/Dockerfile : frozen-lockfile puis repli sur yarn install si le lock est désynchronisé (network-timeout 600000)
