@@ -1280,3 +1280,9 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Les entrées 2026-12-12/13 ci-dessus sur l installation (.env 4 pages, secrets Docker, check-cloud, fix-db-user…) sont annulées
 - Validé par simulation : 1re install v1.2.0 (.env, CLOUD_IMPORT_ON_START=1 obligatoire) → import, connexion admin + super admin OK
 - 2026-12-13 : installation uniquement (mode mise à jour en veille) : preflight → install ; CLOUD_IMPORT_ON_START=1 → import --force (marqueur /tmp/.cloud_import_done dans le conteneur : pas de réimport au redémarrage), 0 → pas d import ; .exe sans page Mode, champ CLOUD_IMPORT_ON_START (défaut 1), jeton requis seulement si 1, accès PostgreSQL d un .env existant repris ; post-install/install.bat/install.sh alignés. Validé par simulation (0, 1, redémarrage)
+
+### MANUELS UTILISATEUR v2.0 (13 Déc 2026) - TERMINÉ
+- Deux manuels séparés : backend/static/manuel_utilisation_dynpharma.pdf (23 chap., 31 p.) et manuel_utilisation_dynshop.pdf (22 chap., 29 p., bleu, vocabulaire boutique, sans assurances)
+- Contenu : rôles et accès personnalisés, 2FA SMS, ventes (paiement mixte, reçu, scan, poids), rabais, retours, articles (rayons, étiquettes, réappro CSV, import CSV boutique), appro (import CSV/Excel), pertes avec validation, inventaire, gestion des prix, clients/dettes, assurés et bordereaux (pharmacie), fournisseurs, rapports et résumé comptable, utilisateurs, modes de paiement, paramètres, hors-ligne, FAQ, glossaire. Ordonnances retirées (masquées dans l app)
+- Toutes les captures refaites (playwright) : scripts/manual/capture.py <URL> pharmacy|shop [noms] ; données démo boutique : scripts/manual/seed_shop_demo.py <URL> ; PDF : python3 scripts/manual/build_manuals.py
+- GET /api/manual/download?type=pharmacy|shop ; bouton Paramètres passe le type du commerce

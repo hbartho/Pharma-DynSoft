@@ -24,3 +24,5 @@ Note: la "Pharmacie Test Kaloum" a été supprimée via l'interface /platform.
 - **Admin (Gérant)**: admin@boutique-test.com / BoutiqueTest#2026
 - **business_type**: shop
 - **allow_decimal_qty**: true (quantités décimales activées)
+- **Vendeur**: vendeur@boutique-test.com / Boutique#2026
+- **Caissier**: caissier@boutique-test.com / Boutique#2026

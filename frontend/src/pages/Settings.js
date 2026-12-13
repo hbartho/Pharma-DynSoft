@@ -273,7 +273,7 @@ const Settings = () => {
             </div>
           </div>
           <a
-            href={`${process.env.REACT_APP_BACKEND_URL}/api/manual/download`}
+            href={`${process.env.REACT_APP_BACKEND_URL}/api/manual/download?type=${isShop ? 'shop' : 'pharmacy'}`}
             target="_blank"
             rel="noopener noreferrer"
             data-testid="download-manual-button"

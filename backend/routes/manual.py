@@ -4,15 +4,17 @@ from fastapi.responses import FileResponse
 
 router = APIRouter(prefix="/manual", tags=["manual"])
 
-PDF_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static", "manuel_utilisation_dynpharma.pdf")
+STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static")
+MANUALS = {
+    "pharmacy": ("manuel_utilisation_dynpharma.pdf", "Manuel_Utilisation_DynPharma.pdf"),
+    "shop": ("manuel_utilisation_dynshop.pdf", "Manuel_Utilisation_DynShop.pdf"),
+}
 
 
 @router.get("/download")
-def download_manual():
-    if not os.path.exists(PDF_PATH):
+def download_manual(type: str = "pharmacy"):
+    stored, filename = MANUALS.get(type, MANUALS["pharmacy"])
+    path = os.path.join(STATIC_DIR, stored)
+    if not os.path.exists(path):
         raise HTTPException(status_code=404, detail="Manuel non disponible")
-    return FileResponse(
-        PDF_PATH,
-        media_type="application/pdf",
-        filename="Manuel_Utilisation_DynPharma.pdf",
-    )
+    return FileResponse(path, media_type="application/pdf", filename=filename)
