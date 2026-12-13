@@ -68,6 +68,9 @@ if %N% GEQ 30 (
 timeout /t 2 /nobreak >nul
 goto waitdb
 :dbok
+call fix-db-user.bat
+set POSTGRES_USER=%PG_USER%
+set POSTGRES_DB=%PG_DB%
 
 echo Construction des images et demarrage (premiere fois : 5 a 15 minutes, import du commerce compris)...
 docker compose up -d --build

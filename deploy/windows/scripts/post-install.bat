@@ -54,6 +54,8 @@ if %N% GEQ 30 (echo Base injoignable >> "%LOG%" & echo La base de donnees ne rep
 timeout /t 2 /nobreak >nul
 goto waitdb
 :dbok
+call fix-db-user.bat >> "%LOG%" 2>&1
+echo Base utilisee : %PG_DB% / utilisateur %PG_USER% >> "%LOG%"
 
 docker compose up -d --build >> "%LOG%" 2>&1
 if errorlevel 1 (echo Echec docker compose up >> "%LOG%" & echo Echec du demarrage des conteneurs : consultez install.log. > "%STATUS%" & exit /b 1)

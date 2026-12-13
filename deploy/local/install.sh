@@ -57,6 +57,25 @@ if ! docker compose exec -T db pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2
   exit 1
 fi
 
+# Base existante : garder l'utilisateur / le nom de base réellement présents (ex. ancienne installation « dynpharma »)
+REAL_USER=""
+for u in "$PG_USER" dynpharma postgres; do
+  if docker compose exec -T db psql -U "$u" -d postgres -tAc "select 1" >/dev/null 2>&1; then REAL_USER=$u; break; fi
+done
+if [ -n "$REAL_USER" ]; then
+  REAL_DB=postgres
+  for d in "$PG_DB" dynpharma postgres; do
+    if [ "$(docker compose exec -T db psql -U "$REAL_USER" -d postgres -tAc "select 1 from pg_database where datname='$d'" 2>/dev/null | tr -d '[:space:]')" = "1" ]; then REAL_DB=$d; break; fi
+  done
+  if [ "$REAL_USER" != "$PG_USER" ] || [ "$REAL_DB" != "$PG_DB" ]; then
+    grep -q '^POSTGRES_USER=' .env || echo 'POSTGRES_USER=' >> .env
+    grep -q '^POSTGRES_DB=' .env || echo 'POSTGRES_DB=' >> .env
+    sed -i.bak -e "s/^POSTGRES_USER=.*/POSTGRES_USER=$REAL_USER/" -e "s/^POSTGRES_DB=.*/POSTGRES_DB=$REAL_DB/" .env && rm -f .env.bak
+    echo "Base existante : utilisateur $REAL_USER / base $REAL_DB conservés (.env corrigé, au lieu de $PG_USER / $PG_DB)."
+    PG_USER=$REAL_USER; PG_DB=$REAL_DB; export POSTGRES_USER="$PG_USER" POSTGRES_DB="$PG_DB"
+  fi
+fi
+
 installed() { docker compose exec -T db psql -U "$PG_USER" -d "$PG_DB" -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2>/dev/null | tr -d '[:space:]'; }
 
 echo "Construction des images et démarrage (première fois : 5 à 15 minutes, import du commerce compris)..."

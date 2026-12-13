@@ -81,6 +81,10 @@ complétez-le puis relancez le script.
 commerce dans `TENANT_SCHEMA` puis démarre (5 à 20 minutes). Si le commerce ou le jeton manque ou est refusé, l'**assistant
 web de secours** s'affiche sur `http://localhost` (pré-rempli avec le `.env`).
 
+**Base existante** : à chaque installation, mise à jour et démarrage (raccourci « Démarrer le serveur »), le script vérifie
+l'utilisateur et le nom de base réellement présents (ex. `dynpharma` d'une ancienne installation) et corrige `POSTGRES_USER` /
+`POSTGRES_DB` dans le `.env` si besoin (`fix-db-user.bat`), pour éviter une panne au démarrage.
+
 **Mise à jour** (relancer le `.exe` ou le script) : **une case / valeur vide conserve la valeur existante en base** ;
 seules les valeurs saisies la remplacent. Le mot de passe du super admin est remplacé s'il est saisi avec son email.
 

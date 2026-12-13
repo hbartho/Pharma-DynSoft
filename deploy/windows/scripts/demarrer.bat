@@ -8,6 +8,16 @@ if errorlevel 1 (
   if not "%1"=="nopause" pause
   exit /b 1
 )
+docker compose up -d db
+set /a N=0
+:waitdb
+docker compose exec -T db pg_isready >nul 2>&1 && goto dbok
+set /a N+=1
+if %N% GEQ 30 goto dbok
+timeout /t 2 /nobreak >nul
+goto waitdb
+:dbok
+call fix-db-user.bat
 docker compose up -d
 set APP_PORT=
 if exist .env for /f "tokens=1,* delims==" %%a in ('findstr /B "APP_PORT=" .env') do set APP_PORT=%%b

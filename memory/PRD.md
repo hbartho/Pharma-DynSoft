@@ -1269,3 +1269,4 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - Scripts : ancien dossier secrets\ copié dans le volume (/legacy) puis supprimé après vérification
 - Risque documenté : réinitialisation Docker = perte clé + base → réinstallation depuis le cloud
 - 2026-12-13 : GITHUB_REPO saisi dans l installateur (page Réseau, défaut hbartho/Pharma-DynSoft, vide en MAJ = valeur du .env conservée, format vérifié) + récapitulatif
+- 2026-12-13 : deploy/local/fix-db-user.bat (+ équivalent install.sh) : détecte le rôle/la base réellement présents (psql local trust : .env, dynpharma, postgres) et corrige POSTGRES_USER/DB du .env ; appelé par post-install.bat, install.bat, demarrer.bat
