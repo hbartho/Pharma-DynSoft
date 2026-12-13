@@ -220,8 +220,12 @@ begin
     for P := 0 to GetArrayLength(Lines) - 1 do
       if (Pos('OK|', Lines[P]) = 1) or (Pos('ERR|', Lines[P]) = 1) or (Pos('NET|', Lines[P]) = 1) then Line := Lines[P];
   if Line = '' then begin
-    Result := MsgBox('Impossible de vérifier le jeton enregistré en base (serveur local arrêté ou Docker Desktop non lancé).' + #13#10#13#10 +
-      'Continuer quand même ? (le jeton sera vérifié au démarrage du serveur)', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+    MsgBox('Serveur local arrêté : impossible de vérifier le jeton enregistré en base.' + #13#10#13#10 +
+      '1. Lancez Docker Desktop et attendez qu''il soit prêt.' + #13#10 +
+      '2. Démarrez le serveur (raccourci « Démarrer le serveur »).' + #13#10 +
+      '3. Cliquez à nouveau sur Suivant.' + #13#10#13#10 +
+      'Vous pouvez aussi saisir le jeton de synchronisation dans la case prévue.', mbError, MB_OK);
+    Result := False;
     exit;
   end;
   P := Pos('|', Line);
@@ -230,9 +234,10 @@ begin
   if Kind = 'OK' then begin
     StringChangeEx(Rest, '|', '  ·  ', True);
     MsgBox('Jeton enregistré en base validé sur le cloud : ' + Rest, mbInformation, MB_OK);
-  end else if Kind = 'NET' then
-    Result := MsgBox(Rest + #13#10#13#10 + 'Continuer quand même ? (le jeton sera vérifié au démarrage du serveur)', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES
-  else begin
+  end else if Kind = 'NET' then begin
+    MsgBox(Rest + #13#10#13#10 + 'Vérifiez la connexion Internet de ce PC et l''adresse du cloud, puis cliquez à nouveau sur Suivant.', mbError, MB_OK);
+    Result := False;
+  end else begin
     MsgBox(Rest + #13#10#13#10 + 'Corrigez les valeurs avant de continuer.', mbError, MB_OK);
     Result := False;
   end;
@@ -264,9 +269,9 @@ begin
     Code := Http.Status;
     Body := Http.ResponseText;
   except
-    Result := MsgBox('Cloud injoignable (' + Url + ') : impossible de vérifier le jeton.' + #13#10 +
-      'Vérifiez l''adresse du cloud et la connexion Internet.' + #13#10#13#10 +
-      'Continuer quand même ? (le jeton sera vérifié au démarrage du serveur)', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+    MsgBox('Cloud injoignable (' + Url + ') : impossible de vérifier le jeton.' + #13#10#13#10 +
+      'Vérifiez la connexion Internet de ce PC et l''adresse du cloud (CLOUD_SYNC_URL), puis cliquez à nouveau sur Suivant.', mbError, MB_OK);
+    Result := False;
     exit;
   end;
   Msg := '';
