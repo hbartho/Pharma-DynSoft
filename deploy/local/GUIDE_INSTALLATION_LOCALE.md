@@ -1,6 +1,6 @@
-# DynPharma – Guide d'installation locale (sans Internet)
+# DynSoft Pharma – Guide d'installation locale (sans Internet)
 
-Ce guide explique comment installer DynPharma sur un PC de la pharmacie afin que
+Ce guide explique comment installer DynSoft Pharma sur un PC de la pharmacie afin que
 l'application fonctionne **sans connexion Internet**, accessible depuis tous les postes
 du réseau local (Wi-Fi ou câble).
 
@@ -51,78 +51,52 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
 2. Décompresser dans un dossier simple, par exemple `C:\DynPharma` ou `/opt/dynpharma`.
 3. Le pack d'installation se trouve dans `deploy/local/`.
 
-## 5. Installation et mise à jour (fichier `.env`)
+## 5. Première installation
 
-Tous les paramètres sont dans `deploy/local/.env`. **Windows** : l'installateur `.exe` les demande (4 pages) et écrit
-le `.env`. **Manuel** : `install.bat` / `./install.sh` crée `.env` depuis `env.example.txt` au premier lancement ;
-complétez-le puis relancez le script.
+1. Ouvrir le dossier `deploy/local`.
+2. Lancer `install.bat` (Windows) ou `./install.sh` (Linux). À la première exécution,
+   un fichier `.env` est créé (et ouvert dans le Bloc-notes sous Windows) puis le script s'arrête.
+3. Ouvrir `.env` avec le Bloc-notes et remplacer **toutes** les valeurs `CHANGEZ_MOI` :
 
-| Valeur | Défaut | Rôle |
-|---|---|---|
-| `POSTGRES_USER` / `POSTGRES_DB` | `postgres` | Base PostgreSQL locale (ne pas changer après la 1re installation) |
-| `APP_PORT` | `80` | Port d'accès (`http://localhost`) |
-| `UVICORN_WORKERS` | `2` | Processus serveur (1 à 8) |
-| `GITHUB_REPO` | `hbartho/Pharma-DynSoft` | Dépôt GitHub dont la dernière release donne la version affichée (format `propriétaire/dépôt`) |
-| `POSTGRES_HOST`, `POSTGRES_PORT` | `localhost`, `5432` | Écrits par défaut (dans Docker, la base est toujours le conteneur `db`) |
-| `TWO_FACTOR_SMS_PROVIDER` | `orange` | Fournisseur SMS |
-| `ORANGE_SMS_CLIENT_ID` / `_SECRET` | — | Identifiants Orange SMS (à saisir ; aucun identifiant par défaut) |
-| `ORANGE_SMS_SENDER` | `tel:+2240000` | Expéditeur SMS |
-| `JWT_SECRET_KEY` | générée si vide | Clé des sessions |
-| `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` | — | Super admin local (mot de passe 8 caractères min.) |
-| `TENANT_SCHEMA` | — | Nom de la base du commerce (ex. `t_test`) |
-| `CLOUD_SYNC_URL` | `https://dynpharmagn.com` | Adresse du cloud |
-| `CLOUD_SYNC_SLUG` / `CLOUD_SYNC_TOKEN` | — | Identifiant du commerce et jeton (DynSoft `/platform` → commerce → jeton) |
-| `CLOUD_SYNC_HOUR` | `4` | Heure de la remontée nocturne vers le cloud |
-| `CLOUD_IMPORT_ON_START` | `0` | `1` = le commerce est **réimporté depuis le cloud à chaque installation et mise à jour** (données locales remplacées par celles du cloud) ; jamais à un simple redémarrage du PC |
-| `TWO_FACTOR_SMS` | `0` | `1` = double authentification par SMS |
-| `SUPER_ADMIN_PHONE` | — | Téléphone du super admin pour la 2FA (`+224…`) |
+   | Variable | Rôle |
+   |---|---|
+   | `POSTGRES_PASSWORD` | Mot de passe de la base locale (évitez `#`, `@`, `/`, `:` et `%`) |
+   | `JWT_SECRET_KEY` | Clé secrète des sessions (longue et aléatoire, 32 caractères et plus) |
+   | `SUPERADMIN_EMAIL` | Email du super admin DynSoft créé au premier démarrage |
+   | `SUPERADMIN_PASSWORD` | Son mot de passe (8 caractères minimum) |
+   | `APP_PORT` | Port d'accès (80 par défaut → `http://IP` sans préciser de port) |
+   | `TWO_FACTOR_SMS` | Double authentification par SMS des admins : `1` = actif, `0` = désactivé (voir § Double authentification) |
 
-**Première installation** : le serveur vérifie le jeton sur le cloud (commerce connu, actif, jeton valide), importe le
-commerce dans `TENANT_SCHEMA` puis démarre (5 à 20 minutes). Si le commerce ou le jeton manque ou est refusé, l'**assistant
-web de secours** s'affiche sur `http://localhost` (pré-rempli avec le `.env`).
+   Le super admin n'est créé que si la base est vide (pas de compte super admin existant).
+4. Relancer `install.bat` / `./install.sh`. La première construction prend 5 à 15 minutes
+   (téléchargement des images Docker : Internet nécessaire **une seule fois**).
+5. Ouvrir `http://localhost` sur le PC serveur : la page de connexion s'affiche.
 
-**Base existante** : à chaque installation, mise à jour et démarrage (raccourci « Démarrer le serveur »), le script vérifie
-l'utilisateur et le nom de base réellement présents (ex. `dynpharma` d'une ancienne installation) et corrige `POSTGRES_USER` /
-`POSTGRES_DB` dans le `.env` si besoin (`fix-db-user.bat`), pour éviter une panne au démarrage.
+### Première installation ou mise à jour : détection et sécurité du `.env`
 
-**Mise à jour** (relancer le `.exe` ou le script) : **une case / valeur vide conserve la valeur existante en base** ;
-seules les valeurs saisies la remplacent. Le mot de passe du super admin est remplacé s'il est saisi avec son email.
-
-**Fin de l'installateur** : une page **Récapitulatif** liste les valeurs enregistrées (port, base, commerce, cloud, heure,
-options, super admin, SMS). Les secrets n'y apparaissent jamais (« saisi » / « inchangé »). Copie dans
-`recapitulatif-installation.txt` (dossier d'installation).
-
-**À chaque installation / mise à jour** :
-- le mot de passe du rôle PostgreSQL est réaligné sur le secret Docker (au premier contrôle de santé de la base) : plus de
-  « password authentication failed » si le secret a été régénéré ou repris d'une ancienne installation ;
-- un **super admin déjà présent en base est conservé** (`SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` ne servent qu'à la 1re création) ;
-- `CLOUD_IMPORT_ON_START=1` : le commerce est réimporté depuis le cloud (1re installation comme mise à jour) ;
-- la **synchro cloud est toujours testée** (jeton déchiffré en base) ; le résultat (« Synchro cloud opérationnelle » ou
-  « ÉCHEC synchro cloud : … ») est affiché en fin d'installation et noté dans `install.log`.
-
-**Après une installation réussie**, les valeurs sensibles (`JWT_SECRET_KEY`, `SUPERADMIN_PASSWORD`, `CLOUD_SYNC_TOKEN`,
-`ORANGE_SMS_CLIENT_ID`, `ORANGE_SMS_CLIENT_SECRET`, `SUPER_ADMIN_PHONE`) sont **chiffrées en base puis effacées du `.env`**.
-Les réglages restent modifiables dans **Paramètres → Serveur local** (admin).
-
-### Secrets et chiffrement
-
-- Le mot de passe PostgreSQL et la clé maître de chiffrement sont **générés au premier démarrage dans Docker**
-  (volume `dynpharma_secrets`, service `secrets-init`) : aucun fichier sur le disque local, rien à copier.
-  Une ancienne installation avec un dossier `secrets\` est reprise automatiquement dans le volume, puis le dossier est supprimé.
-- En base, les paramètres sensibles (`JWT_SECRET_KEY`, `CLOUD_SYNC_TOKEN`, identifiants Orange SMS, téléphone du super admin)
-  sont **chiffrés** avec cette clé. Les codes OTP ne sont jamais stockés en clair.
-- **Attention** : la clé disparaît si Docker est réinitialisé (Docker Desktop → *Troubleshoot* → *Reset to factory defaults*
-  ou *Clean / Purge data*, désinstallation de Docker Desktop, réinstallation de Windows / WSL, `docker volume prune`,
-  `docker compose down -v`, désinstallation avec « supprimer la base »). La base locale disparaît alors en même temps :
-  réinstallez avec l'installateur (jeton du commerce) ; les données reviennent du cloud (dernière synchronisation).
-  Une sauvegarde `backups\*.dump` restaurée sur une nouvelle installation garde les données, mais les paramètres chiffrés
-  sont à ressaisir dans l'installateur (jeton, SMS…).
+- `install.bat` / `install.sh` démarrent d'abord la base de données puis **vérifient dans la base**
+  si une installation existe (table `local_settings`, ou pharmacie déjà importée). Ce n'est plus la
+  présence d'un dossier ou d'un fichier qui décide : base joignable et installée → **mise à jour**,
+  sinon → **première installation**.
+- Une première installation exige `CLOUD_IMPORT_ON_START=1` ainsi que `TENANT_SCHEMA`, `CLOUD_SYNC_URL`,
+  `CLOUD_SYNC_SLUG` et `CLOUD_SYNC_TOKEN` : les données de la pharmacie sont importées depuis le cloud.
+  Si l'import échoue (jeton, pharmacie, Internet), **l'installation est abandonnée** : corrigez le `.env`
+  et relancez.
+- Une fois l'installation finalisée, tous les paramètres sensibles (clé JWT, jeton cloud, identifiants
+  Orange SMS, 2FA, téléphone du super admin…) sont **enregistrés dans la base** et **retirés du `.env`**,
+  qui ne conserve que ce dont Docker a besoin pour démarrer : `POSTGRES_*`, `APP_PORT`, `UVICORN_WORKERS`,
+  `TENANT_SCHEMA`, `GITHUB_REPO`. Aux démarrages suivants, le serveur lit ses paramètres en base.
+- Pour **modifier un paramètre** plus tard (ex. activer la 2FA) : ajoutez la ligne dans `.env`
+  (`TWO_FACTOR_SMS=1`), relancez `install.bat` / `./install.sh` : la valeur est enregistrée en base puis
+  de nouveau retirée du fichier.
 
 ## 6. Créer la pharmacie
 
-La pharmacie est **créée sur le cloud** par DynSoft (`/platform` → **Nouvelle pharmacie** : nom, slug, compte admin),
-qui génère ensuite son jeton de synchronisation. Le serveur local la reçoit via l'assistant (section 5) ;
-l'admin local se connecte ensuite et crée ses employés, produits, fournisseurs…
+1. Se connecter avec le compte super admin défini dans `.env`.
+2. Aller sur `/platform` → **Nouvelle pharmacie** : nom, slug, compte admin local.
+3. L'admin local se connecte ensuite et crée ses employés, produits, fournisseurs…
+
+Si vous migrez une pharmacie existante depuis le cloud, passez directement à la section 8.
 
 ## 7. Accès depuis les autres postes
 
@@ -141,32 +115,48 @@ l'admin local se connecte ensuite et crée ses employés, produits, fournisseurs
 cloud n'est nécessaire : seul le **jeton de synchronisation** de la pharmacie est utilisé.
 
 1. Sur le cloud, le super-admin génère le jeton (`/platform` → nuage → **Générer le jeton**).
-2. Sur le serveur local, après `install.bat` / `./install.sh`, saisir l'identifiant et le jeton dans l'assistant web.
-3. Le backend importe la pharmacie : fiche, comptes des employés et toutes ses données (produits, ventes,
-   dettes…). Les autres pharmacies ne sont pas copiées. En cas d'échec, l'assistant l'indique et peut être relancé.
+2. Dans `deploy/local/.env` : `TENANT_SCHEMA=t_<slug>`, `CLOUD_SYNC_URL`, `CLOUD_SYNC_SLUG`,
+   `CLOUD_SYNC_TOKEN` et `CLOUD_IMPORT_ON_START=1` (obligatoire), puis `install.bat` / `./install.sh`.
+3. Au premier démarrage, le backend importe la pharmacie : fiche, comptes des employés et toutes ses
+   données (produits, ventes, dettes…). Les autres pharmacies ne sont pas copiées. En cas d'échec,
+   l'installation est abandonnée.
 4. Pour remplacer plus tard les données locales par celles du cloud : `importer-depuis-cloud.bat`.
 
 Après l'import, les employés se connectent avec leurs mots de passe habituels.
 
-## 9. Serveur dédié à une seule pharmacie
+## 9. Dédier le serveur à une seule pharmacie (`TENANT_SCHEMA`)
 
-Un serveur local est **toujours dédié à la pharmacie choisie dans l'assistant** : son schéma (`t_<slug>`) est
-renvoyé par le cloud lors de la vérification du jeton et mémorisé en base (`TENANT_SCHEMA`) — plus rien à saisir.
-Effets : toutes les connexions utilisent ce schéma, les comptes d'autres pharmacies ne peuvent pas se connecter,
-la création / suppression de pharmacies depuis `/platform` est bloquée. Pour changer de pharmacie : désinstaller
-(suppression de la base) puis réinstaller.
+Par défaut, le serveur local se comporte comme le cloud : chaque utilisateur est routé vers
+sa pharmacie (`public` pour la pharmacie historique, `t_<slug>` pour les autres).
+
+Si ce PC ne sert **qu'une seule pharmacie**, indiquez son schéma dans `.env` :
+
+```
+TENANT_SCHEMA=t_noormin
+```
+
+Effets :
+- toutes les connexions et toutes les opérations utilisent ce schéma, quel que soit le compte ;
+- les comptes d'autres pharmacies présents dans une sauvegarde importée ne peuvent plus se connecter ;
+- la création / suppression de pharmacies depuis `/platform` est bloquée sur ce serveur ;
+- si le schéma n'existe pas encore, il est créé (vide) au démarrage.
+
+Trouver le nom du schéma : `/platform` (colonne « Schéma ») ou `t_` + slug de la pharmacie ;
+`public` pour la pharmacie historique. Après modification de `.env` : `docker compose up -d`.
+
+Pour un **nouveau** serveur sans migration : laissez `TENANT_SCHEMA` vide, créez la pharmacie
+depuis `/platform`, puis renseignez `TENANT_SCHEMA=t_<slug>` et relancez.
 
 ## 10. Sauvegardes (indispensable)
 
-- **Automatique** : le serveur sauvegarde lui-même toute la base chaque nuit (3h par défaut) dans
-  `deploy/local/backups/dynpharma_AAAAMMJJ_HHMM.dump` et supprime les fichiers de plus de **30 jours**.
-  Dans **Paramètres → Serveur local** (admin) : dernière sauvegarde, prochaine, erreurs éventuelles,
-  bouton **Sauvegarder maintenant** et réglage de l'heure. Si le PC était éteint à l'heure prévue,
-  la sauvegarde part dès le démarrage suivant.
-- Manuel : `backup.bat` / `./backup.sh` crée le même type de fichier.
-- Copier régulièrement le dossier `backups/` **et** le dossier `secrets/` sur une clé USB ou un disque externe
-  (une sauvegarde sans `secrets/master_key` oblige à ressaisir la liaison cloud à la restauration).
+- `backup.bat` / `./backup.sh` crée `backups/dynpharma_AAAAMMJJ_HHMM.dump` (les 30 dernières
+  sont conservées sous Linux).
+- Copier régulièrement le dossier `backups/` sur une clé USB ou un disque externe.
 - Restaurer : `restore.bat backups\fichier.dump` ou `./restore.sh backups/fichier.dump`.
+
+Automatiser (Windows) : Planificateur de tâches → tâche quotidienne 20h → programme
+`C:\DynPharma\deploy\local\backup.bat`.
+Automatiser (Linux) : `crontab -e` puis `0 20 * * * /opt/dynpharma/deploy/local/backup.sh`.
 
 ## 11. Exploitation quotidienne
 
@@ -197,7 +187,7 @@ Le journal affiche `Migrations BD : {... 'upgraded' ...}`. Aucune opération man
 | Accès impossible depuis une caisse | Mauvaise IP, Wi-Fi différent, ou pare-feu Windows (port 80) |
 | « Mot de passe incorrect » après migration | Vérifier que l'import s'est terminé (`docker compose logs backend`) |
 | Disque plein | Supprimer les anciens fichiers dans `backups/` |
-| Port 80 déjà utilisé | Mettre `APP_PORT=8080` dans `deploy/local/.env` (ou dans l'installateur) puis relancer ; accès via `http://IP:8080` |
+| Port 80 déjà utilisé | Changer `APP_PORT=8080` dans `.env` puis relancer `install` ; accès via `http://IP:8080` |
 
 ## 13. Synchronisation automatique vers le cloud DynSoft
 
@@ -210,9 +200,15 @@ sert à DynSoft (statistiques, consultation) et passe en **consultation seule**.
 
 1. Sur le cloud, le super-admin ouvre `/platform`, clique sur l'icône nuage de la pharmacie
    puis **Générer le jeton** : un bloc de 4 lignes s'affiche (à copier immédiatement).
-2. Sur le serveur local, ces informations sont celles saisies dans l'assistant d'installation : la remontée nocturne
-   est active dès la fin de l'installation (heure réglable dans **Paramètres → Serveur local**).
-3. Vérifier dans **Paramètres** (admin) : la carte « Synchronisation vers DynSoft cloud »
+2. Sur le serveur local, coller ces lignes dans `deploy/local/.env` :
+   ```
+   CLOUD_SYNC_URL=https://adresse-du-cloud
+   CLOUD_SYNC_SLUG=noormin
+   CLOUD_SYNC_TOKEN=le-jeton
+   CLOUD_SYNC_HOUR=2
+   ```
+3. Relancer : `docker compose up -d`.
+4. Vérifier dans **Paramètres** (admin) : la carte « Synchronisation vers DynSoft cloud »
    affiche la dernière réussite ; le bouton **Synchroniser maintenant** force un envoi.
 
 Fonctionnement : première synchronisation complète, puis chaque nuit seulement ce qui a
@@ -235,30 +231,31 @@ peut en récupérer une copie **avec le seul jeton de synchronisation** (aucun a
 base cloud n'est nécessaire). Seuls le schéma `t_<slug>` de la pharmacie, sa fiche et l'annuaire
 de ses comptes sont copiés — jamais les autres pharmacies du schéma `public`.
 
-- Automatique : réalisé par l'assistant d'installation (première installation) ; au démarrage, si le schéma local est vide,
+- Automatique : `CLOUD_IMPORT_ON_START=1` dans `.env` → au démarrage, si le schéma local est vide,
   le backend importe la pharmacie (c'est ce que fait l'installateur Windows `.exe`).
 - Manuel / remplacement : `importer-depuis-cloud.bat` (les données locales sont remplacées).
 
 ## Installateur Windows (.exe)
 
-`deploy/windows/` contient un script Inno Setup qui produit `Setup-DynPharma-DynShop-<version>.exe`
-(port ; génération des secrets ; `docker compose up` ; ouverture de l'assistant web pour la pharmacie et le jeton cloud ;
-raccourcis ; mise à jour et désinstallation — aucun secret écrit dans un fichier). Il est compilé automatiquement par
+`deploy/windows/` contient un script Inno Setup qui produit `Setup-DynSoftPharma-<version>.exe`
+(assistant : pharmacie, super-admin, jeton cloud, port ; génération du `.env` ; `docker compose up`
+; import cloud ; raccourcis ; mise à jour et désinstallation). Il est compilé automatiquement par
 GitHub Actions à chaque tag `v*` (voir `deploy/windows/README.md`). Docker Desktop reste le seul prérequis.
 
 ## Double authentification par SMS (2FA)
 
 La connexion des **administrateurs** (et du super admin) peut exiger un code à 6 chiffres envoyé par SMS
-après le mot de passe. Elle se règle dans **Paramètres → Serveur local** (admin) :
+après le mot de passe. Elle se règle dans `deploy/local/.env` :
 
-| Réglage | Valeur |
+| Variable | Valeur |
 |---|---|
-| Double authentification SMS | activée / désactivée (défaut) |
-| Orange SMS — Client ID / Client secret | Identifiants de l'application Orange SMS (fournis par DynSoft), **chiffrés en base**, jamais réaffichés |
-| Expéditeur SMS Orange | Expéditeur autorisé Orange (`tel:+224…`) |
-| Téléphone super-admin | Numéro du super admin local (`+224…`), sinon il se connecte sans 2FA |
+| `TWO_FACTOR_SMS` | `1` = actif, `0` = désactivé (défaut) |
+| `TWO_FACTOR_SMS_PROVIDER` | `orange` (Orange SMS Guinée, défaut) ou `console` (le code est écrit dans les journaux du serveur — tests uniquement) |
+| `ORANGE_SMS_CLIENT_ID` / `ORANGE_SMS_CLIENT_SECRET` | Identifiants de l'application Orange SMS — **préremplis avec le compte DynSoft** |
+| `ORANGE_SMS_SENDER` | Expéditeur autorisé Orange — **prérempli** |
+| `SUPER_ADMIN_PHONE` | Numéro du super admin local (`+224…`), sinon il se connecte sans 2FA |
 
 Chaque administrateur doit avoir un **numéro de téléphone** renseigné dans *Gestion des utilisateurs* ;
-sans numéro, il se connecte sans second facteur. Les réglages sont appliqués au prochain redémarrage du serveur
-(`demarrer.bat` ou `docker compose restart backend`).
+sans numéro, il se connecte sans second facteur. Les valeurs sont enregistrées en base à l'installation (puis retirées du `.env`) ; pour changer un réglage,
+remettez la ligne dans `.env` et relancez `install.bat` / `./install.sh`.
 Sur l'écran du code, la case « Se souvenir de cet appareil 30 jours » évite de ressaisir le code sur ce poste.

@@ -2,8 +2,7 @@
 # Restaure une sauvegarde (.dump) dans la base locale. Usage : ./restore.sh backups/dynpharma_XXXX.dump
 set -e
 cd "$(dirname "$0")"
-[ -f .env ] && { set -a; . ./.env; set +a; }
-POSTGRES_USER=${POSTGRES_USER:-dynpharma}; POSTGRES_DB=${POSTGRES_DB:-dynpharma}
+set -a; . ./.env; set +a
 
 if [ -z "$1" ] || [ ! -f "$1" ]; then
   echo "Usage : ./restore.sh backups/<fichier>.dump"

@@ -1,61 +1,19 @@
 name: dynpharma
 
-# Paramètres : deploy/local/.env (installateur .exe, ou copie de env.example.txt). Les valeurs sensibles sont copiées chiffrées en base
-# puis effacées du .env ; une valeur vide conserve la valeur en base.
-# Mot de passe BD et clé maître : générés au 1er démarrage dans le volume Docker « dynpharma_secrets » (aucun fichier sur le disque local).
-
 services:
-  secrets-init:
-    image: postgres:17-alpine
-    restart: "no"
-    environment:
-      LEGACY_DB_PASSWORD: ${POSTGRES_PASSWORD:-}
-      LEGACY_MASTER_KEY: ${LOCAL_MASTER_KEY:-}
-    volumes:
-      - secrets:/secrets
-    entrypoint:
-      - /bin/sh
-      - -c
-      - |
-        set -e
-        umask 077
-        if [ -d /legacy ]; then
-          for f in db_password master_key; do
-            if [ ! -s /secrets/$$f ] && [ -s /legacy/$$f ]; then cp /legacy/$$f /secrets/$$f; echo "$$f repris depuis l'ancien dossier secrets"; fi
-          done
-        fi
-        if [ -n "$$LEGACY_DB_PASSWORD" ] && [ ! -s /secrets/db_password ]; then printf '%s' "$$LEGACY_DB_PASSWORD" > /secrets/db_password; fi
-        if [ -n "$$LEGACY_MASTER_KEY" ] && [ ! -s /secrets/master_key ]; then printf '%s' "$$LEGACY_MASTER_KEY" > /secrets/master_key; fi
-        for f in db_password master_key; do
-          if [ ! -s /secrets/$$f ]; then head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /secrets/$$f; echo "$$f généré"; fi
-        done
-        chmod 444 /secrets/db_password /secrets/master_key
-
   db:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
-      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      POSTGRES_USER: ${POSTGRES_USER:-dynpharma}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-dynpharma}
       TZ: Africa/Conakry
     volumes:
-      - secrets:/run/secrets:ro
       - pgdata:/var/lib/postgresql/data
       - ./backups:/backups
-    depends_on:
-      secrets-init:
-        condition: service_completed_successfully
     healthcheck:
-      # Prête + mot de passe du rôle aligné sur le secret Docker (base existante, secret régénéré ou repris) : évite
-      # « password authentication failed » au démarrage du backend après une installation / mise à jour
-      test:
-        - CMD-SHELL
-        - |
-          pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" || exit 1
-          [ -f /tmp/.pw_synced ] && exit 0
-          echo "ALTER ROLE \"$$POSTGRES_USER\" PASSWORD :'pw';" | psql -v ON_ERROR_STOP=1 -v pw="$$(cat /run/secrets/db_password)" -U "$$POSTGRES_USER" -d postgres -q >/dev/null 2>&1 && touch /tmp/.pw_synced
-          exit 0
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dynpharma} -d ${POSTGRES_DB:-dynpharma}"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -64,26 +22,33 @@ services:
     build:
       context: ../../backend
     restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
     environment:
-      # Valeurs imposées par Docker (prioritaires sur le .env) : la base est le conteneur « db »
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
-      MASTER_KEY_FILE: /run/secrets/master_key
-      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      POSTGRES_USER: ${POSTGRES_USER:-dynpharma}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-dynpharma}
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       DATABASE_TYPE: postgresql
-      LOCAL_SERVER: "1"
-      DEFAULT_CLOUD_URL: https://dynpharmagn.com
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      SECRET_KEY: ${JWT_SECRET_KEY}
+      CORS_ORIGINS: "*"
+      SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL}
+      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD}
+      TENANT_SCHEMA: ${TENANT_SCHEMA:-}
+      CLOUD_SYNC_URL: ${CLOUD_SYNC_URL:-}
+      CLOUD_SYNC_SLUG: ${CLOUD_SYNC_SLUG:-}
+      CLOUD_SYNC_TOKEN: ${CLOUD_SYNC_TOKEN:-}
+      CLOUD_SYNC_HOUR: ${CLOUD_SYNC_HOUR:-2}
+      CLOUD_IMPORT_ON_START: ${CLOUD_IMPORT_ON_START:-0}
       GITHUB_REPO: ${GITHUB_REPO:-hbartho/Pharma-DynSoft}
-      BACKUP_DIR: /backups
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-2}
+      TWO_FACTOR_ENABLED: ${TWO_FACTOR_SMS:-0}
+      TWO_FACTOR_SMS_PROVIDER: ${TWO_FACTOR_SMS_PROVIDER:-orange}
+      ORANGE_SMS_CLIENT_ID: ${ORANGE_SMS_CLIENT_ID:-kxUn4ks5T9zzcF6eg5otaqhvDU58xXyA}
+      ORANGE_SMS_CLIENT_SECRET: ${ORANGE_SMS_CLIENT_SECRET:-TxbRz2vlndi9NqXeprfkvsp5s6lXx0keoT4co2NL4IuQ}
+      ORANGE_SMS_SENDER: ${ORANGE_SMS_SENDER:-tel:+2240000}
+      SUPER_ADMIN_PHONE: ${SUPER_ADMIN_PHONE:-}
       TZ: Africa/Conakry
-    volumes:
-      - ./backups:/backups
-      - secrets:/run/secrets:ro
     depends_on:
       db:
         condition: service_healthy
@@ -101,4 +66,3 @@ services:
 
 volumes:
   pgdata:
-  secrets:

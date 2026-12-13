@@ -64,12 +64,12 @@ def main():
             UserDirectory.is_super_admin.is_(True)
         ).first() is not None
 
-    email = (os.environ.get("SUPERADMIN_EMAIL") or "").strip().lower()
-    password = os.environ.get("SUPERADMIN_PASSWORD") or ""
     if has_super_admin:
-        print("Super admin déjà présent en base : conservé (SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD ignorés)")
+        print("Super admin déjà présent : aucun compte créé")
         return
 
+    email = (os.environ.get("SUPERADMIN_EMAIL") or "").strip().lower()
+    password = os.environ.get("SUPERADMIN_PASSWORD") or ""
     if not email or len(password) < 8:
         print("SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD (8 caractères min.) absents : super admin non créé")
         return
