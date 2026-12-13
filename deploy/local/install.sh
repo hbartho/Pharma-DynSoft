@@ -46,6 +46,11 @@ if ! docker compose exec -T db pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2
   echo "La base de données ne répond pas (mot de passe POSTGRES_PASSWORD changé après une première installation ?)."
   exit 1
 fi
+# Mot de passe PostgreSQL aligné sur POSTGRES_PASSWORD du .env (évite « Base non prête » si la base existait déjà)
+if ! docker compose exec -T db sh < sync-db-password.sh; then
+  echo "ECHEC : impossible d'appliquer POSTGRES_PASSWORD (vide dans .env, ou POSTGRES_USER / POSTGRES_DB différents de la base existante)."
+  exit 1
+fi
 
 # Installation uniquement (mode mise à jour en veille) : CLOUD_IMPORT_ON_START=1 → import du cloud, 0 → pas d'import
 MODE=install

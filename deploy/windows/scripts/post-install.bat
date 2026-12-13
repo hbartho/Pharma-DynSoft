@@ -50,6 +50,10 @@ timeout /t 2 /nobreak >nul
 goto waitdb
 :dbok
 
+REM Mot de passe PostgreSQL : aligne sur POSTGRES_PASSWORD du .env (evite "Base non prete" si la base existait deja)
+docker compose exec -T db sh < sync-db-password.sh >> "%LOG%" 2>&1
+if errorlevel 1 (echo Echec alignement mot de passe PostgreSQL >> "%LOG%" & echo Mot de passe de la base impossible a appliquer : POSTGRES_PASSWORD vide ou POSTGRES_USER / POSTGRES_DB differents de la base existante. > "%STATUS%" & exit /b 1)
+
 REM Installation uniquement (mode mise a jour en veille) : CLOUD_IMPORT_ON_START=1 import du cloud, 0 pas d'import
 set MODE=install
 echo Mode : installation, CLOUD_IMPORT_ON_START=%CLOUD_IMPORT_ON_START% >> "%LOG%"

@@ -88,6 +88,9 @@ sudo usermod -aG docker $USER   # puis se déconnecter / reconnecter
 - `CLOUD_IMPORT_ON_START=0` : aucun import, les données locales sont conservées ; seuls les paramètres du `.env` sont appliqués.
 - Un simple redémarrage du PC (`.env` déjà réduit) ne contacte pas le cloud et ne modifie rien.
 - Base Docker existante : ses accès PostgreSQL (`POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` du `.env`) sont repris.
+  L'installation (et le raccourci « Démarrer le serveur ») **réaligne le mot de passe** de la base sur `POSTGRES_PASSWORD`
+  du `.env` : un mot de passe changé ne bloque plus le backend (« Base non prête »).
+- Le `.env` n'est **réduit qu'à la fin**, une fois l'installation réussie (paramètres enregistrés en base) ; en cas d'échec il reste complet.
   Si l'import échoue (jeton, pharmacie, Internet), **l'installation est abandonnée** : corrigez le `.env`
   et relancez.
 - Une fois l'installation finalisée, tous les paramètres sensibles (clé JWT, jeton cloud, identifiants

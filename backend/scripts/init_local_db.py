@@ -20,7 +20,11 @@ def wait_for_db(engine, retries: int = 30):
                 conn.execute(text("SELECT 1"))
             return
         except Exception as e:
-            print(f"Base non prête ({attempt}/{retries}) : {e.__class__.__name__}")
+            reason = str(getattr(e, "orig", None) or e).strip().splitlines()[0][:160]
+            print(f"Base non prête ({attempt}/{retries}) : {reason}")
+            if "password authentication failed" in reason or "does not exist" in reason:
+                raise SystemExit("Accès PostgreSQL refusé : POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB du .env ne correspondent "
+                                 "pas à la base existante. Relancez l'installation (elle réaligne le mot de passe).")
             time.sleep(2)
     raise SystemExit("Impossible de joindre PostgreSQL")
 
