@@ -27,6 +27,7 @@ SENSITIVE_KEYS = ("JWT_SECRET_KEY", "CLOUD_SYNC_TOKEN", "ORANGE_SMS_CLIENT_ID", 
 INSTALLED_KEY = "INSTALLED_AT"
 
 _cache: Optional[Dict[str, str]] = None
+_warned = set()
 
 
 def _engine():
@@ -64,7 +65,10 @@ def _load() -> Dict[str, str]:
         try:
             values[k] = secret_box.decrypt(v)
         except RuntimeError as e:
-            logger.error(f"Paramètre '{k}' illisible : {e}. Si le fichier secrets/master_key a été perdu, réinstallez depuis le cloud.")
+            if k not in _warned:
+                _warned.add(k)
+                logger.error(f"Paramètre '{k}' illisible : {e}. Relancez l'installation avec cette valeur dans le .env "
+                             "(ou ressaisissez-la dans Paramètres → Serveur local) : elle sera rechiffrée avec la clé actuelle.")
             values[k] = ""
     _cache = values
     return values
@@ -109,9 +113,12 @@ def set_value(key: str, value: str):
 
 def persist_from_env() -> int:
     """Copie en base toutes les clés gérées présentes (non vides) dans l'environnement (1re installation ou installation relancée)."""
-    if is_installed() and not install_run():
-        return 0
     n = 0
+    if not get("JWT_SECRET_KEY"):  # absent ou illisible (clé de chiffrement changée) : nouveau secret, les sessions sont à rouvrir
+        set_value("JWT_SECRET_KEY", (os.environ.get("JWT_SECRET_KEY") or "").strip() or secrets.token_urlsafe(48))
+        n += 1
+    if is_installed() and not install_run():
+        return n
     for key in MANAGED_KEYS:
         value = (os.environ.get(key) or "").strip()
         if value:
@@ -120,9 +127,6 @@ def persist_from_env() -> int:
     two_fa = (os.environ.get("TWO_FACTOR_SMS") or "").strip()
     if two_fa and not (os.environ.get("TWO_FACTOR_ENABLED") or "").strip():
         set_value("TWO_FACTOR_ENABLED", "1" if two_fa.lower() in ("1", "true", "yes", "on", "o", "oui") else "0")
-        n += 1
-    if not get("JWT_SECRET_KEY"):
-        set_value("JWT_SECRET_KEY", secrets.token_urlsafe(48))
         n += 1
     return n
 
