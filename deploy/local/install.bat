@@ -142,8 +142,7 @@ if not "%INSTALLED%"=="" (
 ) else (
   echo DynPharma - DynShop est demarre mais le commerce n'est pas encore installe.
   echo   ^> .env incomplet ou refuse par le cloud ^(voir : docker compose logs backend^).
-  echo   ^> Corrigez le .env puis relancez install.bat, ou terminez dans l'assistant web.
-  start http://localhost:%APP_PORT%
+  echo   ^> Corrigez le .env puis relancez install.bat.
 )
 echo   Sur ce PC : http://localhost:%APP_PORT%
 echo   Depuis un autre poste du reseau : http://ADRESSE_IP_DE_CE_PC:%APP_PORT%   (voir ipconfig)

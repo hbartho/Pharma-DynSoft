@@ -1311,3 +1311,5 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - 2026-12-18 : synchro hors ligne automatique ignorée sans session (ou compte plateforme) : plus de rafale de 403 dans le journal backend après installation.
 
 - 2026-12-18 : page de connexion : « Version X · installée le JJ/MM/AAAA à HH:MM » (`login-app-version`) — version = package.json (tag du .exe), date = /version.txt (APP_BUILD, serveur local uniquement).
+
+- 2026-12-18 : installation simplifiée : jeton du .env validé par le cloud → valeurs non vides du .env remplacent la base ; assistant web en veille (`SETUP_ASSISTANT=1` pour le réactiver) ; entrypoint sans boucle assistant (commerce non installé : message au journal, serveur démarré).

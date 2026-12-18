@@ -10,7 +10,7 @@ Produit `Setup-DynPharma-DynShop-<version>.exe` qui installe de bout en bout le 
    = valeur existante conservée (en base). Le `.env` est écrit dans `deploy\local`.
 3. Copie le code dans `C:\DynSoftPharma`, le mot de passe de la base et la clé de chiffrement sont générés dans Docker (volume `dynpharma_secrets`), lance
    `docker compose build` puis `docker compose up -d --force-recreate --remove-orphans` (ancien conteneur sur le port arrêté, version servie vérifiée). 1re installation : vérification du jeton sur le cloud puis import du commerce
-   (assistant web de secours si une valeur manque ou est refusée).
+   (valeur manquante ou refusée : l'installation s'arrête ; l'assistant web est en veille).
 4. Une fois installé : les valeurs sensibles sont chiffrées en base puis **effacées du `.env`**.
 5. Fin d'installation : **récapitulatif** des valeurs enregistrées (secrets jamais affichés : « saisi » / « inchangé »),
    aussi enregistré dans `C:\DynSoftPharma\recapitulatif-installation.txt`.

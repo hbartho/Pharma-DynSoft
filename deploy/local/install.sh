@@ -108,7 +108,7 @@ if [ -n "$(installed)" ]; then
 else
   echo "DynPharma - DynShop est démarré mais le commerce n'est pas encore installé."
   echo "  → .env incomplet ou refusé par le cloud (voir : docker compose logs backend)."
-  echo "  → Corrigez le .env puis relancez ./install.sh, ou terminez dans l'assistant web : http://localhost:${PORT}"
+  echo "  → Corrigez le .env puis relancez ./install.sh."
 fi
 echo "  Sur ce PC        : http://localhost:${PORT}"
 [ -n "$IP" ] && echo "  Depuis un autre poste du réseau : http://${IP}:${PORT}"

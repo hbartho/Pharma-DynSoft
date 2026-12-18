@@ -164,13 +164,13 @@ def auto_install() -> int:
         return 0
     missing = [k for k in ("CLOUD_SYNC_URL", "CLOUD_SYNC_SLUG", "CLOUD_SYNC_TOKEN", "TENANT_SCHEMA") if not (os.environ.get(k) or "").strip()]
     if missing:
-        print(f"Installation automatique impossible ({', '.join(missing)} vide dans le .env) : assistant web de secours")
+        print(f"Installation automatique impossible ({', '.join(missing)} vide dans le .env)")
         return 1
     problems = _check_cloud_access()
     if problems:
         for p in problems:
             print(f"ERREUR : {p}")
-        print("Installation automatique abandonnée : corrigez le .env ou utilisez l'assistant web")
+        print("Installation automatique abandonnée : corrigez le .env puis relancez l'installation")
         return 1
     local_settings.persist_from_env()
     for key, default in (("CLOUD_SYNC_HOUR", "4"), ("CLOUD_SYNC_NUM", "1"), ("CLOUD_IMPORT_ON_START", "0"), ("TWO_FACTOR_SMS_PROVIDER", "orange"),
@@ -179,7 +179,7 @@ def auto_install() -> int:
             local_settings.set_value(key, default)
     rc = subprocess.call([sys.executable, os.path.join(os.path.dirname(__file__), "import_from_cloud.py"), "--force"])
     if rc != 0:
-        print("Import depuis le cloud échoué : assistant web de secours")
+        print("Import depuis le cloud échoué : relancez l'installation")
         return 1
     local_settings.mark_installed()
     print("Installation automatique terminée")

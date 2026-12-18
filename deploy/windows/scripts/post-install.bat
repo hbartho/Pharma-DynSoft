@@ -105,5 +105,5 @@ if not "%INSTALLED%"=="" (
   exit /b 0
 )
 docker compose logs --no-color --tail 30 backend >> "%LOG%" 2>&1
-echo Le serveur est demarre mais le commerce n'est pas installe ^(valeurs manquantes ou refusees par le cloud, voir install.log^). Terminez dans l'assistant du navigateur ^(http://localhost:%APP_PORT%^) ou relancez l'installateur avec les bonnes valeurs. > "%STATUS%"
+echo Le serveur est demarre mais le commerce n'est pas installe ^(valeurs manquantes ou refusees par le cloud, voir install.log^). Relancez l'installateur avec les bonnes valeurs. > "%STATUS%"
 exit /b 0

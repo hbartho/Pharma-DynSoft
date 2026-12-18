@@ -113,10 +113,14 @@ Les réglages restent modifiables dans **Paramètres → Serveur local** (admin)
   Une sauvegarde `backups\*.dump` restaurée sur une nouvelle installation garde les données, mais les paramètres chiffrés
   sont à ressaisir dans l'installateur (jeton, SMS…).
 
+> **Règle d'installation** : si le jeton du `.env` (ou de l'installateur) est validé par le cloud, **toutes les valeurs non vides du `.env`
+> remplacent celles de la base** ; une valeur vide conserve celle de la base. Jeton vide ou refusé, cloud injoignable : l'installation s'arrête.
+> L'assistant d'installation dans le navigateur est **en veille** (réactivable avec `SETUP_ASSISTANT=1`).
+
 ## 6. Créer la pharmacie
 
 La pharmacie est **créée sur le cloud** par DynSoft (`/platform` → **Nouvelle pharmacie** : nom, slug, compte admin),
-qui génère ensuite son jeton de synchronisation. Le serveur local la reçoit via l'assistant (section 5) ;
+qui génère ensuite son jeton de synchronisation. Le serveur local la reçoit à l'installation (section 5) ;
 l'admin local se connecte ensuite et crée ses employés, produits, fournisseurs…
 
 ## 7. Accès depuis les autres postes
@@ -136,16 +140,16 @@ l'admin local se connecte ensuite et crée ses employés, produits, fournisseurs
 cloud n'est nécessaire : seul le **jeton de synchronisation** de la pharmacie est utilisé.
 
 1. Sur le cloud, le super-admin génère le jeton (`/platform` → nuage → **Générer le jeton**).
-2. Sur le serveur local, après `install.bat` / `./install.sh`, saisir l'identifiant et le jeton dans l'assistant web.
+2. Sur le serveur local, après `install.bat` / `./install.sh`, renseigner l'identifiant et le jeton dans le `.env` (ou dans l'installateur `.exe`).
 3. Le backend importe la pharmacie : fiche, comptes des employés et toutes ses données (produits, ventes,
-   dettes…). Les autres pharmacies ne sont pas copiées. En cas d'échec, l'assistant l'indique et peut être relancé.
+   dettes…). Les autres pharmacies ne sont pas copiées. En cas d'échec, l'installation s'arrête avec un message et peut être relancée.
 4. Pour remplacer plus tard les données locales par celles du cloud : `importer-depuis-cloud.bat`.
 
 Après l'import, les employés se connectent avec leurs mots de passe habituels.
 
 ## 9. Serveur dédié à une seule pharmacie
 
-Un serveur local est **toujours dédié à la pharmacie choisie dans l'assistant** : son schéma (`t_<slug>`) est
+Un serveur local est **toujours dédié à la pharmacie choisie à l'installation** : son schéma (`t_<slug>`) est
 renvoyé par le cloud lors de la vérification du jeton et mémorisé en base (`TENANT_SCHEMA`) — plus rien à saisir.
 Effets : toutes les connexions utilisent ce schéma, les comptes d'autres pharmacies ne peuvent pas se connecter,
 la création / suppression de pharmacies depuis `/platform` est bloquée. Pour changer de pharmacie : désinstaller
@@ -236,14 +240,14 @@ peut en récupérer une copie **avec le seul jeton de synchronisation** (aucun a
 base cloud n'est nécessaire). Seuls le schéma `t_<slug>` de la pharmacie, sa fiche et l'annuaire
 de ses comptes sont copiés — jamais les autres pharmacies du schéma `public`.
 
-- Automatique : réalisé par l'assistant d'installation (première installation) ; au démarrage, si le schéma local est vide,
+- Automatique : réalisé à la première installation ; au démarrage, si le schéma local est vide,
   le backend importe la pharmacie (c'est ce que fait l'installateur Windows `.exe`).
 - Manuel / remplacement : `importer-depuis-cloud.bat` (les données locales sont remplacées).
 
 ## Installateur Windows (.exe)
 
 `deploy/windows/` contient un script Inno Setup qui produit `Setup-DynPharma-DynShop-<version>.exe`
-(port ; génération des secrets ; `docker compose up` ; ouverture de l'assistant web pour la pharmacie et le jeton cloud ;
+(port ; génération des secrets ; `docker compose up` ; saisie du commerce et du jeton cloud, vérifiés sur le cloud ;
 raccourcis ; mise à jour et désinstallation — aucun secret écrit dans un fichier). Il est compilé automatiquement par
 GitHub Actions à chaque tag `v*` (voir `deploy/windows/README.md`). Docker Desktop reste le seul prérequis.
 

@@ -43,7 +43,8 @@ def is_local_server() -> bool:
 
 
 def needs_setup() -> bool:
-    return is_local_server() and not local_settings.is_installed()
+    # Assistant web en veille : l'installation passe par le .env / l'installateur (SETUP_ASSISTANT=1 pour le réactiver)
+    return os.environ.get("SETUP_ASSISTANT") == "1" and is_local_server() and not local_settings.is_installed()
 
 
 class CloudCredentials(BaseModel):
