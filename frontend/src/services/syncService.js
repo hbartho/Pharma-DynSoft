@@ -13,6 +13,7 @@ import {
   setLastSyncTime,
   getLastSyncTime,
   getStoreCounts,
+  getUserData,
   SYNC_STORES
 } from './indexedDB';
 
@@ -219,6 +220,12 @@ export const syncData = async (options = {}) => {
     return { success: false, message: 'Offline - sync skipped' };
   }
   
+  // Personne de connecté, ou compte plateforme : ces données ne lui sont pas accessibles
+  const session = await getUserData();
+  if (!session?.token || session.user?.role === 'super_admin') {
+    return { success: false, message: 'Not signed in - sync skipped' };
+  }
+
   syncInProgress = true;
   const startTime = Date.now();
   

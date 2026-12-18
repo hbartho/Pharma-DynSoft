@@ -1307,3 +1307,5 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - 2026-12-14 : clé de chiffrement changée (volume Docker recréé) : le JWT illisible est régénéré à tout démarrage ; le jeton cloud est rechiffré avec la clé actuelle dès qu’il est fourni (.env à l’installation ou Paramètres → Serveur local) ; message « illisible » journalisé une seule fois par paramètre, avec la marche à suivre.
 
 - 2026-12-14 : installation qui laissait l’ancienne application en service. Scripts (.exe/post-install.bat, install.bat, install.sh) : build complet, arrêt d’un conteneur étranger sur le port, `up --force-recreate --remove-orphans`, contrôle de `/version.txt` (APP_BUILD) ; échec affiché en erreur dans le .exe. Service worker v3 : page prise sur le réseau d’abord. Non testé sous Docker/Windows.
+
+- 2026-12-18 : synchro hors ligne automatique ignorée sans session (ou compte plateforme) : plus de rafale de 403 dans le journal backend après installation.
