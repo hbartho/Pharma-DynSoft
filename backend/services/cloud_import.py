@@ -126,6 +126,13 @@ def import_from_cloud(force: bool = False) -> Dict[str, Any]:
             t["is_active"] = True
         _upsert_master(conn, Tenant.__table__, tenants, "slug")
         _upsert_master(conn, UserDirectory.__table__, master_rows.get("user_directory") or [], "email")
+        super_admins = master_rows.get("super_admins") or []
+        if super_admins:
+            # Les accès super admin du cloud remplacent ceux du serveur local
+            conn.execute(text("DELETE FROM public.user_directory WHERE is_super_admin AND lower(email) <> ALL(:emails)"),
+                         {"emails": [r["email"].lower() for r in super_admins]})
+            _upsert_master(conn, UserDirectory.__table__, super_admins, "email")
+            logger.info(f"Super admin(s) importé(s) du cloud : {', '.join(r['email'] for r in super_admins)}")
     purge_foreign_tenants(slug, schema)
 
     now = datetime.now(timezone.utc)
@@ -135,4 +142,5 @@ def import_from_cloud(force: bool = False) -> Dict[str, Any]:
     from scripts.migrate_db import migrate_schema
     migrate_schema("tenant", schema)
     logger.info(f"Import cloud terminé : {sum(counts.values())} lignes dans {schema}")
-    return {"skipped": False, "schema": schema, "counts": counts, "rows": sum(counts.values()), "users": len(master_rows.get("user_directory") or [])}
+    return {"skipped": False, "schema": schema, "counts": counts, "rows": sum(counts.values()), "users": len(master_rows.get("user_directory") or []),
+            "super_admins": len(master_rows.get("super_admins") or [])}

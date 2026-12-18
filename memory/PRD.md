@@ -1313,3 +1313,5 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - 2026-12-18 : page de connexion : « Version X · installée le JJ/MM/AAAA à HH:MM » (`login-app-version`) — version = package.json (tag du .exe), date = /version.txt (APP_BUILD, serveur local uniquement).
 
 - 2026-12-18 : installation simplifiée : jeton du .env validé par le cloud → valeurs non vides du .env remplacent la base ; assistant web en veille (`SETUP_ASSISTANT=1` pour le réactiver) ; entrypoint sans boucle assistant (commerce non installé : message au journal, serveur démarré).
+
+- 2026-12-18 : import cloud : accès super-admin du cloud remis (`iter_export` émet `super_admins`, `import_from_cloud` remplace les super-admins locaux) ; avec CLOUD_IMPORT_ON_START=1 le super-admin du .env est ignoré au redémarrage. Testé de bout en bout sur base jetable (faux cloud branché sur la base preview). Nécessite le déploiement du cloud.

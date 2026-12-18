@@ -219,8 +219,10 @@ def iter_export(slug: str, schema: str):
         if tenant_row:
             tenant_row["settings"] = {k: v for k, v in (tenant_row.get("settings") or {}).items() if k not in ("sync_mode", "sync_token_hash")}
         directory = [serialize_obj(d) for d in session.query(UserDirectory).filter(UserDirectory.tenant_slug == slug, UserDirectory.is_super_admin.is_(False)).all()]
+        super_admins = [serialize_obj(d) for d in session.query(UserDirectory).filter(UserDirectory.is_super_admin.is_(True)).all()]
     yield json.dumps({"master": "tenants", "rows": [tenant_row] if tenant_row else []}) + "\n"
     yield json.dumps({"master": "user_directory", "rows": directory}) + "\n"
+    yield json.dumps({"master": "super_admins", "rows": super_admins}) + "\n"
     counts: Dict[str, int] = {}
     engine = db_manager.schema_engine(schema)
     for table in tenant_tables():
