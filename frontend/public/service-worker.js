@@ -3,7 +3,7 @@
  * Supporte: Cache des ressources statiques, API GET, et queue des mutations offline
  */
 
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 const CACHE_NAME = `dynsoft-pharma-v${CACHE_VERSION}`;
 const API_CACHE_NAME = `dynsoft-pharma-api-v${CACHE_VERSION}`;
 const OFFLINE_QUEUE_NAME = 'offline-queue';
@@ -88,6 +88,17 @@ self.addEventListener('fetch', (event) => {
       // Mutations: Essayer network, sinon queue
       event.respondWith(handleMutation(request));
     }
+    return;
+  }
+
+  // Page de l'application : réseau d'abord (une nouvelle version s'affiche tout de suite), cache seulement hors ligne
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request).then((response) => {
+        if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', response.clone()));
+        return response.clone();
+      }).catch(() => caches.match('/index.html').then((r) => r || new Response('Hors ligne', { status: 503 })))
+    );
     return;
   }
 

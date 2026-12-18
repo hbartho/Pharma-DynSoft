@@ -83,6 +83,7 @@ services:
       context: ../../frontend
       args:
         REACT_APP_BACKEND_URL: ""
+        APP_BUILD: ${APP_BUILD:-dev}
     restart: unless-stopped
     ports:
       - "${APP_PORT:-80}:80"

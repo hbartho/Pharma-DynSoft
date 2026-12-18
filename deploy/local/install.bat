@@ -85,10 +85,28 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo Construction des images et demarrage (premiere fois : 5 a 15 minutes, import du commerce compris)...
-docker compose up -d --build
+echo Construction de la nouvelle version (premiere fois : 5 a 15 minutes)...
+for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMddHHmmss"') do set APP_BUILD=%%i
+docker compose build
 if errorlevel 1 (
-  echo Echec du demarrage. Verifiez que Docker Desktop est lance.
+  echo.
+  echo INSTALLATION ARRETEE : la construction de la nouvelle version a echoue ^(connexion Internet ?^).
+  echo L'ancienne version, si elle existe, continue de fonctionner. Relancez install.bat.
+  pause
+  exit /b 1
+)
+REM Une autre application (ancienne installation lancee depuis un autre dossier) occupe le port : elle est arretee, ses donnees restent
+for /f "tokens=1" %%c in ('docker ps --format "{{.ID}} {{.Ports}}" ^| findstr /C:":%APP_PORT%->"') do (
+  docker ps -q --filter id=%%c --filter label=com.docker.compose.project=dynpharma | findstr . >nul || (
+    echo Arret de l'ancien conteneur %%c qui occupe le port %APP_PORT%
+    docker update --restart=no %%c >nul 2>&1
+    docker stop %%c >nul 2>&1
+  )
+)
+echo Remplacement de l'ancienne version et demarrage (import du commerce compris)...
+docker compose up -d --force-recreate --remove-orphans
+if errorlevel 1 (
+  echo Echec du demarrage ^(port %APP_PORT% occupe par un autre logiciel ?^). Voir : docker compose logs
   pause
   exit /b 1
 )
@@ -103,6 +121,17 @@ if %N% GEQ 120 goto apiok
 timeout /t 5 /nobreak >nul
 goto waitapi
 :apiok
+
+set SERVED=
+for /f "usebackq delims=" %%v in (`curl -fsS http://localhost:%APP_PORT%/version.txt 2^>nul`) do set SERVED=%%v
+if not "%SERVED%"=="%APP_BUILD%" (
+  echo.
+  echo ATTENTION : http://localhost:%APP_PORT% n'affiche pas la version qui vient d'etre construite.
+  echo Un autre logiciel ou une ancienne installation repond sur le port %APP_PORT%. Voir : docker ps
+  pause
+  exit /b 1
+)
+echo Nouvelle version en service ^(construction %APP_BUILD%^).
 
 set INSTALLED=
 for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2^>nul`) do set INSTALLED=%%i

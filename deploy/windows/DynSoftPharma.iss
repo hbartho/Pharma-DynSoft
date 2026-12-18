@@ -405,8 +405,12 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Recap: String;
+  Status: AnsiString;
 begin
   if CurStep = ssPostInstall then begin
+    if HasDocker and ((not LoadStringFromFile(ExpandConstant('{app}\import-status.txt'), Status)) or (Pos('terminee', Status) = 0)) then
+      MsgBox('L''installation n''est PAS terminée : la nouvelle version n''est pas en service.' + #13#10#13#10 + Trim(Status) + #13#10#13#10 +
+             'Détail : ' + ExpandConstant('{app}\install.log'), mbError, MB_OK);
     Recap := BuildRecap;
     RecapPage.RichEditViewer.Lines.Text := Recap;
     SaveStringToFile(ExpandConstant('{app}\recapitulatif-installation.txt'), Recap, False);

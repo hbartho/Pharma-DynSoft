@@ -59,10 +59,21 @@ REM Controle du commerce sur le cloud (slug + schema + jeton) : tout echec arret
 docker compose build backend >> "%LOG%" 2>&1
 if errorlevel 1 (echo Echec docker compose build >> "%LOG%" & echo Echec de la construction des conteneurs : consultez install.log. > "%STATUS%" & exit /b 1)
 docker compose run --rm --no-deps --entrypoint python backend scripts/local_install.py check >> "%LOG%" 2>&1
-if errorlevel 1 (echo Installation arretee : commerce non confirme par le cloud >> "%LOG%" & echo INSTALLATION ARRETEE : jeton vide ou refuse, commerce non reconnu ou cloud injoignable ^(voir install.log^). Rien n'a ete modifie. Relancez l'installateur avec les bonnes valeurs. > "%STATUS%" & exit /b 1)
+if errorlevel 1 (echo Installation arretee : commerce non confirme par le cloud >> "%LOG%" & echo INSTALLATION ARRETEE : jeton vide ou refuse, commerce non reconnu ou cloud injoignable ^(voir install.log^). Rien n'a ete modifie : l'ancienne version continue de fonctionner. Relancez l'installateur avec les bonnes valeurs. > "%STATUS%" & exit /b 1)
 
-docker compose up -d --build >> "%LOG%" 2>&1
-if errorlevel 1 (echo Echec docker compose up >> "%LOG%" & echo Echec du demarrage des conteneurs : consultez install.log. > "%STATUS%" & exit /b 1)
+for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMddHHmmss"') do set APP_BUILD=%%i
+docker compose build >> "%LOG%" 2>&1
+if errorlevel 1 (echo Echec docker compose build >> "%LOG%" & echo INSTALLATION ARRETEE : la construction de la nouvelle version a echoue ^(connexion Internet ?^). L'ancienne version continue de fonctionner. Consultez install.log puis relancez l'installateur. > "%STATUS%" & exit /b 1)
+REM Une autre application (ancienne installation lancee depuis un autre dossier) occupe le port : elle est arretee, ses donnees restent
+for /f "tokens=1" %%c in ('docker ps --format "{{.ID}} {{.Ports}}" ^| findstr /C:":%APP_PORT%->"') do (
+  docker ps -q --filter id=%%c --filter label=com.docker.compose.project=dynpharma | findstr . >nul || (
+    echo Arret de l'ancien conteneur %%c qui occupe le port %APP_PORT% >> "%LOG%"
+    docker update --restart=no %%c >nul 2>&1
+    docker stop %%c >nul 2>&1
+  )
+)
+docker compose up -d --force-recreate --remove-orphans >> "%LOG%" 2>&1
+if errorlevel 1 (echo Echec docker compose up >> "%LOG%" & echo Echec du demarrage des conteneurs ^(port %APP_PORT% occupe par un autre logiciel ?^) : consultez install.log. > "%STATUS%" & exit /b 1)
 
 REM Premiere installation : le backend verifie le jeton et importe le commerce avant de repondre (jusqu'a 20 min)
 set /a N=0
@@ -79,6 +90,11 @@ echo Le serveur ne repond pas apres 20 min : consultez "Journal du serveur". > "
 exit /b 1
 :apiok
 echo Serveur pret sur http://localhost:%APP_PORT% >> "%LOG%"
+
+set SERVED=
+for /f "usebackq delims=" %%v in (`curl -fsS http://localhost:%APP_PORT%/version.txt 2^>nul`) do set SERVED=%%v
+if not "%SERVED%"=="%APP_BUILD%" (echo Version servie "%SERVED%" differente de la construction %APP_BUILD% >> "%LOG%" & docker ps >> "%LOG%" 2>&1 & echo ECHEC : http://localhost:%APP_PORT% n'affiche pas la nouvelle version. Un autre logiciel ou une ancienne installation repond sur ce port ^(voir install.log^). > "%STATUS%" & exit /b 1)
+echo Nouvelle version en service ^(construction %APP_BUILD%^) >> "%LOG%"
 
 set INSTALLED=
 for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2^>nul`) do set INSTALLED=%%i

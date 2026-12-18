@@ -68,8 +68,21 @@ if ! docker compose run --rm --no-deps --entrypoint python backend scripts/local
   exit 1
 fi
 
-echo "Construction des images et démarrage (première fois : 5 à 15 minutes, import du commerce compris)..."
-docker compose up -d --build
+echo "Construction de la nouvelle version (première fois : 5 à 15 minutes)..."
+APP_BUILD=$(date +%Y%m%d%H%M%S); export APP_BUILD
+if ! docker compose build; then
+  echo "INSTALLATION ARRÊTÉE : la construction de la nouvelle version a échoué. L'ancienne version continue de fonctionner."
+  exit 1
+fi
+# Une autre application (ancienne installation lancée depuis un autre dossier) occupe le port : elle est arrêtée, ses données restent
+for c in $(docker ps --format '{{.ID}} {{.Ports}}' | grep ":${PORT}->" | awk '{print $1}'); do
+  if [ -z "$(docker ps -q --filter "id=$c" --filter label=com.docker.compose.project=dynpharma)" ]; then
+    echo "Arrêt de l'ancien conteneur $c qui occupe le port ${PORT}"
+    docker update --restart=no "$c" >/dev/null 2>&1; docker stop "$c" >/dev/null 2>&1
+  fi
+done
+echo "Remplacement de l'ancienne version et démarrage (import du commerce compris)..."
+docker compose up -d --force-recreate --remove-orphans
 
 echo
 echo "Attente du démarrage du backend..."
@@ -77,6 +90,12 @@ for i in $(seq 1 120); do
   docker compose exec -T backend curl -fsS http://localhost:8001/health >/dev/null 2>&1 && break
   sleep 5
 done
+
+if [ "$(curl -fsS "http://localhost:${PORT}/version.txt" 2>/dev/null)" != "$APP_BUILD" ]; then
+  echo "ATTENTION : http://localhost:${PORT} n'affiche pas la version qui vient d'être construite (autre logiciel ou ancienne installation sur ce port ? voir : docker ps)."
+  exit 1
+fi
+echo "Nouvelle version en service (construction $APP_BUILD)."
 
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo

@@ -178,6 +178,12 @@ reconstruire les conteneurs ne les efface pas. **Ne jamais** exécuter `docker c
 (le `-v` supprime les données).
 
 **Mise à jour du code sans perte de données** : `backup` → remplacer le code → `install`.
+
+**Remplacement de l'ancienne version** : l'installation (`.exe` ou script) reconstruit toujours l'application, arrête un éventuel
+ancien conteneur qui occupe le port (ses données restent), recrée les conteneurs puis vérifie que l'adresse affiche bien la version
+qui vient d'être construite (`http://localhost:<port>/version.txt`). Si l'installation s'arrête avant (jeton refusé, cloud
+injoignable, construction en échec), **l'ancienne version continue de fonctionner** et un message d'erreur l'indique.
+Sur les postes, la page se met à jour d'elle-même à la prochaine ouverture (plus besoin de vider le cache du navigateur).
 Au démarrage, le backend applique automatiquement les migrations de base (Alembic) à
 `public` **et à chaque schéma de pharmacie** : nouvelles tables, nouvelles colonnes, etc.
 Le journal affiche `Migrations BD : {... 'upgraded' ...}`. Aucune opération manuelle.
