@@ -1309,3 +1309,5 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - 2026-12-14 : installation qui laissait l’ancienne application en service. Scripts (.exe/post-install.bat, install.bat, install.sh) : build complet, arrêt d’un conteneur étranger sur le port, `up --force-recreate --remove-orphans`, contrôle de `/version.txt` (APP_BUILD) ; échec affiché en erreur dans le .exe. Service worker v3 : page prise sur le réseau d’abord. Non testé sous Docker/Windows.
 
 - 2026-12-18 : synchro hors ligne automatique ignorée sans session (ou compte plateforme) : plus de rafale de 403 dans le journal backend après installation.
+
+- 2026-12-18 : page de connexion : « Version X · installée le JJ/MM/AAAA à HH:MM » (`login-app-version`) — version = package.json (tag du .exe), date = /version.txt (APP_BUILD, serveur local uniquement).

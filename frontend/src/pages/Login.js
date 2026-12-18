@@ -13,6 +13,22 @@ import loginBg from '../images/pharmacy-login-bg.jpg';
 import shopBg from '../images/shop-login-bg.jpg';
 import { PharmacyFinder } from '../components/PharmacyFinder';
 import { TwoFactorStep } from '../components/TwoFactorStep';
+import pkg from '../../package.json';
+
+const InstalledVersion = () => {
+  const [installedAt, setInstalledAt] = useState('');
+  useEffect(() => {
+    fetch('/version.txt', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => {
+      const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})\d{2}$/.exec((t || '').trim());
+      if (m) setInstalledAt(`${m[3]}/${m[2]}/${m[1]} à ${m[4]}:${m[5]}`);
+    }).catch(() => {});
+  }, []);
+  return (
+    <p className="mt-6 text-center text-xs text-slate-400" data-testid="login-app-version">
+      Version {pkg.version}{installedAt && ` · installée le ${installedAt}`}
+    </p>
+  );
+};
 
 // Features pour le mode Pharmacie
 const PHARMACY_FEATURES = [
@@ -493,6 +509,7 @@ const Login = () => {
             </>
             )}
           </div>
+          <InstalledVersion />
 
           {/* Lien vers la recherche publique (desktop uniquement, mode boutique) */}
           {mode === 'shop' && (
