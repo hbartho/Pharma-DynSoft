@@ -67,10 +67,7 @@ def main():
     email = (os.environ.get("SUPERADMIN_EMAIL") or "").strip().lower()
     password = os.environ.get("SUPERADMIN_PASSWORD") or ""
     if has_super_admin:
-        from services import local_settings as _ls
-        if _ls.get("CLOUD_IMPORT_ON_START") == "1":
-            print("Super admin : accès importés du cloud (CLOUD_IMPORT_ON_START=1), SUPERADMIN_EMAIL / PASSWORD du .env ignorés")
-        elif email and len(password) >= 8:
+        if email and len(password) >= 8:
             upsert_directory_entry(email, tenant_slug=None, is_super_admin=True, password_hash=hash_password(password), name="DynSoft")
             print(f"Super admin {email} : mot de passe mis à jour depuis le .env")
         else:

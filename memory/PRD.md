@@ -1315,3 +1315,5 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - 2026-12-18 : installation simplifiée : jeton du .env validé par le cloud → valeurs non vides du .env remplacent la base ; assistant web en veille (`SETUP_ASSISTANT=1` pour le réactiver) ; entrypoint sans boucle assistant (commerce non installé : message au journal, serveur démarré).
 
 - 2026-12-18 : import cloud : accès super-admin du cloud remis (`iter_export` émet `super_admins`, `import_from_cloud` remplace les super-admins locaux) ; avec CLOUD_IMPORT_ON_START=1 le super-admin du .env est ignoré au redémarrage. Testé de bout en bout sur base jetable (faux cloud branché sur la base preview). Nécessite le déploiement du cloud.
+
+- 2026-12-18 : ANNULÉ pour raison de sécurité : l’import cloud ne ramène plus les accès super-admin du cloud (export et import retirés). Le super-admin local vient du .env / de la base locale. Ne pas remettre.
