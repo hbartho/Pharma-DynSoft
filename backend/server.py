@@ -4,7 +4,7 @@ A modular FastAPI application for pharmacy management.
 PostgreSQL-only backend (MongoDB removed)
 """
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy.exc import IntegrityError, OperationalError
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.cors import CORSMiddleware
@@ -65,6 +65,40 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+
+# Commerce relié à un serveur local : les actions autorisées de l'admin sur le cloud sont transmises au serveur local
+@app.middleware("http")
+async def relay_to_local_middleware(request, call_next):
+    from services import remote_commands as rc
+    path = request.url.path
+    if not rc.is_relayable(request.method, path):
+        return await call_next(request)
+    import auth as _auth
+    from database.directory import is_mirror_tenant
+    try:
+        payload = _auth.jwt.decode(request.headers.get("authorization", "")[7:], _auth.SECRET_KEY, algorithms=[_auth.ALGORITHM])
+    except Exception:
+        return await call_next(request)
+    slug = payload.get("tenant_id")
+    if not slug or payload.get("role") != "admin" or not await run_in_threadpool(is_mirror_tenant, slug):
+        return await call_next(request)
+    body = b"" if request.method == "DELETE" else await request.body()
+    user = {k: payload.get(k) for k in ("sub", "tenant_id", "role", "employee_code", "email")}
+    cmd_id = await run_in_threadpool(rc.enqueue, slug, request.method, path, request.url.query, body,
+                                     request.headers.get("content-type", ""), user)
+    result = await run_in_threadpool(rc.wait_result, cmd_id, slug)
+    if result is None:
+        return JSONResponse(status_code=202, content={"relay_pending": True, "command_id": cmd_id, "detail": rc.PENDING_DETAIL})
+    code = result["code"] or 500
+    if request.method == "DELETE" and code < 400:
+        # suppression confirmée par le serveur local : appliquée aussi à la copie cloud (la remontée ne porte pas les suppressions)
+        request.state.relay_bypass = True
+        try:
+            await call_next(request)
+        except Exception as e:
+            logger.warning(f"Suppression sur la copie cloud {path}: {e}")
+    return Response(content=result["body"] or "", status_code=code, media_type="application/json")
+
 
 # Add CORS middleware (origines restreintes + domaines emergent pour la préversion/production)
 app.add_middleware(
@@ -152,6 +186,8 @@ async def startup_event():
         except Exception as e:
             logging.getLogger(__name__).error(f"Migrations BD au démarrage : {e}")
     start_cloud_sync_scheduler()
+    from services.remote_commands import start_worker as start_remote_commands
+    start_remote_commands()
     from services.local_backup import start_scheduler as start_backup_scheduler
     start_backup_scheduler()
 

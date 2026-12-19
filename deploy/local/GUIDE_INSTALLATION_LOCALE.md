@@ -239,6 +239,13 @@ sert à DynSoft (statistiques, consultation) et passe en **consultation seule**.
 3. Vérifier dans **Paramètres → Serveur local** (admin) : la carte « Synchronisation vers DynSoft cloud »
    affiche la dernière réussite ; le bouton **Synchroniser maintenant** force un envoi.
 
+**Actions de l'administrateur depuis le cloud.** La copie cloud reste en consultation seule, sauf pour l'administrateur du commerce, qui peut
+y créer, modifier et valider les approvisionnements, gérer les shifts, les horaires de travail et les prix. Ces actions ne sont pas
+appliquées sur le cloud : elles sont transmises au serveur local (qui interroge le cloud en continu), exécutées sur place, puis les
+données remontent aussitôt vers le cloud. Si le serveur local est éteint ou sans Internet, l'action reste **en attente** (message à
+l'administrateur) et s'applique à son retour ; elle peut alors être refusée si la situation a changé entre-temps. La liste des opérations
+(en attente, appliquées, refusées) et leur annulation sont dans **Paramètres → Informations générales** sur le cloud.
+
 Fonctionnement : première synchronisation complète, puis à chaque créneau seulement ce qui a
 changé ; une copie complète est refaite toutes les semaines (rattrapage des suppressions).
 Si Internet est absent à l'heure prévue, une nouvelle tentative a lieu toutes les 15 minutes.

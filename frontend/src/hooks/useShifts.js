@@ -44,6 +44,7 @@ export function useOpenShift() {
       });
     },
     onError: (error) => {
+      if (error.relayPending) return;
       toast.error('Erreur lors de l\'ouverture du shift', {
         description: error.response?.data?.detail || 'Une erreur est survenue'
       });
@@ -74,6 +75,7 @@ export function useCloseShift() {
       }
     },
     onError: (error) => {
+      if (error.relayPending) return;
       toast.error('Erreur lors de la clôture du shift', {
         description: error.response?.data?.detail || 'Une erreur est survenue'
       });
@@ -215,6 +217,7 @@ export function useExtendShift() {
       });
     },
     onError: (error) => {
+      if (error.relayPending) return;
       toast.error('Erreur lors de la prolongation', {
         description: error.response?.data?.detail || 'Une erreur est survenue'
       });
@@ -239,6 +242,7 @@ export function useDeleteShift() {
       toast.success('Shift supprimé avec succès');
     },
     onError: (error) => {
+      if (error.relayPending) return;
       toast.error('Erreur lors de la suppression', {
         description: error.response?.data?.detail || 'Une erreur est survenue'
       });

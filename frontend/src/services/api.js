@@ -30,12 +30,22 @@ api.interceptors.request.use(
 
 // Response interceptor for error handling
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (response.status === 202 && response.data?.relay_pending) {
+      // Commerce relié à un serveur local injoignable : l'action est gardée en attente
+      toast.info('Opération en attente', { id: 'relay-pending', duration: 8000, description: response.data.detail });
+      const err = new Error(response.data.detail);
+      err.response = response;
+      err.relayPending = true;
+      return Promise.reject(err);
+    }
+    return response;
+  },
   async (error) => {
     if (error.response?.status === 423) {
       toast.warning('Consultation seule', {
         id: 'mirror-readonly',
-        description: 'Cette pharmacie est synchronisée depuis son serveur local : les modifications se font sur place.',
+        description: "Ce commerce est synchronisé depuis son serveur local. Depuis le cloud, seul l'administrateur peut gérer les approvisionnements, les shifts, les horaires et les prix.",
       });
     }
     if (error.response?.status === 403 && String(error.response?.data?.detail || '').startsWith('TENANT_DISABLED')) {

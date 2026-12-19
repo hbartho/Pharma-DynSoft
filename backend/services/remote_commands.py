@@ -1,0 +1,213 @@
+"""Actions de l'admin faites sur le cloud pour un commerce relié à un serveur local.
+Cloud : l'action est mise en file, le serveur local la récupère (interrogation continue), l'exécute et renvoie le résultat."""
+import json
+import os
+import logging
+import re
+import threading
+import time
+import uuid
+from datetime import datetime, timezone, timedelta
+from typing import Any, Dict, List, Optional
+
+import requests
+from sqlalchemy import text
+
+from database.config import db_manager
+from database.models_master import RemoteCommand, SyncState
+
+logger = logging.getLogger(__name__)
+
+WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
+# Seules actions relayées : approvisionnements, shifts, horaires de travail, gestion des prix (prix des lots)
+ALLOWED = re.compile(r"^/api/(supplies(/[0-9a-fA-F-]{36}(/(validate|correct))?)?|shifts/.+|shift-schedules(/.+)?|prices/update|stock-lots/(bulk-update|[0-9a-fA-F-]{36}))/?$")
+ONLINE_WITHIN = 50          # s : le serveur local est joignable s'il a interrogé le cloud récemment
+POLL_HOLD = 20              # s : durée d'une interrogation du local quand rien n'est en attente
+WAIT_RESULT = 20            # s : attente du résultat avant de répondre « en attente »
+WAIT_SYNC = 25              # s : attente supplémentaire de la remontée des données vers le cloud
+STALE_RUNNING = timedelta(minutes=10)
+KEEP_HISTORY = timedelta(days=30)
+PENDING_DETAIL = ("Opération en attente : le serveur local du commerce est injoignable pour le moment. "
+                  "Elle sera appliquée automatiquement dès son retour.")
+
+
+def is_relayable(method: str, path: str) -> bool:
+    return method in WRITE_METHODS and bool(ALLOWED.match(path))
+
+
+# ---------------------------------------------------------------- côté cloud
+def local_online(slug: str) -> bool:
+    with db_manager.get_master_session() as s:
+        st = s.query(SyncState).filter(SyncState.slug == slug).first()
+        return bool(st and st.last_poll_at and datetime.now(timezone.utc) - st.last_poll_at < timedelta(seconds=ONLINE_WITHIN))
+
+
+def enqueue(slug: str, method: str, path: str, query: str, body: bytes, content_type: str, user: Dict[str, Any]) -> str:
+    cmd_id = uuid.uuid4()
+    with db_manager.get_master_session() as s:
+        s.add(RemoteCommand(id=cmd_id, tenant_slug=slug, method=method, path=path, query=query or "",
+                            body=body.decode("utf-8", "replace") if body else "", content_type=content_type or "",
+                            user=user, status="pending"))
+    return str(cmd_id)
+
+
+def _get(cmd_id: str) -> Optional[Dict[str, Any]]:
+    with db_manager.get_master_session() as s:
+        c = s.query(RemoteCommand).filter(RemoteCommand.id == cmd_id).first()
+        return {"status": c.status, "code": c.response_status, "body": c.response_body, "synced": bool(c.synced_at)} if c else None
+
+
+def wait_result(cmd_id: str, slug: str) -> Optional[Dict[str, Any]]:
+    """Attend le résultat du serveur local. None = toujours en attente (local injoignable ou trop lent)."""
+    if not local_online(slug):
+        return None
+    deadline = time.time() + WAIT_RESULT
+    cmd = None
+    while time.time() < deadline:
+        cmd = _get(cmd_id)
+        if cmd and cmd["status"] in ("done", "failed"):
+            break
+        time.sleep(0.4)
+    if not cmd or cmd["status"] not in ("done", "failed"):
+        return None
+    if (cmd["code"] or 500) < 400:
+        deadline = time.time() + WAIT_SYNC
+        while time.time() < deadline and not cmd["synced"]:
+            time.sleep(0.4)
+            cmd = _get(cmd_id)
+    return cmd
+
+
+def claim(slug: str, hold: int = POLL_HOLD) -> List[Dict[str, Any]]:
+    """Appelé par le serveur local : renvoie les actions en attente (au plus tard après `hold` secondes)."""
+    deadline = time.time() + max(0, min(hold, 25))
+    while True:
+        now = datetime.now(timezone.utc)
+        with db_manager.get_master_session() as s:
+            st = s.query(SyncState).filter(SyncState.slug == slug).first()
+            if not st:
+                st = SyncState(id=uuid.uuid4(), slug=slug, last_stats={})
+                s.add(st)
+            st.last_poll_at = now
+            s.query(RemoteCommand).filter(RemoteCommand.tenant_slug == slug, RemoteCommand.status == "running",
+                                          RemoteCommand.claimed_at < now - STALE_RUNNING).update(
+                {"status": "failed", "response_status": 504,
+                 "response_body": json.dumps({"detail": "Résultat inconnu : le serveur local n'a pas répondu après avoir reçu l'action."})},
+                synchronize_session=False)
+            s.query(RemoteCommand).filter(RemoteCommand.tenant_slug == slug, RemoteCommand.status.in_(("done", "failed")),
+                                          RemoteCommand.created_at < now - KEEP_HISTORY).delete(synchronize_session=False)
+            rows = (s.query(RemoteCommand).filter(RemoteCommand.tenant_slug == slug, RemoteCommand.status == "pending")
+                    .order_by(RemoteCommand.created_at).with_for_update(skip_locked=True).limit(20).all())
+            out = []
+            for c in rows:
+                c.status, c.claimed_at = "running", now
+                out.append({"id": str(c.id), "method": c.method, "path": c.path, "query": c.query, "body": c.body,
+                            "content_type": c.content_type, "user": c.user or {}})
+        if out or time.time() >= deadline:
+            return out
+        time.sleep(1)
+
+
+def set_result(slug: str, cmd_id: str, code: int, body: str):
+    with db_manager.get_master_session() as s:
+        c = s.query(RemoteCommand).filter(RemoteCommand.id == cmd_id, RemoteCommand.tenant_slug == slug).first()
+        if c:
+            c.status = "done" if code < 400 else "failed"
+            c.response_status, c.response_body, c.executed_at = code, (body or "")[:200000], datetime.now(timezone.utc)
+
+
+def set_synced(slug: str, cmd_id: str):
+    with db_manager.get_master_session() as s:
+        s.query(RemoteCommand).filter(RemoteCommand.id == cmd_id, RemoteCommand.tenant_slug == slug).update(
+            {"synced_at": datetime.now(timezone.utc)}, synchronize_session=False)
+
+
+def list_recent(slug: str, limit: int = 30) -> List[Dict[str, Any]]:
+    with db_manager.get_master_session() as s:
+        rows = (s.query(RemoteCommand).filter(RemoteCommand.tenant_slug == slug)
+                .order_by(RemoteCommand.created_at.desc()).limit(limit).all())
+        return [{"id": str(c.id), "method": c.method, "path": c.path, "status": c.status,
+                 "created_at": c.created_at.isoformat() if c.created_at else None,
+                 "executed_at": c.executed_at.isoformat() if c.executed_at else None,
+                 "response_status": c.response_status, "user_code": (c.user or {}).get("employee_code"),
+                 "error": _detail(c.response_body) if c.status == "failed" else None} for c in rows]
+
+
+def cancel(slug: str, cmd_id: str) -> bool:
+    with db_manager.get_master_session() as s:
+        n = s.query(RemoteCommand).filter(RemoteCommand.id == cmd_id, RemoteCommand.tenant_slug == slug,
+                                          RemoteCommand.status == "pending").delete(synchronize_session=False)
+        return bool(n)
+
+
+def _detail(body: Optional[str]) -> str:
+    try:
+        d = json.loads(body or "{}").get("detail")
+        return d if isinstance(d, str) else json.dumps(d, ensure_ascii=False)[:300]
+    except Exception:
+        return (body or "")[:300]
+
+
+# ---------------------------------------------------------------- côté serveur local
+LOCAL_API = os.environ.get("LOCAL_API_URL", "http://127.0.0.1:8001")
+
+
+def _execute(cmd: Dict[str, Any]) -> (int, str):
+    from auth import create_access_token
+    user = cmd.get("user") or {}
+    if not is_relayable(cmd.get("method", ""), cmd.get("path", "")) or user.get("role") != "admin":
+        return 403, json.dumps({"detail": "Action non autorisée depuis le cloud"})
+    from services import cloud_sync
+    # le commerce est toujours celui de ce serveur, jamais celui annoncé par le cloud
+    token = create_access_token({"sub": user.get("sub"), "tenant_id": cloud_sync.CLOUD_SYNC_SLUG, "role": "admin",
+                                 "employee_code": user.get("employee_code")})
+    url = LOCAL_API + cmd["path"] + (f"?{cmd['query']}" if cmd.get("query") else "")
+    headers = {"Authorization": f"Bearer {token}"}
+    if cmd.get("content_type"):
+        headers["Content-Type"] = cmd["content_type"]
+    r = requests.request(cmd["method"], url, data=(cmd.get("body") or "").encode("utf-8") or None, headers=headers, timeout=120)
+    return r.status_code, r.text
+
+
+def _sync_now(cloud_sync) -> bool:
+    """Remonte tout de suite le changement vers le cloud (attend si une synchro est déjà en cours)."""
+    for _ in range(12):
+        result = cloud_sync.run_sync()
+        if result.get("ok"):
+            return True
+        if "déjà en cours" not in str(result.get("error")):
+            return False
+        time.sleep(5)
+    return False
+
+
+def _worker():
+    from services import cloud_sync
+    base = f"{cloud_sync.CLOUD_SYNC_URL}/api/cloud-sync/{cloud_sync.CLOUD_SYNC_SLUG}"
+    headers = {"X-Sync-Token": cloud_sync.CLOUD_SYNC_TOKEN}
+    time.sleep(25)
+    while True:
+        try:
+            r = requests.get(f"{base}/commands", params={"wait": POLL_HOLD}, headers=headers, timeout=(10, POLL_HOLD + 20))
+            if r.status_code != 200:
+                time.sleep(60)
+                continue
+            for cmd in r.json().get("commands", []):
+                try:
+                    code, body = _execute(cmd)
+                except Exception as e:
+                    code, body = 500, json.dumps({"detail": f"Exécution locale impossible : {str(e)[:200]}"})
+                logger.info(f"Action cloud {cmd['method']} {cmd['path']} par {(cmd.get('user') or {}).get('employee_code')} → {code}")
+                requests.post(f"{base}/commands/{cmd['id']}/result", json={"status_code": code, "body": body}, headers=headers, timeout=30)
+                if code < 400 and _sync_now(cloud_sync):
+                    requests.post(f"{base}/commands/{cmd['id']}/synced", headers=headers, timeout=30)
+        except Exception as e:
+            logger.debug(f"Actions cloud : {e}")
+            time.sleep(15)
+
+
+def start_worker():
+    from services import cloud_sync
+    if cloud_sync.LOCAL_ENABLED:
+        threading.Thread(target=_worker, name="cloud-commands", daemon=True).start()
+        logger.info("Actions depuis le cloud activées (approvisionnements, shifts, horaires, prix)")

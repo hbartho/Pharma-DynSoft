@@ -98,6 +98,7 @@ export function useCreateShiftSchedule() {
       });
     },
     onError: (error) => {
+      if (error.relayPending) return;
       toast.error('Erreur lors de la création', {
         description: error.response?.data?.detail || 'Une erreur est survenue'
       });
@@ -134,6 +135,7 @@ export function useCreateBulkSchedules() {
       });
     },
     onError: (error) => {
+      if (error.relayPending) return;
       toast.error('Erreur lors de la création', {
         description: error.response?.data?.detail || 'Une erreur est survenue'
       });
@@ -164,6 +166,7 @@ export function useUpdateShiftSchedule() {
       toast.success('Planification mise à jour');
     },
     onError: (error) => {
+      if (error.relayPending) return;
       toast.error('Erreur lors de la mise à jour', {
         description: error.response?.data?.detail || 'Une erreur est survenue'
       });
@@ -195,6 +198,7 @@ export function useDeleteShiftSchedule() {
       toast.success('Planification supprimée');
     },
     onError: (error) => {
+      if (error.relayPending) return;
       toast.error('Erreur lors de la suppression', {
         description: error.response?.data?.detail || 'Une erreur est survenue'
       });
@@ -226,6 +230,7 @@ export function useDeleteSchedulesByDate() {
       toast.success(data.message);
     },
     onError: (error) => {
+      if (error.relayPending) return;
       toast.error('Erreur lors de la suppression', {
         description: error.response?.data?.detail || 'Une erreur est survenue'
       });

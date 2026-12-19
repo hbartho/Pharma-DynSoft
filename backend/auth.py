@@ -145,7 +145,8 @@ async def get_current_user(request: Request, credentials: HTTPAuthorizationCrede
         
         # Copie cloud alimentée par le serveur local de la pharmacie : consultation seule
         if request is not None and request.method in ("POST", "PUT", "PATCH", "DELETE") \
-                and not request.url.path.startswith("/api/auth/") and is_mirror_tenant(tenant_id):
+                and not request.url.path.startswith(("/api/auth/", "/api/cloud-sync/remote/", "/api/supplies/import/preview")) and not getattr(request.state, "relay_bypass", False) \
+                and is_mirror_tenant(tenant_id):
             raise HTTPException(
                 status_code=423,
                 detail="MIRROR_READONLY: cette pharmacie est synchronisée depuis son serveur local. La version cloud est en consultation seule."

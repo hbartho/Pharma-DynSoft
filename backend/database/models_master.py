@@ -70,6 +70,28 @@ class SyncState(Base, UUIDMixin, TimestampMixin):
     needs_full = Column(Boolean, default=False, nullable=False)
     active_session_id = Column(String(64), nullable=True)            # côté cloud : session de réception en cours
     active_full = Column(Boolean, default=False, nullable=False)
+    last_poll_at = Column(DateTime(timezone=True), nullable=True)    # côté cloud : dernière interrogation du serveur local
+
+
+class RemoteCommand(Base, UUIDMixin, TimestampMixin):
+    """Action faite par l'admin sur le cloud, à exécuter par le serveur local du commerce."""
+
+    __tablename__ = "remote_commands"
+    __table_args__ = {"schema": "public", "extend_existing": True}
+
+    tenant_slug = Column(String(100), nullable=False, index=True)
+    method = Column(String(10), nullable=False)
+    path = Column(String(500), nullable=False)
+    query = Column(Text, default="", nullable=False)
+    body = Column(Text, default="", nullable=False)
+    content_type = Column(String(200), default="", nullable=False)
+    user = Column(JSON, default=dict, nullable=False)
+    status = Column(String(20), default="pending", nullable=False, index=True)   # pending | running | done | failed
+    claimed_at = Column(DateTime(timezone=True), nullable=True)
+    executed_at = Column(DateTime(timezone=True), nullable=True)
+    synced_at = Column(DateTime(timezone=True), nullable=True)
+    response_status = Column(Integer, nullable=True)
+    response_body = Column(Text, nullable=True)
 
 
 class LocalSetting(Base):

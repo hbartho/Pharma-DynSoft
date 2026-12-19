@@ -107,6 +107,50 @@ def cloud_license(slug: str, x_sync_token: str = Header(default="")):
             "subscription": {k: subscription.get(k) for k in ("status", "paid_until", "days_left", "warning_days", "grace_days", "next_period", "annual_fee")}}
 
 
+class CommandResult(BaseModel):
+    status_code: int
+    body: str = ""
+
+
+@router.get("/remote/commands")
+def remote_commands_list(current_user: dict = Depends(require_admin)):
+    """Actions faites sur le cloud pour ce commerce (en attente, appliquées, refusées)."""
+    from services import remote_commands
+    slug = current_user["tenant_id"]
+    from database.directory import is_mirror_tenant
+    mirror = is_mirror_tenant(slug)
+    return {"mirror": mirror, "local_online": mirror and remote_commands.local_online(slug),
+            "commands": remote_commands.list_recent(slug) if mirror else []}
+
+
+@router.post("/remote/commands/{cmd_id}/cancel")
+def remote_command_cancel(cmd_id: str, current_user: dict = Depends(require_admin)):
+    from services import remote_commands
+    if not remote_commands.cancel(current_user["tenant_id"], cmd_id):
+        raise HTTPException(status_code=409, detail="Cette opération n'est plus en attente")
+    return {"cancelled": True}
+
+
+@router.get("/{slug}/commands")
+def cloud_commands(slug: str, wait: int = 0, tenant: Tenant = Depends(verify_sync_token)):
+    from services import remote_commands
+    return {"commands": remote_commands.claim(slug, wait)}
+
+
+@router.post("/{slug}/commands/{cmd_id}/result")
+def cloud_command_result(slug: str, cmd_id: str, payload: CommandResult, tenant: Tenant = Depends(verify_sync_token)):
+    from services import remote_commands
+    remote_commands.set_result(slug, cmd_id, payload.status_code, payload.body)
+    return {"ok": True}
+
+
+@router.post("/{slug}/commands/{cmd_id}/synced")
+def cloud_command_synced(slug: str, cmd_id: str, tenant: Tenant = Depends(verify_sync_token)):
+    from services import remote_commands
+    remote_commands.set_synced(slug, cmd_id)
+    return {"ok": True}
+
+
 @router.get("/{slug}/state")
 def cloud_state(slug: str, tenant: Tenant = Depends(verify_sync_token)):
     return cloud_sync.get_state(slug)

@@ -20,6 +20,7 @@ import OfflineIndicator from '../components/OfflineIndicator';
 import SyncQueuePanel from '../components/SyncQueuePanel';
 import { CloudSyncCard } from '../components/CloudSyncCard';
 import { LocalServerCard } from '../components/LocalServerCard';
+import { RemoteOperationsCard } from '../components/RemoteOperationsCard';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs';
 import { useQuery } from '@tanstack/react-query';
 
@@ -325,6 +326,7 @@ const Settings = () => {
           )}
 
           <TabsContent value="general" className="mt-6" data-testid="settings-panel-general">
+            <RemoteOperationsCard />
           <div className="lg:columns-2 gap-6 [&>div]:break-inside-avoid [&>div]:mb-6" data-testid="settings-cards-general">
             {/* Paramètres généraux */}
             <div className="p-6 rounded-xl bg-white border border-slate-100">

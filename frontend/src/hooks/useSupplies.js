@@ -62,6 +62,7 @@ export const useCreateSupply = () => {
       toast.success('Approvisionnement créé avec succès');
     },
     onError: (error) => {
+      if (error.relayPending) return;
       toast.error('Erreur lors de la création de l\'approvisionnement', {
         description: error.response?.data?.detail || error.message,
       });
@@ -86,6 +87,7 @@ export const useUpdateSupply = () => {
       toast.success('Approvisionnement mis à jour avec succès');
     },
     onError: (error) => {
+      if (error.relayPending) return;
       toast.error('Erreur lors de la mise à jour', {
         description: error.response?.data?.detail || error.message,
       });
@@ -120,6 +122,7 @@ export const useCorrectSupply = () => {
       });
     },
     onError: (error) => {
+      if (error.relayPending) return;
       toast.error('Correction refusée', {
         description: error.response?.data?.detail || error.message,
         duration: 8000,
@@ -146,6 +149,7 @@ export const useDeleteSupply = () => {
       toast.success('Approvisionnement supprimé avec succès');
     },
     onError: (error) => {
+      if (error.relayPending) return;
       toast.error('Erreur lors de la suppression', {
         description: error.response?.data?.detail || error.message,
       });
@@ -177,6 +181,7 @@ export const useValidateSupply = () => {
       toast.success('Approvisionnement validé - Stock mis à jour');
     },
     onError: (error) => {
+      if (error.relayPending) return;
       toast.error('Erreur lors de la validation', {
         description: error.response?.data?.detail || error.message,
       });

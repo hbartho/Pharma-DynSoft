@@ -90,6 +90,7 @@ export const useUpdateStockLot = () => {
       toast.success('Prix du lot mis à jour');
     },
     onError: (error) => {
+      if (error.relayPending) return;
       const detail = error.response?.data?.detail;
       const errorMessage = typeof detail === 'string' ? detail : (detail?.msg || error.message || 'Erreur inconnue');
       toast.error('Erreur lors de la mise à jour', {
@@ -119,6 +120,7 @@ export const useBulkUpdateStockLots = () => {
       toast.success(`${data.updated_count} lot(s) mis à jour`);
     },
     onError: (error) => {
+      if (error.relayPending) return;
       const detail = error.response?.data?.detail;
       const errorMessage = typeof detail === 'string' ? detail : (detail?.msg || error.message || 'Erreur inconnue');
       toast.error('Erreur lors de la mise à jour', {
