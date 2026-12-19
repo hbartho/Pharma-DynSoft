@@ -75,7 +75,9 @@ export const RemoteOperationsCard = () => {
             <span className={`inline-block w-2.5 h-2.5 rounded-full ${data.local_online ? 'bg-emerald-500' : 'bg-amber-500'}`} />
             {data.local_online
               ? 'Serveur local connecté : les opérations sont appliquées tout de suite.'
-              : 'Serveur local injoignable : les opérations restent en attente jusqu\'à son retour.'}
+              : data.never_connected
+                ? 'Le serveur local ne s\'est encore jamais connecté pour recevoir les opérations : vérifiez qu\'il est allumé, relié à Internet et mis à jour. Les opérations restent en attente.'
+                : 'Serveur local injoignable : les opérations restent en attente jusqu\'à son retour.'}
           </p>
         </div>
       </div>

@@ -76,9 +76,43 @@ def _env(key: str) -> str:
 def check() -> int:
     """Contrôle avant installation (valeurs du .env / de l'installateur) : tout problème arrête l'installation."""
     problems = _check_cloud_access()
+    if not problems and _env("CLOUD_IMPORT_ON_START") != "1":
+        first = _first_install()
+        if first is None:
+            problems.append("Base locale injoignable : impossible de savoir s'il s'agit d'une première installation")
+        elif first:
+            problems.append("Première installation : CLOUD_IMPORT_ON_START doit être égal à 1 (le commerce est importé depuis le cloud)")
     for p in problems:
         print(f"ERREUR : {p}")
     return 1 if problems else 0
+
+
+def _first_install():
+    """True si le commerce n'est pas encore dans la base locale ; None si la base est injoignable."""
+    import psycopg2
+    from urllib.parse import quote_plus
+    url = _env("DATABASE_URL")
+    if not url:
+        pw = _env("POSTGRES_PASSWORD")
+        pw_file = _env("POSTGRES_PASSWORD_FILE")
+        if not pw and pw_file and os.path.exists(pw_file):
+            pw = open(pw_file).read().strip()
+        url = (f"postgresql://{quote_plus(_env('POSTGRES_USER') or 'dynpharma')}:{quote_plus(pw)}@{_env('POSTGRES_HOST') or 'db'}:"
+               f"{_env('POSTGRES_PORT') or '5432'}/{_env('POSTGRES_DB') or 'dynpharma'}")
+    try:
+        conn = psycopg2.connect(url, connect_timeout=15)
+    except Exception:
+        return None
+    try:
+        conn.autocommit = True
+        with conn.cursor() as cur:
+            cur.execute("SELECT to_regclass('public.tenants') IS NOT NULL")
+            if not cur.fetchone()[0]:
+                return True
+            cur.execute("SELECT 1 FROM public.tenants WHERE database_name = %s LIMIT 1", (FORCED_SCHEMA,))
+            return cur.fetchone() is None
+    finally:
+        conn.close()
 
 
 def _check_cloud_access() -> list:
@@ -167,6 +201,8 @@ def auto_install() -> int:
         print(f"Installation automatique impossible ({', '.join(missing)} vide dans le .env)")
         return 1
     problems = _check_cloud_access()
+    if not problems and _env("CLOUD_IMPORT_ON_START") != "1":
+        problems = ["Première installation : CLOUD_IMPORT_ON_START doit être égal à 1 (le commerce est importé depuis le cloud)"]
     if problems:
         for p in problems:
             print(f"ERREUR : {p}")

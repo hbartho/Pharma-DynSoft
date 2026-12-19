@@ -31,6 +31,16 @@ PENDING_DETAIL = ("Opération en attente : le serveur local du commerce est injo
                   "Elle sera appliquée automatiquement dès son retour.")
 
 
+NEVER_DETAIL = ("Opération en attente : le serveur local du commerce ne s'est encore jamais connecté au cloud pour recevoir les opérations. "
+                "Vérifiez qu'il est allumé, relié à Internet et mis à jour avec la dernière version ; l'opération sera appliquée dès sa connexion.")
+
+
+def pending_detail(slug: str) -> str:
+    with db_manager.get_master_session() as s:
+        st = s.query(SyncState).filter(SyncState.slug == slug).first()
+        return PENDING_DETAIL if st and st.last_poll_at else NEVER_DETAIL
+
+
 def is_relayable(method: str, path: str) -> bool:
     return method in WRITE_METHODS and bool(ALLOWED.match(path))
 
@@ -190,6 +200,7 @@ def _worker():
         try:
             r = requests.get(f"{base}/commands", params={"wait": POLL_HOLD}, headers=headers, timeout=(10, POLL_HOLD + 20))
             if r.status_code != 200:
+                logger.warning(f"Actions depuis le cloud : réponse {r.status_code} du cloud ({r.text[:120]}), nouvel essai dans 60 s")
                 time.sleep(60)
                 continue
             for cmd in r.json().get("commands", []):
@@ -202,7 +213,7 @@ def _worker():
                 if code < 400 and _sync_now(cloud_sync):
                     requests.post(f"{base}/commands/{cmd['id']}/synced", headers=headers, timeout=30)
         except Exception as e:
-            logger.debug(f"Actions cloud : {e}")
+            logger.warning(f"Actions depuis le cloud : cloud injoignable ({e.__class__.__name__}), nouvel essai dans 15 s")
             time.sleep(15)
 
 

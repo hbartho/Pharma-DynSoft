@@ -79,8 +79,9 @@ if errorlevel 1 (
 docker compose run --rm --no-deps --entrypoint python backend scripts/local_install.py check
 if errorlevel 1 (
   echo.
-  echo INSTALLATION ARRETEE : jeton vide ou refuse, commerce non reconnu ou cloud injoignable. Rien n'a ete modifie.
-  echo Corrigez le .env ^(TENANT_SCHEMA, CLOUD_SYNC_URL, CLOUD_SYNC_SLUG, CLOUD_SYNC_TOKEN^) puis relancez install.bat.
+  echo INSTALLATION ARRETEE ^(voir ERREUR ci-dessus^) : jeton vide ou refuse, commerce non reconnu, cloud injoignable,
+  echo ou premiere installation sans CLOUD_IMPORT_ON_START=1. Rien n'a ete modifie.
+  echo Corrigez le .env ^(TENANT_SCHEMA, CLOUD_SYNC_URL, CLOUD_SYNC_SLUG, CLOUD_SYNC_TOKEN, CLOUD_IMPORT_ON_START^) puis relancez install.bat.
   pause
   exit /b 1
 )

@@ -63,8 +63,8 @@ echo "Vérification du commerce sur le cloud (TENANT_SCHEMA, CLOUD_SYNC_SLUG, CL
 docker compose build backend
 if ! docker compose run --rm --no-deps --entrypoint python backend scripts/local_install.py check; then
   echo
-  echo "INSTALLATION ARRÊTÉE : jeton vide ou refusé, commerce non reconnu ou cloud injoignable. Rien n'a été modifié."
-  echo "Corrigez le .env (TENANT_SCHEMA, CLOUD_SYNC_URL, CLOUD_SYNC_SLUG, CLOUD_SYNC_TOKEN) puis relancez ./install.sh."
+  echo "INSTALLATION ARRÊTÉE (voir ERREUR ci-dessus) : jeton vide ou refusé, commerce non reconnu, cloud injoignable, ou première installation sans CLOUD_IMPORT_ON_START=1. Rien n'a été modifié."
+  echo "Corrigez le .env (TENANT_SCHEMA, CLOUD_SYNC_URL, CLOUD_SYNC_SLUG, CLOUD_SYNC_TOKEN, CLOUD_IMPORT_ON_START) puis relancez ./install.sh."
   exit 1
 fi
 

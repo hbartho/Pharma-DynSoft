@@ -141,8 +141,8 @@ begin
   ShopPage.Add('Identifiant du commerce (CLOUD_SYNC_SLUG, ex. test) :', False);
   ShopPage.Add('Jeton de synchronisation (CLOUD_SYNC_TOKEN) :', True);
   ShopPage.Add('Heure de remontée vers le cloud (CLOUD_SYNC_HOUR, 0 à 23) :', False);
-  ShopPage.Add('Import automatique au démarrage si base vide (CLOUD_IMPORT_ON_START, 0 ou 1) :', False);
-  Def(ShopPage, 1, 'https://dynpharmagn.com'); Def(ShopPage, 4, '4'); Def(ShopPage, 5, '0');
+  ShopPage.Add('Import depuis le cloud (CLOUD_IMPORT_ON_START) : 1 obligatoire en 1re installation, 0 ou 1 ensuite :', False);
+  Def(ShopPage, 1, 'https://dynpharmagn.com'); Def(ShopPage, 4, '4'); Def(ShopPage, 5, '1');
 
   SecPage := CreateInputQueryPage(ShopPage.ID, 'Comptes et sécurité', 'Super administrateur local et clé de session',
     Hint + #13#10 + 'Clé de session vide à la 1re installation = générée automatiquement. Ces valeurs sont chiffrées en base puis effacées du .env.');

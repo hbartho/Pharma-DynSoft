@@ -88,7 +88,7 @@ async def relay_to_local_middleware(request, call_next):
                                      request.headers.get("content-type", ""), user)
     result = await run_in_threadpool(rc.wait_result, cmd_id, slug)
     if result is None:
-        return JSONResponse(status_code=202, content={"relay_pending": True, "command_id": cmd_id, "detail": rc.PENDING_DETAIL})
+        return JSONResponse(status_code=202, content={"relay_pending": True, "command_id": cmd_id, "detail": await run_in_threadpool(rc.pending_detail, slug)})
     code = result["code"] or 500
     if request.method == "DELETE" and code < 400:
         # suppression confirmée par le serveur local : appliquée aussi à la copie cloud (la remontée ne porte pas les suppressions)

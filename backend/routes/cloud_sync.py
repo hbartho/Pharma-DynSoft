@@ -120,6 +120,7 @@ def remote_commands_list(current_user: dict = Depends(require_admin)):
     from database.directory import is_mirror_tenant
     mirror = is_mirror_tenant(slug)
     return {"mirror": mirror, "local_online": mirror and remote_commands.local_online(slug),
+            "never_connected": mirror and remote_commands.pending_detail(slug) == remote_commands.NEVER_DETAIL,
             "commands": remote_commands.list_recent(slug) if mirror else []}
 
 

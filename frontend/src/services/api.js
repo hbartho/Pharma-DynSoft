@@ -33,7 +33,7 @@ api.interceptors.response.use(
   (response) => {
     if (response.status === 202 && response.data?.relay_pending) {
       // Commerce relié à un serveur local injoignable : l'action est gardée en attente
-      toast.info('Opération en attente', { id: 'relay-pending', duration: 8000, description: response.data.detail });
+      toast.warning('Opération en attente : pas encore appliquée', { id: 'relay-pending', duration: 15000, description: `${response.data.detail} Suivi et annulation : Paramètres > Informations générales.` });
       const err = new Error(response.data.detail);
       err.response = response;
       err.relayPending = true;

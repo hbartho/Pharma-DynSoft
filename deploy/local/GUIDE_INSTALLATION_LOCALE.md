@@ -73,7 +73,7 @@ complétez-le puis relancez le script.
 | `CLOUD_SYNC_SLUG` / `CLOUD_SYNC_TOKEN` | — | Identifiant du commerce et jeton (DynSoft `/platform` → commerce → jeton) |
 | `CLOUD_SYNC_HOUR` | `4` | Heure de la première remontée vers le cloud |
 | `CLOUD_SYNC_NUM` | `1` | Nombre de remontées par jour (1 à 24), réparties sur 24 h à partir de `CLOUD_SYNC_HOUR` (ex. 4 → 4h, 10h, 16h, 22h) |
-| `CLOUD_IMPORT_ON_START` | `0` | `1` = import du commerce depuis le cloud si sa base locale est vide ; `0` = aucun import |
+| `CLOUD_IMPORT_ON_START` | `1` | **Première installation : doit valoir `1`**, sinon l'installation s'arrête (le commerce est importé depuis le cloud). Mise à jour : `1` = import seulement si la base locale du commerce est vide ; `0` = aucun import |
 | `TWO_FACTOR_SMS` | `0` | `1` = double authentification par SMS |
 | `SUPER_ADMIN_PHONE` | — | Téléphone du super admin pour la 2FA (`+224…`) |
 
@@ -238,6 +238,14 @@ sert à DynSoft (statistiques, consultation) et passe en **consultation seule**.
    réparties sur 24 h (ex. 4 à partir de 4h → 4h, 10h, 16h, 22h) ; les deux se règlent aussi dans **Paramètres → Serveur local**.
 3. Vérifier dans **Paramètres → Serveur local** (admin) : la carte « Synchronisation vers DynSoft cloud »
    affiche la dernière réussite ; le bouton **Synchroniser maintenant** force un envoi.
+
+**Conditions d'installation.**
+
+- *Première installation* (commerce absent de la base locale) : `CLOUD_IMPORT_ON_START` doit valoir `1`, et `CLOUD_SYNC_TOKEN` doit être
+  validé par le cloud et correspondre au commerce installé (`CLOUD_SYNC_SLUG` + `TENANT_SCHEMA`).
+- *Mise à jour* (commerce déjà présent) : `CLOUD_SYNC_TOKEN` doit être validé par le cloud et correspondre au commerce installé.
+
+Dans les deux cas, toute condition non remplie arrête l'installation avant toute modification.
 
 **Actions de l'administrateur depuis le cloud.** La copie cloud reste en consultation seule, sauf pour l'administrateur du commerce, qui peut
 y créer, modifier et valider les approvisionnements, gérer les shifts, les horaires de travail et les prix. Ces actions ne sont pas
