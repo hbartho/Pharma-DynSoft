@@ -52,9 +52,55 @@ def local_online(slug: str) -> bool:
         return bool(st and st.last_poll_at and datetime.now(timezone.utc) - st.last_poll_at < timedelta(seconds=ONLINE_WITHIN))
 
 
+_LOT_PATH = re.compile(r"^/api/stock-lots/([0-9a-fA-F-]{36})/?$")
+_BULK_PATH = "/api/stock-lots/bulk-update"
+
+
+def _lot_changes(path: str, body: str) -> Optional[Dict[str, dict]]:
+    """Changements de prix d'une action, par lot ; None si ce n'est pas une action de prix lisible."""
+    try:
+        data = json.loads(body or "null")
+        m = _LOT_PATH.match(path)
+        if m and isinstance(data, dict):
+            return {m.group(1).lower(): data}
+        if path.rstrip("/") == _BULK_PATH and isinstance(data, list):
+            return {str(u.get("lot_id") or u.get("id")).lower(): u for u in data if isinstance(u, dict) and (u.get("lot_id") or u.get("id"))}
+    except Exception:
+        pass
+    return None
+
+
+def _replace_pending_prices(s, slug: str, path: str, body: bytes) -> bytes:
+    """Un prix modifié deux fois avant d'être appliqué : l'ancienne action en attente est remplacée par la nouvelle."""
+    new = _lot_changes(path, body.decode("utf-8", "replace") if body else "")
+    if not new:
+        return body
+    pending = (s.query(RemoteCommand).filter(RemoteCommand.tenant_slug == slug, RemoteCommand.status == "pending",
+                                             RemoteCommand.path.like("/api/stock-lots/%"))
+               .order_by(RemoteCommand.created_at).with_for_update().all())
+    for c in pending:
+        old = _lot_changes(c.path, c.body)
+        if not old:
+            continue
+        common = [lot for lot in old if lot in new]
+        if not common:
+            continue
+        for lot in common:
+            # champs modifiés seulement par l'ancienne action : gardés ; les autres prennent la nouvelle valeur
+            keep = {k: v for k, v in old.pop(lot).items() if k not in ("lot_id", "id")}
+            new[lot] = {**keep, **new[lot]}
+        if old:
+            c.body = json.dumps(list(old.values()))   # il ne reste que des lots d'une action groupée
+        else:
+            s.delete(c)
+    merged = list(new.values())[0] if _LOT_PATH.match(path) else list(new.values())
+    return json.dumps(merged).encode("utf-8")
+
+
 def enqueue(slug: str, method: str, path: str, query: str, body: bytes, content_type: str, user: Dict[str, Any]) -> str:
     cmd_id = uuid.uuid4()
     with db_manager.get_master_session() as s:
+        body = _replace_pending_prices(s, slug, path, body)
         s.add(RemoteCommand(id=cmd_id, tenant_slug=slug, method=method, path=path, query=query or "",
                             body=body.decode("utf-8", "replace") if body else "", content_type=content_type or "",
                             user=user, status="pending"))
