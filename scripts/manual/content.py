@@ -370,16 +370,21 @@ def chapters(kind):
                     ["Valorisation du stock", "FEFO (premier périmé, premier sorti), FIFO, LIFO ou coût moyen pondéré."]]
     params = ch(
         f"Paramètres ({adm})",
-        ("img", "settings", "Page des paramètres"),
+        ("img", "settings", "Page des paramètres, rangée en onglets"),
+        ("p", "La page Paramètres est rangée en onglets ; l'onglet ouvert est affiché en couleur."),
+        ("ul", ["<b>Informations générales et horaires</b> : coordonnées, logo, reçu, devise, seuils de stock et fiche publique.",
+                "<b>Mode Hors Ligne (PWA)</b> : préchargement et synchronisation des données de l'appareil.",
+                "<b>Autres</b> : retours, " + ("péremption, " if P else "") + "dettes, shifts et valorisation du stock.",
+                "<b>Serveur local</b> : visible uniquement quand l'application est installée sur un serveur dans vos locaux (sauvegardes, synchronisation vers le cloud, commerce relié)."]),
         ("table", params_rows),
-        ("p", "La page Paramètres contient aussi la gestion du mode hors-ligne et le bouton de téléchargement de ce manuel."),
+        ("p", "Le bouton de téléchargement de ce manuel se trouve en haut de la page Paramètres."),
     )
 
     offline = ch(
         "Mode hors-ligne",
         ("ul", [f"{app} continue de fonctionner en cas de coupure internet : {arts}, clients et ventes récentes sont gardés sur l'appareil.",
                 "Les opérations faites hors-ligne sont mises en file d'attente puis synchronisées automatiquement au retour de la connexion (et toutes les 15 minutes).",
-                "Dans Paramètres : <b>Précharger les données</b> en début de journée, <b>Synchroniser maintenant</b>, ou <b>Synchronisation complète</b> pour tout re-télécharger."]),
+                "Dans Paramètres, onglet <b>Mode Hors Ligne (PWA)</b> : <b>Précharger les données</b> en début de journée, <b>Synchroniser maintenant</b>, ou <b>Synchronisation complète</b> pour tout re-télécharger."]),
         ("warn", "Ne fermez pas le navigateur tant que des modifications sont en attente de synchronisation."),
     )
 

@@ -67,13 +67,13 @@ complétez-le puis relancez le script.
 | `ORANGE_SMS_CLIENT_ID` / `_SECRET` | — | Identifiants Orange SMS (à saisir ; aucun identifiant par défaut) |
 | `ORANGE_SMS_SENDER` | `tel:+2240000` | Expéditeur SMS |
 | `JWT_SECRET_KEY` | générée si vide | Clé des sessions |
-| `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` | — | Super admin local (mot de passe 8 caractères min.) |
+| `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD` | — | Super admin local (mot de passe 8 caractères min.). Les accès super admin du cloud ne sont **jamais** copiés en local |
 | `TENANT_SCHEMA` | — | Nom de la base du commerce (ex. `t_test`) |
 | `CLOUD_SYNC_URL` | `https://dynpharmagn.com` | Adresse du cloud |
 | `CLOUD_SYNC_SLUG` / `CLOUD_SYNC_TOKEN` | — | Identifiant du commerce et jeton (DynSoft `/platform` → commerce → jeton) |
 | `CLOUD_SYNC_HOUR` | `4` | Heure de la première remontée vers le cloud |
 | `CLOUD_SYNC_NUM` | `1` | Nombre de remontées par jour (1 à 24), réparties sur 24 h à partir de `CLOUD_SYNC_HOUR` (ex. 4 → 4h, 10h, 16h, 22h) |
-| `CLOUD_IMPORT_ON_START` | `0` | `1` = réimport depuis le cloud au démarrage si la base locale est vide |
+| `CLOUD_IMPORT_ON_START` | `0` | `1` = import du commerce depuis le cloud si sa base locale est vide ; `0` = aucun import |
 | `TWO_FACTOR_SMS` | `0` | `1` = double authentification par SMS |
 | `SUPER_ADMIN_PHONE` | — | Téléphone du super admin pour la 2FA (`+224…`) |
 
@@ -88,8 +88,13 @@ n'est modifié. Ces trois valeurs sont donc à renseigner à chaque installation
 garde que son propre commerce (les autres commerces, leurs comptes et leurs bases sont supprimés). Un simple redémarrage du
 PC ne contacte pas le cloud et ne supprime rien.
 
-**Mise à jour** (relancer le `.exe` ou le script) : pour les autres valeurs, **une case / valeur vide conserve la valeur existante en base** ;
-seules les valeurs saisies la remplacent. Le mot de passe du super admin est remplacé s'il est saisi avec son email.
+**Réinstallation sur un PC déjà installé** (relancer le `.exe` ou le script) : une fois le jeton validé par le cloud, **toutes les
+valeurs non vides du `.env` remplacent celles de la base** ; une case / valeur vide conserve la valeur existante. Le mot de passe du
+super admin est remplacé s'il est saisi avec son email. Avec `CLOUD_IMPORT_ON_START=1`, l'import n'a lieu que si la base du commerce
+est vide ; pour remplacer des données existantes, utiliser `importer-depuis-cloud.bat`.
+
+**Simple redémarrage du PC** : le cloud n'est pas contacté et le `.env` ne remplace rien ; les réglages faits dans
+**Paramètres → Serveur local** sont conservés.
 
 **Fin de l'installateur** : une page **Récapitulatif** liste les valeurs enregistrées (port, base, commerce, cloud, heure,
 options, super admin, SMS). Les secrets n'y apparaissent jamais (« saisi » / « inchangé »). Copie dans
@@ -97,7 +102,10 @@ options, super admin, SMS). Les secrets n'y apparaissent jamais (« saisi » / �
 
 **Après une installation réussie**, les valeurs sensibles (`JWT_SECRET_KEY`, `SUPERADMIN_PASSWORD`, `CLOUD_SYNC_TOKEN`,
 `ORANGE_SMS_CLIENT_ID`, `ORANGE_SMS_CLIENT_SECRET`, `SUPER_ADMIN_PHONE`) sont **chiffrées en base puis effacées du `.env`**.
-Les réglages restent modifiables dans **Paramètres → Serveur local** (admin).
+Les réglages restent modifiables dans **Paramètres → onglet Serveur local** (admin) : processus serveur, heure et nombre de
+synchros par jour, heure de sauvegarde, double authentification SMS, et le bloc **Commerce relié et jeton cloud** (base du commerce,
+identifiant, adresse du cloud, jeton). Ce bloc est vérifié sur le cloud avant enregistrement ; un jeton laissé vide garde celui déjà
+enregistré ; changer de commerce déclenche son import au redémarrage et supprime l'ancien du serveur.
 
 ### Secrets et chiffrement
 
@@ -112,6 +120,10 @@ Les réglages restent modifiables dans **Paramètres → Serveur local** (admin)
   réinstallez avec l'installateur (jeton du commerce) ; les données reviennent du cloud (dernière synchronisation).
   Une sauvegarde `backups\*.dump` restaurée sur une nouvelle installation garde les données, mais les paramètres chiffrés
   sont à ressaisir dans l'installateur (jeton, SMS…).
+- **Clé changée, base conservée** (journal : « Paramètre … illisible ») : relancer l'installation avec `CLOUD_SYNC_TOKEN` renseigné,
+  ou ressaisir le jeton dans **Paramètres → Serveur local**. Il est rechiffré avec la clé actuelle. La clé des sessions est recréée
+  automatiquement (les utilisateurs se reconnectent une fois) ; les identifiants SMS sont à ressaisir de la même façon.
+  Le jeton ne peut pas être relu sur le cloud : s'il est perdu, en générer un nouveau (`/platform` → nuage), ce qui annule l'ancien.
 
 > **Règle d'installation** : si le jeton du `.env` (ou de l'installateur) est validé par le cloud, **toutes les valeurs non vides du `.env`
 > remplacent celles de la base** ; une valeur vide conserve celle de la base. Jeton vide ou refusé, cloud injoignable : l'installation s'arrête.
@@ -140,20 +152,22 @@ l'admin local se connecte ensuite et crée ses employés, produits, fournisseurs
 cloud n'est nécessaire : seul le **jeton de synchronisation** de la pharmacie est utilisé.
 
 1. Sur le cloud, le super-admin génère le jeton (`/platform` → nuage → **Générer le jeton**).
-2. Sur le serveur local, après `install.bat` / `./install.sh`, renseigner l'identifiant et le jeton dans le `.env` (ou dans l'installateur `.exe`).
+2. Sur le serveur local, renseigner `TENANT_SCHEMA`, `CLOUD_SYNC_SLUG`, `CLOUD_SYNC_TOKEN` et `CLOUD_IMPORT_ON_START=1` dans le `.env`
+   (ou dans l'installateur `.exe`), puis lancer l'installation.
 3. Le backend importe la pharmacie : fiche, comptes des employés et toutes ses données (produits, ventes,
-   dettes…). Les autres pharmacies ne sont pas copiées. En cas d'échec, l'installation s'arrête avec un message et peut être relancée.
+   dettes…). Les autres pharmacies et les accès super admin du cloud ne sont pas copiés. En cas d'échec, l'installation s'arrête avec un message et peut être relancée.
 4. Pour remplacer plus tard les données locales par celles du cloud : `importer-depuis-cloud.bat`.
 
 Après l'import, les employés se connectent avec leurs mots de passe habituels.
 
 ## 9. Serveur dédié à une seule pharmacie
 
-Un serveur local est **toujours dédié à la pharmacie choisie à l'installation** : son schéma (`t_<slug>`) est
-renvoyé par le cloud lors de la vérification du jeton et mémorisé en base (`TENANT_SCHEMA`) — plus rien à saisir.
+Un serveur local est **toujours dédié à la pharmacie choisie à l'installation** : son schéma (`TENANT_SCHEMA`, ex. `t_noormin`)
+doit correspondre à celui que le cloud renvoie pour le jeton, puis il est mémorisé en base.
 Effets : toutes les connexions utilisent ce schéma, les comptes d'autres pharmacies ne peuvent pas se connecter,
-la création / suppression de pharmacies depuis `/platform` est bloquée. Pour changer de pharmacie : désinstaller
-(suppression de la base) puis réinstaller.
+la création / suppression de pharmacies depuis `/platform` est bloquée. Les autres commerces éventuellement présents en base
+sont supprimés à l'installation et après un import. Pour changer de pharmacie : **Paramètres → Serveur local → Commerce relié et
+jeton cloud** (ou réinstaller avec les nouvelles valeurs).
 
 ## 10. Sauvegardes (indispensable)
 
@@ -163,8 +177,8 @@ la création / suppression de pharmacies depuis `/platform` est bloquée. Pour c
   bouton **Sauvegarder maintenant** et réglage de l'heure. Si le PC était éteint à l'heure prévue,
   la sauvegarde part dès le démarrage suivant.
 - Manuel : `backup.bat` / `./backup.sh` crée le même type de fichier.
-- Copier régulièrement le dossier `backups/` **et** le dossier `secrets/` sur une clé USB ou un disque externe
-  (une sauvegarde sans `secrets/master_key` oblige à ressaisir la liaison cloud à la restauration).
+- Copier régulièrement le dossier `backups/` sur une clé USB ou un disque externe. La clé de chiffrement reste dans Docker :
+  une sauvegarde restaurée sur une autre installation oblige à ressaisir le jeton cloud et les identifiants SMS.
 - Restaurer : `restore.bat backups\fichier.dump` ou `./restore.sh backups/fichier.dump`.
 
 ## 11. Exploitation quotidienne
@@ -187,6 +201,10 @@ reconstruire les conteneurs ne les efface pas. **Ne jamais** exécuter `docker c
 ancien conteneur qui occupe le port (ses données restent), recrée les conteneurs puis vérifie que l'adresse affiche bien la version
 qui vient d'être construite (`http://localhost:<port>/version.txt`). Si l'installation s'arrête avant (jeton refusé, cloud
 injoignable, construction en échec), **l'ancienne version continue de fonctionner** et un message d'erreur l'indique.
+
+**Vérifier la version installée** : la page de connexion affiche sous le formulaire « Version X · installée le JJ/MM/AAAA à HH:MM ».
+Le numéro est celui du tag du `.exe` (1.0.0 avec `install.bat` / `install.sh`) ; la date change à chaque installation.
+Aucun vidage du cache du navigateur n'est nécessaire après une mise à jour.
 Sur les postes, la page se met à jour d'elle-même à la prochaine ouverture (plus besoin de vider le cache du navigateur).
 Au démarrage, le backend applique automatiquement les migrations de base (Alembic) à
 `public` **et à chaque schéma de pharmacie** : nouvelles tables, nouvelles colonnes, etc.
@@ -207,7 +225,7 @@ Le journal affiche `Migrations BD : {... 'upgraded' ...}`. Aucune opération man
 ## 13. Synchronisation automatique vers le cloud DynSoft
 
 Chaque pharmacie peut remonter **tout son schéma** (`t_<slug>` : ventes, stocks, clients,
-dettes…) vers le cloud DynSoft, **chaque nuit, dès qu'Internet est disponible**. Le schéma
+dettes…) vers le cloud DynSoft, **une ou plusieurs fois par jour, dès qu'Internet est disponible**. Le schéma
 `public` du cloud (pharmacies, comptes) n'est jamais modifié.
 
 Principe : local → cloud uniquement. Le serveur de la pharmacie fait foi ; la copie cloud
@@ -215,12 +233,13 @@ sert à DynSoft (statistiques, consultation) et passe en **consultation seule**.
 
 1. Sur le cloud, le super-admin ouvre `/platform`, clique sur l'icône nuage de la pharmacie
    puis **Générer le jeton** : un bloc de 4 lignes s'affiche (à copier immédiatement).
-2. Sur le serveur local, ces informations sont celles saisies dans l'assistant d'installation : la remontée nocturne
-   est active dès la fin de l'installation (heure réglable dans **Paramètres → Serveur local**).
-3. Vérifier dans **Paramètres** (admin) : la carte « Synchronisation vers DynSoft cloud »
+2. Sur le serveur local, ces informations sont celles saisies à l'installation : la remontée est active dès la fin de
+   l'installation. `CLOUD_SYNC_HOUR` fixe l'heure de la première remontée et `CLOUD_SYNC_NUM` le nombre de remontées par jour,
+   réparties sur 24 h (ex. 4 à partir de 4h → 4h, 10h, 16h, 22h) ; les deux se règlent aussi dans **Paramètres → Serveur local**.
+3. Vérifier dans **Paramètres → Serveur local** (admin) : la carte « Synchronisation vers DynSoft cloud »
    affiche la dernière réussite ; le bouton **Synchroniser maintenant** force un envoi.
 
-Fonctionnement : première synchronisation complète, puis chaque nuit seulement ce qui a
+Fonctionnement : première synchronisation complète, puis à chaque créneau seulement ce qui a
 changé ; une copie complète est refaite toutes les semaines (rattrapage des suppressions).
 Si Internet est absent à l'heure prévue, une nouvelle tentative a lieu toutes les 15 minutes.
 Le super-admin voit sur `/platform` la date de dernière réception de chaque pharmacie.
@@ -238,17 +257,17 @@ La réactivation sur le cloud rétablit le serveur local à la vérification sui
 Quand la pharmacie existe déjà sur le cloud (produits, utilisateurs, règles…), le serveur local
 peut en récupérer une copie **avec le seul jeton de synchronisation** (aucun accès direct à la
 base cloud n'est nécessaire). Seuls le schéma `t_<slug>` de la pharmacie, sa fiche et l'annuaire
-de ses comptes sont copiés — jamais les autres pharmacies du schéma `public`.
+de ses comptes sont copiés — jamais les autres pharmacies ni les accès super admin du schéma `public`.
 
-- Automatique : réalisé à la première installation ; au démarrage, si le schéma local est vide,
-  le backend importe la pharmacie (c'est ce que fait l'installateur Windows `.exe`).
+- Automatique : avec `CLOUD_IMPORT_ON_START=1`, au démarrage, si le schéma local est vide, le backend importe la pharmacie.
+  Avec `CLOUD_IMPORT_ON_START=0`, aucun import n'est fait.
 - Manuel / remplacement : `importer-depuis-cloud.bat` (les données locales sont remplacées).
 
 ## Installateur Windows (.exe)
 
 `deploy/windows/` contient un script Inno Setup qui produit `Setup-DynPharma-DynShop-<version>.exe`
 (port ; génération des secrets ; `docker compose up` ; saisie du commerce et du jeton cloud, vérifiés sur le cloud ;
-raccourcis ; mise à jour et désinstallation — aucun secret écrit dans un fichier). Il est compilé automatiquement par
+raccourcis ; désinstallation — aucun secret écrit dans un fichier). Il est compilé automatiquement par
 GitHub Actions à chaque tag `v*` (voir `deploy/windows/README.md`). Docker Desktop reste le seul prérequis.
 
 ## Double authentification par SMS (2FA)
