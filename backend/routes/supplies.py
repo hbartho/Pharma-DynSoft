@@ -469,6 +469,7 @@ if DATABASE_TYPE == "postgresql":
                     session.add(item)
                 
                 supply.total_amount = total_amount
+                supply.updated_at = datetime.now(timezone.utc)  # les lignes remontent avec leur approvisionnement
             
             session.commit()
             from services import cloud_sync

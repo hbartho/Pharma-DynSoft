@@ -29,6 +29,13 @@ class PushPayload(BaseModel):
     rows: List[Dict[str, Any]]
 
 
+class PrunePayload(BaseModel):
+    session_id: str
+    table: str
+    parent_ids: List[str]
+    keep_ids: List[str] = []
+
+
 class FinishPayload(BaseModel):
     session_id: str
     cursor: Optional[str] = None
@@ -178,6 +185,15 @@ def cloud_push(slug: str, payload: PushPayload, tenant: Tenant = Depends(verify_
     except (ValueError, RuntimeError) as e:
         raise HTTPException(status_code=409, detail=str(e))
     return {"table": payload.table, "upserted": n}
+
+
+@router.post("/{slug}/prune")
+def cloud_prune(slug: str, payload: PrunePayload, tenant: Tenant = Depends(verify_sync_token)):
+    try:
+        n = cloud_sync.cloud_prune(slug, tenant_schema_name(slug), payload.session_id, payload.table, payload.parent_ids, payload.keep_ids)
+    except (ValueError, RuntimeError) as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return {"table": payload.table, "removed": n}
 
 
 @router.post("/{slug}/finish")

@@ -54,12 +54,16 @@ def table_by_name(name: str) -> Optional[Table]:
     return next((t for t in tenant_tables() if t.name == name), None)
 
 
+# Table « lignes » → colonne qui désigne son document (les lignes suivent leur document, pas le produit)
+OWNER_FK = {"supply_items": "supply_id", "sale_items": "sale_id", "inventory_items": "session_id"}
+
+
 def parent_link(table: Table):
     """Pour une table sans updated_at : (table parente avec updated_at, colonne FK locale)."""
-    for fk in table.foreign_keys:
-        parent = fk.column.table
-        if "updated_at" in parent.c:
-            return parent, fk.parent
+    fks = sorted((fk for fk in table.foreign_keys if "updated_at" in fk.column.table.c), key=lambda fk: fk.parent.name)
+    owner = OWNER_FK.get(table.name)
+    for fk in sorted(fks, key=lambda fk: fk.parent.name != owner):
+        return fk.column.table, fk.parent
     return None, None
 
 
@@ -178,6 +182,28 @@ def cloud_push(slug: str, schema: str, session_id: str, table_name: str, rows: L
     return len(values)
 
 
+PRUNE_MAX_PARENTS = 5000
+
+
+def cloud_prune(slug: str, schema: str, session_id: str, table_name: str, parent_ids: List[str], keep_ids: List[str]) -> int:
+    """Synchro incrémentale : retire du cloud les lignes supprimées en local pour les documents remontés."""
+    assert_tenant_schema(schema, slug)
+    state = get_state(slug)
+    if state.get("active_session_id") != session_id:
+        raise ValueError("Session de synchronisation invalide ou expirée")
+    table = table_by_name(table_name)
+    if table is None or table.name not in OWNER_FK or state.get("active_full") or not parent_ids or len(parent_ids) > PRUNE_MAX_PARENTS:
+        return 0
+    fk_col = table.c[OWNER_FK[table.name]]
+    parents = [uuid.UUID(str(i)) for i in parent_ids]
+    keep = [uuid.UUID(str(i)) for i in keep_ids]
+    with db_manager.schema_engine(schema).begin() as conn:
+        stmt = table.delete().where(fk_col.in_(parents))
+        if keep:
+            stmt = stmt.where(table.c.id.notin_(keep))
+        return conn.execute(stmt).rowcount or 0
+
+
 def cloud_finish(slug: str, schema: str, session_id: str, cursor: Optional[str], stats: Dict[str, Any]) -> Dict[str, Any]:
     assert_tenant_schema(schema, slug)
     state = get_state(slug)
@@ -276,6 +302,20 @@ class CloudSyncClient:
                     break
                 yield [serialize_row(r) for r in chunk]
 
+    def _prune(self, session_id: str, table: Table, since: datetime, pushed_ids: list):
+        """Lignes supprimées en local (document modifié) : le cloud les retire aussi, sinon elles apparaissent en double."""
+        parent, _ = parent_link(table)
+        with self.engine.connect() as conn:
+            parent_ids = [str(r[0]) for r in conn.execute(select(parent.c.id).where(parent.c.updated_at > since))]
+        if not parent_ids or len(parent_ids) > PRUNE_MAX_PARENTS:
+            return
+        r = requests.post(f"{self.base}/prune", headers=self.headers, timeout=120,
+                          json={"session_id": session_id, "table": table.name, "parent_ids": parent_ids, "keep_ids": pushed_ids})
+        if r.status_code in (404, 405):
+            return  # cloud pas encore à jour : sans effet
+        if r.status_code >= 400:
+            raise RuntimeError(f"Cloud {r.status_code} sur prune: {r.text[:200]}")
+
     def run(self, force_full: bool = False) -> Dict[str, Any]:
         state = get_state(CLOUD_SYNC_SLUG)
         now = datetime.now(timezone.utc)
@@ -295,9 +335,14 @@ class CloudSyncClient:
             stats = {"full": full, "tables": {}}
             for table in tenant_tables():
                 sent = 0
+                pushed_ids = []
                 for rows in self._iter_rows(table, since):
                     self._post("push", {"session_id": session_id, "table": table.name, "rows": rows})
                     sent += len(rows)
+                    if table.name in OWNER_FK and not full:
+                        pushed_ids += [r["id"] for r in rows]
+                if table.name in OWNER_FK and not full:
+                    self._prune(session_id, table, since, pushed_ids)
                 if sent:
                     stats["tables"][table.name] = sent
             stats["rows"] = sum(stats["tables"].values())
