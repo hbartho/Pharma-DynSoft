@@ -285,6 +285,8 @@ if DATABASE_TYPE == "postgresql":
             session.commit()
             session.refresh(supply)
             
+            from services import cloud_sync
+            cloud_sync.sync_soon()  # serveur local : l'approvisionnement est visible tout de suite sur le cloud
             return supply_to_dict(supply)
     
     @router.get("")

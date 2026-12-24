@@ -386,6 +386,12 @@ def trigger_sync():
     _run_now.set()
 
 
+def sync_soon(delay: float = 2.0):
+    """Serveur local : remonte vers le cloud juste après un changement (sans effet sur le cloud)."""
+    if LOCAL_ENABLED:
+        threading.Timer(delay, _run_now.set).start()
+
+
 def _due(state: Dict[str, Any]) -> bool:
     last_ok = state.get("last_success_at")
     if last_ok and datetime.fromisoformat(last_ok).astimezone().replace(tzinfo=None) >= _latest_slot():
