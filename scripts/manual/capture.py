@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Captures d'écran des manuels DynPharma / DynShop. Usage : python3 capture.py <URL> pharmacy|shop"""
+"""Captures d'écran des manuels DynPharma / DynShop. Usage : MANUAL_EMAIL=… MANUAL_PASSWORD=… python3 capture.py <URL> pharmacy|shop"""
 import asyncio
 import os
 import sys
@@ -7,7 +7,8 @@ from playwright.async_api import async_playwright
 
 URL, KIND = sys.argv[1].rstrip("/"), sys.argv[2]
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots", KIND)
-ACCOUNTS = {"pharmacy": ("admin@pharmaflow.com", "admin123"), "shop": ("admin@boutique-test.com", "BoutiqueTest#2026")}
+# Compte de démonstration : variables MANUAL_EMAIL / MANUAL_PASSWORD (aucun identifiant dans le code)
+ACCOUNTS = {KIND: (os.environ["MANUAL_EMAIL"], os.environ["MANUAL_PASSWORD"])}
 
 COMMON = [
     ("dashboard", "/dashboard", None),

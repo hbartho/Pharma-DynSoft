@@ -245,6 +245,8 @@ if DATABASE_TYPE == "postgresql":
             for item in sale_data.items:
                 product = products[uuid.UUID(item['product_id'])]
                 unit_price = item.get('unit_price', product.price or 0)
+                if float(item['quantity']) <= 0 or float(unit_price or 0) < 0:
+                    raise HTTPException(status_code=400, detail=f"Quantité ou prix invalide pour {product.name}")
                 subtotal = item['quantity'] * unit_price
                 enriched_items.append({
                     "product_id": item['product_id'],
@@ -264,6 +266,8 @@ if DATABASE_TYPE == "postgresql":
                 item_discount = item.get('discount_amount', 0) if isinstance(item, dict) else getattr(item, 'discount_amount', 0)
                 product_discounts += float(item_discount or 0)
             total_discount_amount = manual_discount + promo_discount + auto_discount + product_discounts
+            if min(manual_discount, promo_discount, auto_discount, product_discounts) < 0 or total_discount_amount > calculated_subtotal + 0.01:
+                raise HTTPException(status_code=400, detail="Remise invalide : elle ne peut pas être négative ni dépasser le montant de la vente")
             final_total = round(calculated_subtotal - total_discount_amount, 2)
 
             # --- Prise en charge assurance (client assuré) ---

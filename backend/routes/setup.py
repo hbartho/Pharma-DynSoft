@@ -60,7 +60,7 @@ class CloudCredentials(BaseModel):
 def _clean(creds: CloudCredentials):
     url = creds.cloud_url.strip().rstrip("/")
     if not re.fullmatch(r"https?://[A-Za-z0-9.\-:_/]+", url):
-        raise HTTPException(status_code=400, detail="Adresse du cloud invalide (ex. https://pharmacy-deploy.emergent.host)")
+        raise HTTPException(status_code=400, detail="Adresse du cloud invalide (ex. https://dynpharmagn.com)")
     slug = creds.slug.strip().lower()
     if not re.fullmatch(r"[a-z0-9_]{2,50}", slug):
         raise HTTPException(status_code=400, detail="Identifiant de pharmacie invalide (lettres minuscules, chiffres et _ uniquement)")

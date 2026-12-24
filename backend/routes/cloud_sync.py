@@ -6,7 +6,7 @@ from typing import List, Dict, Any, Optional
 
 from fastapi import APIRouter, HTTPException, Depends, Header
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from auth import require_admin
 from database.config import db_manager
@@ -34,6 +34,20 @@ class PrunePayload(BaseModel):
     table: str
     parent_ids: List[str]
     keep_ids: List[str] = []
+
+
+class BatchPayload(BaseModel):
+    session_id: str
+    pushes: List[Dict[str, Any]] = []
+    prunes: List[Dict[str, Any]] = []
+
+
+class SyncOncePayload(BaseModel):
+    source_schema: Optional[str] = Field(default=None, alias="schema")
+    pushes: List[Dict[str, Any]] = []
+    prunes: List[Dict[str, Any]] = []
+    cursor: Optional[str] = None
+    stats: Dict[str, Any] = {}
 
 
 class FinishPayload(BaseModel):
@@ -194,6 +208,23 @@ def cloud_prune(slug: str, payload: PrunePayload, tenant: Tenant = Depends(verif
     except (ValueError, RuntimeError) as e:
         raise HTTPException(status_code=409, detail=str(e))
     return {"table": payload.table, "removed": n}
+
+
+@router.post("/{slug}/push-batch")
+def cloud_push_batch(slug: str, payload: BatchPayload, tenant: Tenant = Depends(verify_sync_token)):
+    try:
+        return cloud_sync.cloud_push_batch(slug, tenant_schema_name(slug), payload.session_id, payload.pushes, payload.prunes)
+    except (ValueError, RuntimeError, KeyError) as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+
+@router.post("/{slug}/sync-once")
+def cloud_sync_once(slug: str, payload: SyncOncePayload, tenant: Tenant = Depends(verify_sync_token)):
+    try:
+        return cloud_sync.cloud_sync_once(slug, tenant_schema_name(slug), payload.source_schema, payload.pushes, payload.prunes,
+                                          payload.cursor, payload.stats)
+    except (ValueError, RuntimeError, KeyError) as e:
+        raise HTTPException(status_code=409, detail=str(e))
 
 
 @router.post("/{slug}/finish")

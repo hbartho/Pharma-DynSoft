@@ -31,6 +31,7 @@ CLOUD_SYNC_HOUR = min(23, max(0, int(local_settings.get("CLOUD_SYNC_HOUR", "2") 
 CLOUD_SYNC_NUM = min(24, max(1, int(local_settings.get("CLOUD_SYNC_NUM", "1") or 1)))  # synchros par jour, la 1re à CLOUD_SYNC_HOUR
 FULL_EVERY_DAYS = 7
 CHUNK = 300
+BATCH_ROWS = 1500              # synchro incrémentale : lignes regroupées dans un même appel
 CURSOR_OVERLAP = timedelta(minutes=5)
 MAX_ATTEMPTS_PER_NIGHT = 3   # sans connexion : 3 essais max (espacés de RETRY_AFTER), puis on attend la nuit suivante
 LOCAL_ENABLED = bool(CLOUD_SYNC_URL and CLOUD_SYNC_TOKEN and CLOUD_SYNC_SLUG)
@@ -153,14 +154,41 @@ def cloud_begin(slug: str, schema: str, full: bool, source_schema: Optional[str]
         with engine.connect() as conn:
             conn.execute(text(f'DROP SCHEMA IF EXISTS "{target}" CASCADE'))
             conn.commit()
-    db_manager.create_schema_tables(target)
+    _ensure_tables(target, force=full)
     update_state(slug, active_session_id=session_id, active_full=full, last_attempt_at=datetime.now(timezone.utc))
     return {"session_id": session_id, "full": full, "schema": target}
 
 
-def cloud_push(slug: str, schema: str, session_id: str, table_name: str, rows: List[Dict[str, Any]]) -> int:
+_tables_checked = set()
+
+
+def _ensure_tables(schema: str, force: bool = False):
+    """Vérifie les tables du schéma une fois par processus (et non à chaque synchro : une requête par table)."""
+    if force or schema not in _tables_checked:
+        db_manager.create_schema_tables(schema)
+        _tables_checked.add(schema)
+
+
+def cloud_sync_once(slug: str, schema: str, source_schema: Optional[str], pushes: List[Dict[str, Any]], prunes: List[Dict[str, Any]],
+                    cursor: Optional[str], stats: Dict[str, Any]) -> Dict[str, Any]:
+    """Petite synchro incrémentale en un seul appel (ouverture + lignes + clôture)."""
     assert_tenant_schema(schema, slug)
-    state = get_state(slug)
+    if source_schema and source_schema != schema:
+        raise RuntimeError(f"Le schéma local '{source_schema}' ne correspond pas au schéma cloud '{schema}' de cette pharmacie")
+    _ensure_tables(schema)
+    sid = uuid.uuid4().hex
+    state = {"active_session_id": sid, "active_full": False}
+    upserted = sum(cloud_push(slug, schema, sid, p["table"], p["rows"], state) for p in pushes)
+    removed = sum(cloud_prune(slug, schema, sid, p["table"], p["parent_ids"], p.get("keep_ids") or [], state) for p in prunes)
+    now = datetime.now(timezone.utc)
+    update_state(slug, active_session_id=None, active_full=False, last_attempt_at=now, last_success_at=now, last_error=None,
+                 last_stats=stats or {}, cursor=datetime.fromisoformat(cursor) if cursor else None)
+    return {"upserted": upserted, "removed": removed}
+
+
+def cloud_push(slug: str, schema: str, session_id: str, table_name: str, rows: List[Dict[str, Any]], state: Optional[Dict[str, Any]] = None) -> int:
+    assert_tenant_schema(schema, slug)
+    state = state or get_state(slug)
     if state.get("active_session_id") != session_id:
         raise ValueError("Session de synchronisation invalide ou expirée")
     table = table_by_name(table_name)
@@ -185,10 +213,11 @@ def cloud_push(slug: str, schema: str, session_id: str, table_name: str, rows: L
 PRUNE_MAX_PARENTS = 5000
 
 
-def cloud_prune(slug: str, schema: str, session_id: str, table_name: str, parent_ids: List[str], keep_ids: List[str]) -> int:
+def cloud_prune(slug: str, schema: str, session_id: str, table_name: str, parent_ids: List[str], keep_ids: List[str],
+                state: Optional[Dict[str, Any]] = None) -> int:
     """Synchro incrémentale : retire du cloud les lignes supprimées en local pour les documents remontés."""
     assert_tenant_schema(schema, slug)
-    state = get_state(slug)
+    state = state or get_state(slug)
     if state.get("active_session_id") != session_id:
         raise ValueError("Session de synchronisation invalide ou expirée")
     table = table_by_name(table_name)
@@ -202,6 +231,14 @@ def cloud_prune(slug: str, schema: str, session_id: str, table_name: str, parent
         if keep:
             stmt = stmt.where(table.c.id.notin_(keep))
         return conn.execute(stmt).rowcount or 0
+
+
+def cloud_push_batch(slug: str, schema: str, session_id: str, pushes: List[Dict[str, Any]], prunes: List[Dict[str, Any]]) -> Dict[str, int]:
+    """Plusieurs tables en un seul appel (synchro incrémentale) : moins d'allers-retours local → cloud."""
+    state = get_state(slug)
+    upserted = sum(cloud_push(slug, schema, session_id, p["table"], p["rows"], state) for p in pushes)
+    removed = sum(cloud_prune(slug, schema, session_id, p["table"], p["parent_ids"], p.get("keep_ids") or [], state) for p in prunes)
+    return {"upserted": upserted, "removed": removed}
 
 
 def cloud_finish(slug: str, schema: str, session_id: str, cursor: Optional[str], stats: Dict[str, Any]) -> Dict[str, Any]:
@@ -269,16 +306,19 @@ class CloudSyncClient:
         self.schema = schema
         self.base = f"{CLOUD_SYNC_URL}/api/cloud-sync/{CLOUD_SYNC_SLUG}"
         self.headers = {"X-Sync-Token": CLOUD_SYNC_TOKEN}
+        self.http = requests.Session()   # connexion gardée ouverte pendant toute la synchro
+        self.http.headers.update(self.headers)
+        self.batch_ok = True
         self.engine = db_manager.schema_engine(schema)
 
     def _post(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-        r = requests.post(f"{self.base}/{path}", json=payload, headers=self.headers, timeout=120)
+        r = self.http.post(f"{self.base}/{path}", json=payload, timeout=120)
         if r.status_code >= 400:
             raise RuntimeError(f"Cloud {r.status_code} sur {path}: {r.text[:200]}")
         return r.json()
 
     def ping(self) -> Dict[str, Any]:
-        r = requests.get(f"{self.base}/state", headers=self.headers, timeout=20)
+        r = self.http.get(f"{self.base}/state", timeout=20)
         if r.status_code >= 400:
             raise RuntimeError(f"Cloud {r.status_code}: {r.text[:200]}")
         return r.json()
@@ -295,26 +335,54 @@ class CloudSyncClient:
                     stmt = select(table)
                 else:
                     stmt = select(table).join(parent, fk_col == parent.c.id).where(parent.c.updated_at > since)
-            result = conn.execution_options(stream_results=True).execute(stmt)
+            # curseur côté serveur seulement pour la synchro complète (gros volumes)
+            result = conn.execution_options(stream_results=since is None).execute(stmt)
             while True:
                 chunk = result.fetchmany(CHUNK)
                 if not chunk:
                     break
                 yield [serialize_row(r) for r in chunk]
 
-    def _prune(self, session_id: str, table: Table, since: datetime, pushed_ids: list):
+    def _prune_entry(self, table: Table, since: datetime, pushed_ids: list) -> Optional[Dict[str, Any]]:
         """Lignes supprimées en local (document modifié) : le cloud les retire aussi, sinon elles apparaissent en double."""
         parent, _ = parent_link(table)
         with self.engine.connect() as conn:
             parent_ids = [str(r[0]) for r in conn.execute(select(parent.c.id).where(parent.c.updated_at > since))]
         if not parent_ids or len(parent_ids) > PRUNE_MAX_PARENTS:
-            return
-        r = requests.post(f"{self.base}/prune", headers=self.headers, timeout=120,
-                          json={"session_id": session_id, "table": table.name, "parent_ids": parent_ids, "keep_ids": pushed_ids})
+            return None
+        return {"table": table.name, "parent_ids": parent_ids, "keep_ids": pushed_ids}
+
+    def _sync_once(self, pushes: list, prunes: list, cursor: datetime, stats: Dict[str, Any]) -> bool:
+        """Petite synchro : un seul appel au cloud. False si le cloud n'a pas encore cette possibilité."""
+        if not self.batch_ok:
+            return False
+        r = self.http.post(f"{self.base}/sync-once", timeout=180, json={
+            "schema": self.schema, "pushes": pushes, "prunes": prunes, "cursor": cursor.isoformat(), "stats": stats})
         if r.status_code in (404, 405):
-            return  # cloud pas encore à jour : sans effet
+            return False
         if r.status_code >= 400:
-            raise RuntimeError(f"Cloud {r.status_code} sur prune: {r.text[:200]}")
+            raise RuntimeError(f"Cloud {r.status_code} sur sync-once: {r.text[:200]}")
+        return True
+
+    def _flush(self, session_id: str, pushes: list, prunes: list):
+        """Envoie le lot en un appel ; cloud pas encore à jour : appels séparés comme avant."""
+        if not pushes and not prunes:
+            return
+        if self.batch_ok:
+            r = self.http.post(f"{self.base}/push-batch", json={"session_id": session_id, "pushes": pushes, "prunes": prunes}, timeout=180)
+            if r.status_code in (404, 405):
+                self.batch_ok = False
+            elif r.status_code >= 400:
+                raise RuntimeError(f"Cloud {r.status_code} sur push-batch: {r.text[:200]}")
+        if not self.batch_ok:
+            for p in pushes:
+                self._post("push", {"session_id": session_id, **p})
+            for p in prunes:
+                r = self.http.post(f"{self.base}/prune", json={"session_id": session_id, **p}, timeout=120)
+                if r.status_code >= 400 and r.status_code not in (404, 405):
+                    raise RuntimeError(f"Cloud {r.status_code} sur prune: {r.text[:200]}")
+        pushes.clear()
+        prunes.clear()
 
     def run(self, force_full: bool = False) -> Dict[str, Any]:
         state = get_state(CLOUD_SYNC_SLUG)
@@ -328,25 +396,45 @@ class CloudSyncClient:
         update_state(CLOUD_SYNC_SLUG, last_attempt_at=now)
         try:
             assert_tenant_schema(self.schema, CLOUD_SYNC_SLUG)
-            begin = self._post("begin", {"full": full, "schema": self.schema})
-            if begin.get("schema", "").replace("__staging", "") != self.schema:
-                raise RuntimeError(f"Le cloud cible le schéma '{begin.get('schema')}' au lieu de '{self.schema}'")
-            session_id = begin["session_id"]
+            session = {"id": None}
+
+            def begin() -> str:
+                if session["id"] is None:
+                    b = self._post("begin", {"full": full, "schema": self.schema})
+                    if b.get("schema", "").replace("__staging", "") != self.schema:
+                        raise RuntimeError(f"Le cloud cible le schéma '{b.get('schema')}' au lieu de '{self.schema}'")
+                    session["id"] = b["session_id"]
+                return session["id"]
+
+            if full:
+                begin()
             stats = {"full": full, "tables": {}}
+            pushes, prunes, buffered = [], [], 0
             for table in tenant_tables():
                 sent = 0
                 pushed_ids = []
                 for rows in self._iter_rows(table, since):
-                    self._post("push", {"session_id": session_id, "table": table.name, "rows": rows})
                     sent += len(rows)
-                    if table.name in OWNER_FK and not full:
+                    if full:
+                        self._post("push", {"session_id": begin(), "table": table.name, "rows": rows})
+                        continue
+                    pushes.append({"table": table.name, "rows": rows})
+                    buffered += len(rows)
+                    if table.name in OWNER_FK:
                         pushed_ids += [r["id"] for r in rows]
+                    if buffered >= BATCH_ROWS:
+                        self._flush(begin(), pushes, prunes)
+                        buffered = 0
                 if table.name in OWNER_FK and not full:
-                    self._prune(session_id, table, since, pushed_ids)
+                    entry = self._prune_entry(table, since, pushed_ids)
+                    if entry:
+                        prunes.append(entry)
                 if sent:
                     stats["tables"][table.name] = sent
             stats["rows"] = sum(stats["tables"].values())
-            self._post("finish", {"session_id": session_id, "cursor": new_cursor.isoformat(), "stats": stats})
+            if not (session["id"] is None and self._sync_once(pushes, prunes, new_cursor, stats)):
+                self._flush(begin(), pushes, prunes)
+                self._post("finish", {"session_id": begin(), "cursor": new_cursor.isoformat(), "stats": stats})
             update_state(
                 CLOUD_SYNC_SLUG, cursor=new_cursor, last_success_at=datetime.now(timezone.utc),
                 last_error=None, last_stats=stats, needs_full=False,

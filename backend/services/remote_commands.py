@@ -20,7 +20,12 @@ logger = logging.getLogger(__name__)
 
 WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
 # Seules actions relayées : approvisionnements, shifts, horaires de travail, gestion des prix (prix des lots)
-ALLOWED = re.compile(r"^/api/(supplies(/[0-9a-fA-F-]{36}(/(validate|correct))?)?|shifts/.+|shift-schedules(/.+)?|prices/update|stock-lots/(bulk-update|[0-9a-fA-F-]{36}))/?$")
+_ID = r"[0-9a-fA-F-]{36}"
+ALLOWED = re.compile(
+    r"^/api/(supplies(/" + _ID + r"(/(validate|correct))?)?"
+    r"|shifts/(open|close|extend|" + _ID + r"(/extend)?|mark-alert/[a-z_]+)"
+    r"|shift-schedules(/(bulk|" + _ID + r"|date/\d{4}-\d{2}-\d{2}))?"
+    r"|prices/update|stock-lots/(bulk-update|" + _ID + r"))/?$")
 ONLINE_WITHIN = 50          # s : le serveur local est joignable s'il a interrogé le cloud récemment
 POLL_HOLD = 20              # s : durée d'une interrogation du local quand rien n'est en attente
 WAIT_RESULT = 20            # s : attente du résultat avant de répondre « en attente »
@@ -42,7 +47,10 @@ def pending_detail(slug: str) -> str:
 
 
 def is_relayable(method: str, path: str) -> bool:
-    return method in WRITE_METHODS and bool(ALLOWED.match(path))
+    # chemins exacts uniquement : aucun « .. », encodage ou double barre qui ferait sortir de la liste autorisée
+    if ".." in path or "%" in path or "//" in path or "\\" in path:
+        return False
+    return method in WRITE_METHODS and bool(ALLOWED.fullmatch(path))
 
 
 # ---------------------------------------------------------------- côté cloud
@@ -137,21 +145,23 @@ def wait_result(cmd_id: str, slug: str) -> Optional[Dict[str, Any]]:
 def claim(slug: str, hold: int = POLL_HOLD) -> List[Dict[str, Any]]:
     """Appelé par le serveur local : renvoie les actions en attente (au plus tard après `hold` secondes)."""
     deadline = time.time() + max(0, min(hold, 25))
+    now = datetime.now(timezone.utc)
+    with db_manager.get_master_session() as s:
+        st = s.query(SyncState).filter(SyncState.slug == slug).first()
+        if not st:
+            st = SyncState(id=uuid.uuid4(), slug=slug, last_stats={})
+            s.add(st)
+        st.last_poll_at = now
+        s.query(RemoteCommand).filter(RemoteCommand.tenant_slug == slug, RemoteCommand.status == "running",
+                                      RemoteCommand.claimed_at < now - STALE_RUNNING).update(
+            {"status": "failed", "response_status": 504,
+             "response_body": json.dumps({"detail": "Résultat inconnu : le serveur local n'a pas répondu après avoir reçu l'action."})},
+            synchronize_session=False)
+        s.query(RemoteCommand).filter(RemoteCommand.tenant_slug == slug, RemoteCommand.status.in_(("done", "failed")),
+                                      RemoteCommand.created_at < now - KEEP_HISTORY).delete(synchronize_session=False)
     while True:
         now = datetime.now(timezone.utc)
         with db_manager.get_master_session() as s:
-            st = s.query(SyncState).filter(SyncState.slug == slug).first()
-            if not st:
-                st = SyncState(id=uuid.uuid4(), slug=slug, last_stats={})
-                s.add(st)
-            st.last_poll_at = now
-            s.query(RemoteCommand).filter(RemoteCommand.tenant_slug == slug, RemoteCommand.status == "running",
-                                          RemoteCommand.claimed_at < now - STALE_RUNNING).update(
-                {"status": "failed", "response_status": 504,
-                 "response_body": json.dumps({"detail": "Résultat inconnu : le serveur local n'a pas répondu après avoir reçu l'action."})},
-                synchronize_session=False)
-            s.query(RemoteCommand).filter(RemoteCommand.tenant_slug == slug, RemoteCommand.status.in_(("done", "failed")),
-                                          RemoteCommand.created_at < now - KEEP_HISTORY).delete(synchronize_session=False)
             rows = (s.query(RemoteCommand).filter(RemoteCommand.tenant_slug == slug, RemoteCommand.status == "pending")
                     .order_by(RemoteCommand.created_at).with_for_update(skip_locked=True).limit(20).all())
             out = []
@@ -240,11 +250,12 @@ def _sync_now(cloud_sync) -> bool:
 def _worker():
     from services import cloud_sync
     base = f"{cloud_sync.CLOUD_SYNC_URL}/api/cloud-sync/{cloud_sync.CLOUD_SYNC_SLUG}"
-    headers = {"X-Sync-Token": cloud_sync.CLOUD_SYNC_TOKEN}
+    http = requests.Session()   # connexion gardée ouverte : pas de nouvelle négociation à chaque appel
+    http.headers.update({"X-Sync-Token": cloud_sync.CLOUD_SYNC_TOKEN})
     time.sleep(25)
     while True:
         try:
-            r = requests.get(f"{base}/commands", params={"wait": POLL_HOLD}, headers=headers, timeout=(10, POLL_HOLD + 20))
+            r = http.get(f"{base}/commands", params={"wait": POLL_HOLD}, timeout=(10, POLL_HOLD + 20))
             if r.status_code != 200:
                 logger.warning(f"Actions depuis le cloud : réponse {r.status_code} du cloud ({r.text[:120]}), nouvel essai dans 60 s")
                 time.sleep(60)
@@ -255,9 +266,9 @@ def _worker():
                 except Exception as e:
                     code, body = 500, json.dumps({"detail": f"Exécution locale impossible : {str(e)[:200]}"})
                 logger.info(f"Action cloud {cmd['method']} {cmd['path']} par {(cmd.get('user') or {}).get('employee_code')} → {code}")
-                requests.post(f"{base}/commands/{cmd['id']}/result", json={"status_code": code, "body": body}, headers=headers, timeout=30)
+                http.post(f"{base}/commands/{cmd['id']}/result", json={"status_code": code, "body": body}, timeout=30)
                 if code < 400 and _sync_now(cloud_sync):
-                    requests.post(f"{base}/commands/{cmd['id']}/synced", headers=headers, timeout=30)
+                    http.post(f"{base}/commands/{cmd['id']}/synced", timeout=30)
         except Exception as e:
             logger.warning(f"Actions depuis le cloud : cloud injoignable ({e.__class__.__name__}), nouvel essai dans 15 s")
             time.sleep(15)
