@@ -22,7 +22,7 @@ if DATABASE_TYPE == "postgresql":
     from database.models_tenant import Supply as SupplyModel, SupplyItem as SupplyItemModel, Product, Supplier, StockMovement, StockMovementType
     ProductModel = Product
     from services.price_history import record_price_change
-    from services.pricing import default_selling_price
+    from services.pricing import default_selling_price, align_lot_selling_price
     from database.repositories import ProductRepository, CategoryRepository, SupplierRepository
     from sqlalchemy import desc, or_, func
     
@@ -646,9 +646,8 @@ if DATABASE_TYPE == "postgresql":
                     prod.purchase_price = purchase
                 if selling > 0:
                     prod.price = selling
-                    session.query(SupplyItemModel).filter(SupplyItemModel.product_id == product_id).update(
-                        {SupplyItemModel.selling_price: selling}, synchronize_session=False
-                    )
+                    session.flush()
+                    align_lot_selling_price(session, product_id, selling)
             
             # --- Dette fournisseur ---
             old_total = float(supply.total_amount or 0)
@@ -734,9 +733,7 @@ if DATABASE_TYPE == "postgresql":
                 if item.selling_price and item.selling_price > 0:
                     update_data[ProductModel.price] = item.selling_price
                     # Tous les lots du produit alignés sur le nouveau prix public
-                    session.query(SupplyItemModel).filter(SupplyItemModel.product_id == item.product_id).update(
-                        {SupplyItemModel.selling_price: item.selling_price}, synchronize_session=False
-                    )
+                    align_lot_selling_price(session, item.product_id, item.selling_price)
                 session.query(ProductModel).filter(ProductModel.id == item.product_id).update(
                     update_data, synchronize_session=False
                 )

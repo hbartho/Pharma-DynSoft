@@ -63,6 +63,8 @@ if DATABASE_TYPE == "postgresql":
             product.purchase_price = prix_appro
             product.price = prix_vente_prod
             session.flush()
+            from services.pricing import align_lot_selling_price
+            align_lot_selling_price(session, product.id, prix_vente_prod)
             if entry is None:
                 return {"message": "Aucun changement de prix", "product_id": product_id}
             return price_history_to_dict(entry)

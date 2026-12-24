@@ -1347,3 +1347,5 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
   - Imports : 2 Mo max (supplies_import lecture bornée → 413 ; contrôles écran SupplyImportDialog, ShopImportCSVDialog, logo).
   - Docs : guide d'installation (tableau « Règles de sécurité »), manuels DynPharma (33 p) / DynShop (31 p) régénérés ; correction « l'gérant » dans le manuel boutique.
   - Banc d'essai : pg_dump à travers le pooler (port 6543) vide le search_path des connexions → lancer l'instance locale d'essai avec BACKUP_HOUR=23 (déjà dans /tmp/relay_restart.sh).
+
+- 2026-12-24 : prix public aligné sur TOUS les lots et renvoyé au cloud : `align_lot_selling_price` (services/pricing.py) met à jour les lots du produit et touche `supplies.updated_at` des approvisionnements concernés (les lignes n’ont pas de date de modification, la synchro incrémentale ne renvoyait que le lot affiché). Appelé par Gestion des prix (lot et lot multiple), validation et correction d’approvisionnement et /prices/update (la fiche produit ne modifie pas le prix). Prix d’achat : reste propre à chaque lot. Testé cloud+local sur banc jetable.

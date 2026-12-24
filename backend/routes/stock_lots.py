@@ -42,7 +42,7 @@ if DATABASE_TYPE == "postgresql":
     from database.config import db_manager, USE_SUPABASE
     from database.models_tenant import SupplyItem, Supply, Product
     from services.price_history import record_price_change
-    from services.pricing import DEFAULT_MARKUP
+    from services.pricing import DEFAULT_MARKUP, align_lot_selling_price
     from sqlalchemy import desc
     
     def get_session():
@@ -218,10 +218,9 @@ if DATABASE_TYPE == "postgresql":
                             reference_type="stock_lot", reference_id=item.id, notes=f"Gestion des prix - lot {item.lot_number or ''}".strip())
         if new_price is not None:
             product.price = new_price
-            # Tous les lots du produit alignés sur le prix produit en vigueur
-            session.query(SupplyItem).filter(SupplyItem.product_id == product.id).update(
-                {SupplyItem.selling_price: new_price}, synchronize_session=False
-            )
+            # Tous les lots du produit alignés sur le prix produit en vigueur (et renvoyés au cloud)
+            session.flush()
+            align_lot_selling_price(session, product.id, new_price)
         if new_purchase is not None:
             product.purchase_price = new_purchase
 
