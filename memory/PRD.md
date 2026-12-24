@@ -1329,3 +1329,5 @@ Application de gestion de pharmacie multi-tenant, offline-first avec PWA React e
 - 2026-12-20 : serveur local : la création d’un approvisionnement déclenche une synchro immédiate vers le cloud (`cloud_sync.sync_soon()` appelé dans `create_supply`). Déclencheur testé isolément ; pas de test de bout en bout.
 
 - 2026-12-24 : serveur local : modification, correction et validation d’un approvisionnement déclenchent aussi une synchro immédiate (`sync_soon`). Pastille orange du nombre d’approvisionnements à valider sur le menu « Approvisionnements » pour l’admin (`PendingSuppliesBadge`, testids pending-supplies-badge / -mobile / -dot, rafraîchie chaque minute) — visible sur le cloud et en local.
+
+- 2026-12-24 : alerte admin « Nouvel approvisionnement à valider » : notification + double bip quand le nombre en attente augmente (`PendingSuppliesAlert` dans PendingSuppliesBadge.js, monté dans Layout ; vérification toutes les 30 s ; pas d’alerte au 1er chargement ni sur /supplies ; bouton « Voir »).

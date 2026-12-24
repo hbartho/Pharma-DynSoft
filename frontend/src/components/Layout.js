@@ -63,7 +63,7 @@ import logoImage from '../images/logo.jpg';
 import logoSidebar from '../images/logo-sidebar.png';
 import { SubscriptionBanner } from './SubscriptionBanner';
 import { BackupBanner } from './BackupBanner';
-import { PendingSuppliesBadge } from './PendingSuppliesBadge';
+import { PendingSuppliesBadge, PendingSuppliesAlert } from './PendingSuppliesBadge';
 
 const Layout = ({ children }) => {
   const location = useLocation();
@@ -903,7 +903,8 @@ const Layout = ({ children }) => {
             </div>
           </div>
         )}
-        <SubscriptionBanner role={user?.role} />
+        <PendingSuppliesAlert enabled={user?.role === 'admin'} />
+          <SubscriptionBanner role={user?.role} />
         <BackupBanner role={user?.role} />
         <div className="flex-1 p-8">{children}</div>
         <Footer />
