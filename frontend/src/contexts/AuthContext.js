@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, useEffect, useCallback } from 'react';
+import React, { createContext, useState, useContext, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { useAutoLogout } from '../hooks/useAutoLogout';
 import { queryClient } from '../lib/queryClient';
@@ -19,6 +19,7 @@ export const useAuth = () => {
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
+  const loggingOut = useRef(false);
   const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -150,6 +151,14 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = useCallback(async (opts = {}) => {
+    // Ferme la session côté serveur (jeton refusé ensuite) ; sans réponse sous 2 s, on continue
+    if (!loggingOut.current) {
+      loggingOut.current = true;
+      try {
+        await Promise.race([api.post('/auth/logout'), new Promise((r) => setTimeout(r, 2000))]);
+      } catch (e) { /* hors ligne ou session déjà fermée */ }
+      loggingOut.current = false;
+    }
     await clearUserData();
     queryClient.clear();
     sessionStorage.removeItem('adminShiftModalDismissed');

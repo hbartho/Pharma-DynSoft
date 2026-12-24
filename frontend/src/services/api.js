@@ -53,7 +53,7 @@ api.interceptors.response.use(
       toast.error('Pharmacie désactivée', { id: 'tenant-disabled', description: 'Cette pharmacie est désactivée. Contactez DynSoft.' });
       setTimeout(() => { window.location.href = '/login'; }, 1500);
     }
-    if (error.response?.status === 401 && !error.config?.url?.includes('/auth/login') && !error.config?.url?.includes('/auth/2fa/')) {
+    if (error.response?.status === 401 && !error.config?.url?.includes('/auth/login') && !error.config?.url?.includes('/auth/logout') && !error.config?.url?.includes('/auth/2fa/')) {
       const errorDetail = error.response?.data?.detail || '';
       
       // Vérifier si c'est une session invalidée (connexion depuis un autre appareil)

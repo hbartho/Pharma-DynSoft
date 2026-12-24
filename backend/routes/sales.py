@@ -33,6 +33,49 @@ if DATABASE_TYPE == "postgresql":
     from services import insurance as insurance_svc
     from sqlalchemy import func
     
+    STAFF_DISCOUNT_MAX_RATE = 0.05   # pharmacien / vendeur / caissier : 5 % du prix de vente au plus
+    STAFF_DISCOUNTS_PER_DAY = 1      # et une seule vente avec remise par jour et par employé
+
+    def check_staff_discount(session, employee_code, subtotal, staff_discount):
+        """Remise accordée par un employé non administrateur : plafonnée et limitée à une par jour."""
+        if staff_discount <= 0:
+            return
+        if staff_discount > subtotal * STAFF_DISCOUNT_MAX_RATE + 1:
+            raise HTTPException(status_code=400, detail="Remise limitée à 5 % du prix de vente. Au-delà, la vente doit être faite par l'administrateur.")
+        day_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        used = session.query(func.count(func.distinct(DiscountHistory.sale_id))).filter(
+            DiscountHistory.agent_code == employee_code,
+            DiscountHistory.discount_source.in_([DiscountSource.MANUAL, DiscountSource.PRODUCT]),
+            DiscountHistory.created_at >= day_start).scalar() or 0
+        if used >= STAFF_DISCOUNTS_PER_DAY:
+            raise HTTPException(status_code=400, detail="Vous avez déjà accordé une remise aujourd'hui (1 par jour). Retirez la remise ou demandez à l'administrateur.")
+
+    def check_configured_discounts(session, sale_data, subtotal, promo_discount, auto_discount):
+        """Code promo et rabais automatiques : le montant envoyé ne peut pas dépasser ce que l'administrateur a configuré."""
+        from routes.discounts import _calculate_discount
+        from database.models_tenant import DiscountRule
+        if promo_discount > 0:
+            promo = session.query(PromoCode).filter(PromoCode.code == str(sale_data.promo_code or '').upper().strip()).first()
+            if not promo:
+                raise HTTPException(status_code=400, detail="Code promo invalide")
+            if promo.discount_type == "percent":
+                allowed = min(round(subtotal * promo.discount_value / 100), promo.max_discount_amount or float('inf'))
+            else:
+                allowed = min(promo.discount_value, subtotal)
+            if promo_discount > allowed + 1:
+                raise HTTPException(status_code=400, detail="Le montant du code promo ne correspond pas à sa définition")
+        if auto_discount > 0:
+            allowed = 0.0
+            for auto in (sale_data.automatic_discounts or []):
+                try:
+                    rule = session.query(DiscountRule).filter(DiscountRule.id == uuid.UUID(str(auto.get('rule_id')))).first()
+                except (ValueError, AttributeError):
+                    rule = None
+                if rule and rule.is_active:
+                    allowed += min(float(auto.get('discount_amount') or 0), _calculate_discount(rule, subtotal))
+            if auto_discount > allowed + 1:
+                raise HTTPException(status_code=400, detail="Le rabais automatique ne correspond à aucune règle active")
+
     def record_discount_history(session, sale_id, sale_number, sale_data, customer, employee_code, user_name):
         """Ajoute les rabais d'une vente à l'historique (dans la transaction de la vente)."""
         if True:
@@ -128,6 +171,7 @@ if DATABASE_TYPE == "postgresql":
         REQUIRES: An open shift for the current user (admin exempt).
         """
         employee_code = current_user.get('employee_code', 'N/A')
+        is_admin = current_user.get('role') == 'admin'
         
         sale_repo = SaleRepository()
         settings_repo = SettingsRepository()
@@ -247,6 +291,11 @@ if DATABASE_TYPE == "postgresql":
                 unit_price = item.get('unit_price', product.price or 0)
                 if float(item['quantity']) <= 0 or float(unit_price or 0) < 0:
                     raise HTTPException(status_code=400, detail=f"Quantité ou prix invalide pour {product.name}")
+                if not is_admin and float(unit_price or 0) < float(product.price or 0) - 0.01:
+                    raise HTTPException(status_code=400, detail=f"Le prix de {product.name} a changé ({product.price:g}). Actualisez la page et refaites la vente.")
+                line_discount = float(item.get('discount_amount') or 0)
+                if not is_admin and line_discount > item['quantity'] * unit_price * STAFF_DISCOUNT_MAX_RATE + 1:
+                    raise HTTPException(status_code=400, detail=f"Remise limitée à 5 % du prix de vente ({product.name})")
                 subtotal = item['quantity'] * unit_price
                 enriched_items.append({
                     "product_id": item['product_id'],
@@ -268,6 +317,9 @@ if DATABASE_TYPE == "postgresql":
             total_discount_amount = manual_discount + promo_discount + auto_discount + product_discounts
             if min(manual_discount, promo_discount, auto_discount, product_discounts) < 0 or total_discount_amount > calculated_subtotal + 0.01:
                 raise HTTPException(status_code=400, detail="Remise invalide : elle ne peut pas être négative ni dépasser le montant de la vente")
+            if not is_admin:
+                check_staff_discount(session, employee_code, calculated_subtotal, manual_discount + product_discounts)
+                check_configured_discounts(session, sale_data, calculated_subtotal, promo_discount, auto_discount)
             final_total = round(calculated_subtotal - total_discount_amount, 2)
 
             # --- Prise en charge assurance (client assuré) ---

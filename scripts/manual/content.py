@@ -9,6 +9,8 @@ def chapters(kind):
     art, arts = ("produit", "produits") if P else ("article", "articles")
     Arts = arts.capitalize()
     adm, ven = ("Administrateur", "Pharmacien") if P else ("Gérant", "Vendeur")
+    le_adm = "l'administrateur" if P else "le gérant"
+    de_adm = "de l'administrateur" if P else "du gérant"
     menu_arts = "Produits" if P else "Articles"
 
     def ch(title, *blocks):
@@ -104,13 +106,13 @@ def chapters(kind):
                 "Saisissez le fonds de caisse initial (espèces présentes au démarrage).",
                 "Vérifiez l'heure de fin prévue (pré-remplie depuis la planification) et confirmez."]),
         ("warn", "Un employé ne peut ouvrir un shift que s'il est planifié ce jour-là et pendant ses horaires. "
-                 f"Pour l'{adm.lower()}, la fenêtre d'ouverture de caisse proposée à la connexion est facultative."),
+                 f"Pour {le_adm}, la fenêtre d'ouverture de caisse proposée à la connexion est facultative."),
         ("h", "Clôturer un shift"),
         ("ol", ["Comptez l'argent réellement présent dans la caisse.",
                 "Cliquez sur <b>Clôturer ma caisse</b> puis <b>Clôturer le shift</b> et saisissez le montant compté.",
                 "L'application compare avec le montant théorique et enregistre l'écart ; un reçu de clôture peut être imprimé."]),
         ("p", "Des alertes s'affichent 30 minutes et 5 minutes avant la fin du shift, puis à l'heure de fin. "
-              f"Le « montant attendu » n'est visible que par l'{adm.lower()}, pour garantir un comptage honnête."),
+              f"Le « montant attendu » n'est visible que par {le_adm}, pour garantir un comptage honnête."),
         ("h", f"Historique des shifts ({adm})"),
         ("img", "shifts", "Historique des shifts"),
         ("p", "Liste de tous les shifts : employé, heures d'ouverture et de fermeture, fonds initial, ventes, montant compté et écart."),
@@ -133,7 +135,7 @@ def chapters(kind):
                    "Sélectionnez éventuellement un client (obligatoire pour une vente à crédit)."]
     if P:
         vente_steps.append("Pour un client assuré, sélectionnez sa carte : la part de l'assurance est calculée automatiquement (voir chapitre Clients assurés).")
-    vente_steps += ["Appliquez un rabais ou un code promo si nécessaire.",
+    vente_steps += [f"Appliquez un rabais ou un code promo si nécessaire ({ven.lower()} et caissier : 5 % maximum, une remise par jour).",
                     "Choisissez le mode de paiement et saisissez le montant reçu.",
                     "Cliquez sur <b>Valider la vente</b> : le stock diminue et le reçu peut être imprimé."]
     ventes = ch(
@@ -167,6 +169,12 @@ def chapters(kind):
                    ["Rabais automatique", "Règles : volume d'achat, fidélité du client" + (", produits proches de la péremption" if P else "") + ".", "Automatique"],
                    ["Rabais par " + art, "% ou montant sur une ligne du panier, avec motif.", "Le vendeur"]]),
         ("p", "Tous les rabais sont cumulables et détaillés dans le récapitulatif de la vente ; une notification s'affiche quand un rabais automatique s'applique."),
+        ("h", "Limites des remises accordées par le personnel"),
+        ("ul", [f"Un {ven.lower()} ou un caissier ne peut pas accorder plus de <b>5 % du prix de vente</b> (rabais manuel et rabais par {art} confondus).",
+                "Il ne peut accorder qu'<b>une seule vente avec remise par jour</b> ; à la seconde, la vente est refusée tant que la remise n'est pas retirée.",
+                f"Le prix d'un {art} ne peut pas être inférieur au prix enregistré : si un prix vient de changer, actualisez la page avant de refaire la vente.",
+                f"{le_adm.capitalize()} n'est pas concerné par ces limites. Les codes promo et les rabais automatiques qu'il a configurés s'appliquent normalement, à leur montant prévu."]),
+        ("tip", "Ces limites sont contrôlées par le serveur : elles s'appliquent aussi aux ventes saisies hors ligne, au moment de leur envoi."),
         ("img", "promo_codes", "Codes promo"),
         ("h", f"Créer un code promo ({adm})"),
         ("ol", ["Menu <b>Rabais &gt; Codes Promo</b> &gt; Nouveau code.",
@@ -229,7 +237,7 @@ def chapters(kind):
             ("h", "Importer des articles (CSV)"),
             ("ol", ["Bouton <b>Import CSV</b> de la page Articles.",
                     "Téléchargez le <b>modèle CSV</b> et remplissez-le (nom, code-barres, catégorie, rayon, unité, vente au poids…).",
-                    "Sélectionnez le fichier puis lancez l'import : les articles et catégories manquantes sont créés."]),
+                    "Sélectionnez le fichier (<b>2 Mo maximum</b>) puis lancez l'import : les articles et catégories manquantes sont créés."]),
             ("img", "shop_import", "Import CSV des articles"),
         ]
 
@@ -245,7 +253,7 @@ def chapters(kind):
         ("img", "supply_form", "Saisie d'un approvisionnement"),
         ("h", "Importer un approvisionnement (CSV / Excel)"),
         ("ol", ["Bouton <b>Importer CSV / Excel</b> &gt; téléchargez le modèle Excel ou CSV.",
-                "Choisissez le fournisseur et le n° de facture (obligatoires), puis le fichier (5 Mo max).",
+                "Choisissez le fournisseur et le n° de facture (obligatoires), puis le fichier (<b>2 Mo maximum</b>).",
                 "Vérifiez l'aperçu : les prix publics qui vont changer sont signalés. Confirmez pour créer l'approvisionnement en attente."]),
         ("img", "supply_import", "Import d'un approvisionnement"),
         ("h", f"Valider un approvisionnement ({adm} / {ven})"),
@@ -261,11 +269,12 @@ def chapters(kind):
         ("h", "Mouvements de stock"),
         ("img", "stock_movements", "Historique des mouvements"),
         ("p", "Chaque entrée (approvisionnement, retour, ajustement) et sortie (vente, perte) est tracée avec la date, la quantité et l'employé."),
+        ("p", f"Seul {le_adm} peut ajuster le stock (correction, sortie manuelle). Les autres comptes enregistrent les entrées par un approvisionnement et les sorties par une vente ou une déclaration de perte, validée par {le_adm}."),
         ("h", "Pertes"),
         ("img", "stock_losses", "Gestion des pertes"),
         ("ol", ["Menu <b>Pertes</b> &gt; <b>Déclarer une perte</b>.",
                 f"Choisissez le {art}, la quantité, le motif (casse, péremption, vol…) et une explication.",
-                f"La déclaration est soumise à validation de l'{adm.lower()} : une fois validée, le stock diminue ; elle peut aussi être rejetée avec un motif."]),
+                f"La déclaration est soumise à validation {de_adm} : une fois validée, le stock diminue ; elle peut aussi être rejetée avec un motif."]),
         ("h", f"Inventaire physique ({adm})"),
         ("img", "inventory", "Inventaire physique"),
         ("ol", ["Menu <b>Inventaire</b> &gt; <b>Nouvel inventaire</b> ; cochez des catégories pour un inventaire partiel (aucune = tout le stock).",
@@ -343,9 +352,10 @@ def chapters(kind):
                 "Étape <b>Configuration Accès</b> : les pages autorisées sont pré-cochées selon le rôle ; cochez ou décochez pour personnaliser (boutons « Défauts du rôle » et « Tout cocher »).",
                 "Enregistrez : l'utilisateur peut se connecter immédiatement."]),
         ("img", "user_form", "Création d'un utilisateur"),
-        ("ul", ["Bouton <b>Réinitialiser le mot de passe</b> pour un employé qui a oublié le sien.",
-                "Un utilisateur peut être désactivé sans être supprimé.",
-                "Les accès modifiés prennent effet à la prochaine connexion de l'employé."]),
+        ("ul", ["Bouton <b>Réinitialiser le mot de passe</b> pour un employé qui a oublié le sien : ses sessions ouvertes avec l'ancien mot de passe sont fermées aussitôt.",
+                "Un utilisateur peut être désactivé sans être supprimé : il est déconnecté <b>immédiatement</b>, même s'il était en train de travailler.",
+                "Un changement de rôle s'applique tout de suite aux droits de l'employé ; les pages du menu se mettent à jour à sa prochaine connexion.",
+                "Le bouton <b>Déconnexion</b> ferme réellement la session sur le serveur."]),
     )
 
     paiements = ch(
@@ -389,14 +399,14 @@ def chapters(kind):
     )
 
     faq_items = [
-        ("Je ne peux pas ouvrir mon shift, le bouton est grisé.", f"Vous n'êtes pas planifié aujourd'hui ou vous êtes hors de vos horaires : demandez à l'{adm.lower()} de vous planifier."),
+        ("Je ne peux pas ouvrir mon shift, le bouton est grisé.", f"Vous n'êtes pas planifié aujourd'hui ou vous êtes hors de vos horaires : demandez à {le_adm} de vous planifier."),
         (f"Le prix de vente d'un {art} n'a pas changé après une livraison.", "Vérifiez que l'approvisionnement a été validé : c'est la validation qui met à jour le stock et les prix."),
         ("Une vente à crédit est refusée.", "Le client a atteint son plafond de crédit : vérifiez sa fiche ou encaissez d'abord un remboursement."),
         (f"Je ne peux pas supprimer un {art}.", f"Il a déjà été vendu : désactivez-le à la place, l'historique est ainsi conservé."),
         ("Comment corriger une erreur de vente ?", "Faites un retour depuis l'historique des ventes (dans le délai autorisé) puis refaites la vente."),
         ("Je ne reçois pas le code SMS de connexion.", "Le code expire après 5 minutes ; utilisez « Renvoyer le code » et vérifiez le numéro de téléphone de votre compte auprès de l'administrateur."),
         ("L'application affiche « Hors ligne ».", "Continuez à travailler : les opérations seront synchronisées au retour de la connexion."),
-        ("Un employé ne voit pas une page.", f"Son rôle ou ses accès personnalisés ne l'incluent pas : l'{adm.lower()} les modifie dans Utilisateurs, puis l'employé se reconnecte."),
+        ("Un employé ne voit pas une page.", f"Son rôle ou ses accès personnalisés ne l'incluent pas : {le_adm} les modifie dans Utilisateurs, puis l'employé se reconnecte."),
     ]
     if not P:
         faq_items.insert(2, ("Je ne peux pas saisir 1,5 kg dans le panier.", "Cochez « Vente au poids / quantités décimales » sur la fiche de l'article."))

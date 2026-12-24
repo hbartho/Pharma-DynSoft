@@ -186,6 +186,7 @@ const Settings = () => {
   const handleLogoChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { toast.error('Image trop volumineuse (2 Mo max)'); return; }
     const img = new Image();
     img.onload = () => {
       const size = 160;

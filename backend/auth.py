@@ -72,6 +72,53 @@ def clear_login_attempts(ip: str, email: str):
     with _login_session() as session:
         session.query(LoginFailure).filter(LoginFailure.key == _login_key(ip, email)).delete(synchronize_session=False)
 
+# ==================== Sessions révoquées ====================
+
+import time as _time
+import logging as _logging
+
+REVOKED_CACHE_SECONDS = 20
+_revoked = {"at": 0.0, "keys": {}}
+
+
+def _revoked_keys() -> dict:
+    """Clés révoquées, relues en base toutes les 20 s (partagé entre workers)."""
+    if _time.time() - _revoked["at"] > REVOKED_CACHE_SECONDS:
+        from database.models_master import RevokedSession
+        try:
+            limit = datetime.now(timezone.utc) - timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+            with _login_session() as session:
+                rows = session.query(RevokedSession).filter(RevokedSession.revoked_at > limit).all()
+                _revoked["keys"] = {r.key: r.revoked_at for r in rows}
+        except Exception as e:
+            _logging.getLogger(__name__).warning(f"Lecture des sessions révoquées impossible : {e}")
+        _revoked["at"] = _time.time()
+    return _revoked["keys"]
+
+
+def revoke(key: str):
+    """Ferme une session (s:<session_id>) ou toutes celles d'un compte ouvertes avant maintenant (u:<commerce>:<id>)."""
+    from database.models_master import RevokedSession
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with _login_session() as session:
+        row = session.query(RevokedSession).filter(RevokedSession.key == key[:200]).first()
+        if row:
+            row.revoked_at = now
+        else:
+            session.add(RevokedSession(key=key[:200], revoked_at=now))
+        session.query(RevokedSession).filter(
+            RevokedSession.revoked_at < now - timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)).delete(synchronize_session=False)
+    _revoked_keys()[key[:200]] = now
+
+
+def is_revoked(session_id, tenant_id, user_id, iat) -> bool:
+    keys = _revoked_keys()
+    if session_id and f"s:{session_id}" in keys:
+        return True
+    cut = keys.get(f"u:{tenant_id}:{user_id}")
+    return bool(cut and (iat is None or iat < cut.timestamp()))
+
+
 # Role hierarchy for RBAC
 ROLE_HIERARCHY = {
     "admin": 3,
@@ -95,7 +142,7 @@ def create_access_token(data: dict, session_id: str = None) -> str:
     """Create a JWT access token with session ID"""
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    to_encode.update({"exp": expire})
+    to_encode.update({"exp": expire, "iat": datetime.now(timezone.utc)})
     if session_id:
         to_encode.update({"session_id": session_id})
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
@@ -122,6 +169,9 @@ async def get_current_user(request: Request, credentials: HTTPAuthorizationCrede
         if user_id is None:
             raise HTTPException(status_code=401, detail="Invalid authentication credentials")
         
+        if is_revoked(session_id, tenant_id, user_id, payload.get("iat")):
+            raise HTTPException(status_code=401, detail="Session fermée. Veuillez vous reconnecter.")
+
         if role == "super_admin":
             path = request.url.path if request else ""
             if not (path.startswith("/api/platform") or path.startswith("/api/auth")):
@@ -157,12 +207,15 @@ async def get_current_user(request: Request, credentials: HTTPAuthorizationCrede
         user = await run_in_threadpool(repo.get_by_id_str, user_id)
         if not user:
             raise HTTPException(status_code=401, detail="Utilisateur non trouvé")
+        if user.get("is_active") is False:
+            raise HTTPException(status_code=401, detail="Ce compte est désactivé")
         
+        # Rôle et code lus en base à chaque requête : un changement de rôle s'applique tout de suite
         return {
             "user_id": user_id, 
             "tenant_id": tenant_id, 
-            "role": role,
-            "employee_code": employee_code,
+            "role": user.get("role") or role,
+            "employee_code": user.get("employee_code") or employee_code,
             "session_id": session_id,
             "name": user.get("name", user.get("email", "Unknown")),
             "email": user.get("email")

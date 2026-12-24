@@ -21,6 +21,8 @@ const downloadTemplate = async (format) => {
   } catch { toast.error('Téléchargement du modèle impossible'); }
 };
 
+const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+
 export const SupplyImportDialog = ({ open, onOpenChange, suppliers = [], onCreate, creating }) => {
   const fileRef = useRef(null);
   const { isShop } = useSettings();
@@ -30,6 +32,10 @@ export const SupplyImportDialog = ({ open, onOpenChange, suppliers = [], onCreat
   const [loading, setLoading] = useState(false);
   const [meta, setMeta] = useState({ supplier_id: '', delivery_note_number: '', invoice_number: '' });
 
+  const pick = (f) => {
+    if (f && f.size > MAX_IMPORT_BYTES) { toast.error('Fichier trop volumineux (2 Mo max)'); return; }
+    setFile(f || null);
+  };
   const reset = () => { setFile(null); setPreview(null); setMeta({ supplier_id: '', delivery_note_number: '', invoice_number: '' }); };
   const close = (o) => { if (!o) reset(); onOpenChange(o); };
 
@@ -95,13 +101,13 @@ export const SupplyImportDialog = ({ open, onOpenChange, suppliers = [], onCreat
               className="border-2 border-dashed border-teal-200 rounded-xl p-8 text-center bg-teal-50/40 cursor-pointer hover:bg-teal-50"
               onClick={() => fileRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) setFile(f); }}
+              onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) pick(f); }}
               data-testid="supply-import-dropzone"
             >
               <Upload className="w-8 h-8 mx-auto text-teal-600 mb-2" strokeWidth={1.5} />
               <p className="text-sm text-slate-700">{file ? <strong>{file.name}</strong> : 'Cliquez ou glissez votre fichier ici'}</p>
-              <p className="text-xs text-slate-400 mt-1">.xlsx, .xls ou .csv — 5 Mo max</p>
-              <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} data-testid="supply-import-file-input" />
+              <p className="text-xs text-slate-400 mt-1">.xlsx, .xls ou .csv — 2 Mo max</p>
+              <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => pick(e.target.files?.[0])} data-testid="supply-import-file-input" />
             </div>
             <DialogFooter>
               <Button onClick={analyze} disabled={!file || loading} className="bg-teal-700 hover:bg-teal-800" data-testid="supply-import-analyze">

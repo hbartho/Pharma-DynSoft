@@ -155,14 +155,17 @@ def download_template(format: str = Query(default="xlsx"), current_user: dict = 
                              headers={"Content-Disposition": 'attachment; filename="modele_approvisionnement.xlsx"'})
 
 
+MAX_IMPORT_BYTES = 2 * 1024 * 1024
+
+
 @router.post("/preview")
 def preview_import(file: UploadFile = File(...), current_user: dict = Depends(get_current_user)):
     """Analyse le fichier et retourne les lignes prêtes (product_id résolu) et celles en erreur."""
     from database.models_tenant import Product
 
-    content = file.file.read()
-    if len(content) > 5 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="Fichier trop volumineux (5 Mo max)")
+    content = file.file.read(MAX_IMPORT_BYTES + 1)   # lecture bornée : rien au-delà de la limite n'est chargé
+    if len(content) > MAX_IMPORT_BYTES:
+        raise HTTPException(status_code=413, detail="Fichier trop volumineux (2 Mo max)")
     rows = read_rows(file.filename, content)
     rows = [r for r in rows if r and any(c not in (None, "") for c in r)]
     if len(rows) < 2:

@@ -33,6 +33,8 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { searchProducts } from '../lib/productSearch';
 import { SaleInsuranceBlock } from '../components/insurance/SaleInsuranceBlock';
 
+const STAFF_DISCOUNT_MAX_RATE = 0.05; // pharmacien / vendeur / caissier : 5 % au plus (contrôlé aussi par le serveur)
+
 // Composant pour le formulaire de rabais par produit
 const ProductDiscountForm = ({ item, onApply, onCancel }) => {
   const [type, setType] = useState('percent');
@@ -437,6 +439,15 @@ const Sales = () => {
 
   // Appliquer un rabais sur un produit individuel
   const applyProductDiscount = (productId, type, value, reason = '') => {
+    const target = cart.find((item) => item.product_id === productId);
+    if (!isAdmin && target) {
+      const lineTotal = target.price * target.quantity;
+      const asked = type === 'percent' ? (lineTotal * (parseFloat(value) || 0)) / 100 : (parseFloat(value) || 0);
+      if (asked > lineTotal * STAFF_DISCOUNT_MAX_RATE + 1) {
+        toast.error('Remise limitée à 5 % du prix de vente');
+        return;
+      }
+    }
     setCart(
       cart.map((item) => {
         if (item.product_id === productId) {
@@ -982,6 +993,11 @@ const Sales = () => {
 
     const subtotal = calculateSubtotal();
     const discountAmount = calculateDiscountAmount();
+
+    if (!isAdmin && calculateManualDiscountAmount() + calculateProductDiscounts() > subtotal * STAFF_DISCOUNT_MAX_RATE + 1) {
+      toast.error('Remise limitée à 5 % du prix de vente', { description: "Réduisez la remise ou demandez à l'administrateur." });
+      return;
+    }
 
     // Préparer les détails de paiement selon le mode - DYNAMIQUE
     let paymentDetailsData = null;
@@ -2321,7 +2337,10 @@ const Sales = () => {
                 {/* Rabais */}
                 <div className="p-4 bg-amber-50 rounded-lg border border-amber-200">
                   <div className="flex items-center justify-between mb-3">
-                    <Label className="text-sm font-medium text-amber-800">Rabais Manuel</Label>
+                    <Label className="text-sm font-medium text-amber-800">
+                      Rabais Manuel
+                      {!isAdmin && <span className="block text-xs font-normal text-amber-700" data-testid="staff-discount-limit">5 % maximum · 1 remise par jour</span>}
+                    </Label>
                     <div className="flex gap-1 bg-amber-100 rounded-lg p-0.5">
                       <button tabIndex={-1}
                         type="button"

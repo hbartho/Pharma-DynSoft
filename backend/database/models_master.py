@@ -118,6 +118,15 @@ class TwoFactorChallenge(Base):
     expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
 
 
+class RevokedSession(Base):
+    """Sessions fermées avant l'expiration du jeton (déconnexion, mot de passe réinitialisé)."""
+
+    __tablename__ = "revoked_sessions"
+
+    key = Column(String(200), primary_key=True)   # s:<session_id> ou u:<commerce>:<utilisateur>
+    revoked_at = Column(DateTime(timezone=True), nullable=False)
+
+
 class LoginFailure(Base):
     """Échecs de connexion récents par couple IP + email (verrouillage partagé entre workers)."""
 

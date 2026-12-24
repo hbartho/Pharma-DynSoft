@@ -5,10 +5,15 @@ from fastapi import APIRouter, HTTPException, Depends
 import os
 import uuid
 
-from auth import hash_password, require_admin
+from pydantic import BaseModel
+from auth import hash_password, require_admin, revoke
 from models.user import UserCreate, UserUpdate
 
 DATABASE_TYPE = os.environ.get("DATABASE_TYPE", "postgresql")
+
+class PasswordReset(BaseModel):
+    new_password: str
+
 
 router = APIRouter(prefix="/users", tags=["User Management"])
 
@@ -184,15 +189,18 @@ if DATABASE_TYPE == "postgresql":
         return updated_user
     
     @router.put("/{user_id}/password")
-    def change_user_password(user_id: str, new_password: str, current_user: dict = Depends(require_admin)):
-        """Change a user's password (Admin only)"""
+    def change_user_password(user_id: str, data: PasswordReset, current_user: dict = Depends(require_admin)):
+        """Réinitialise le mot de passe d'un utilisateur (admin). Mot de passe dans le corps, jamais dans l'adresse."""
         repo = UserRepository()
         existing = repo.get_by_id_str(user_id)
         if not existing:
-            raise HTTPException(status_code=404, detail="User not found")
+            raise HTTPException(status_code=404, detail="Utilisateur non trouvé")
+        if len(data.new_password) < 6:
+            raise HTTPException(status_code=400, detail="Le mot de passe doit contenir au moins 6 caractères")
         
-        hashed_password = hash_password(new_password)
-        repo.update(uuid.UUID(user_id), {"password_hash": hashed_password})
+        repo.update(uuid.UUID(user_id), {"password_hash": hash_password(data.new_password)})
+        if user_id != current_user['user_id']:
+            revoke(f"u:{current_user['tenant_id']}:{user_id}")   # ses sessions ouvertes avec l'ancien mot de passe sont fermées
         
-        return {"message": "Password updated successfully"}
+        return {"message": "Mot de passe réinitialisé"}
 

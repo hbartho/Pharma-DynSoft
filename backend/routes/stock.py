@@ -780,6 +780,10 @@ if DATABASE_TYPE == "postgresql":
         employee_code = current_user.get('employee_code', 'N/A')
         
         type_map = {"initial": "in", "supply": "in", "return": "return", "sale": "out", "transfer": "out", "adjustment": "adjustment"}
+        # Seule une entrée de stock (équivalente à un approvisionnement) est ouverte à tous ; le reste est réservé à l'administrateur
+        if current_user.get('role') != 'admin' and (
+                type_map.get(movement_data.movement_type.value, "adjustment") != "in" or movement_data.movement_quantity <= 0):
+            raise HTTPException(status_code=403, detail="Seul l'administrateur peut ajuster le stock. Les autres comptes peuvent uniquement enregistrer une entrée de stock.")
         result = create_stock_movement(
             product_id=movement_data.product_id,
             movement_type=type_map.get(movement_data.movement_type.value, "adjustment"),

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import os
 import logging
 
-from auth import hash_password, verify_password, create_access_token, get_current_user, generate_session_id, check_login_lockout, record_failed_login, clear_login_attempts
+from auth import revoke, hash_password, verify_password, create_access_token, get_current_user, generate_session_id, check_login_lockout, record_failed_login, clear_login_attempts
 from models.user import User, UserCreate, UserLogin, Token, UserResponse
 from services import two_factor
 
@@ -313,8 +313,9 @@ if DATABASE_TYPE == "postgresql":
     
     @router.post("/logout")
     def logout(current_user: dict = Depends(get_current_user)):
-        """Logout and invalidate the current session"""
-        # Pour PostgreSQL, on ne fait rien de spécial car on ne stocke pas les sessions
+        """Ferme la session : son jeton est refusé ensuite, même s'il n'a pas expiré."""
+        if current_user.get('session_id'):
+            revoke(f"s:{current_user['session_id']}")
         return {"message": "Déconnexion réussie"}
     
     @router.get("/verify-session")

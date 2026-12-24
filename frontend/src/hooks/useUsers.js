@@ -151,9 +151,7 @@ export const useToggleUserStatus = () => {
 export const useResetUserPassword = () => {
   return useMutation({
     mutationFn: async ({ userId, newPassword }) => {
-      const response = await api.put(
-        `/users/${userId}/password?new_password=${encodeURIComponent(newPassword)}`
-      );
+      const response = await api.put(`/users/${userId}/password`, { new_password: newPassword });
       return response.data;
     },
     onSuccess: () => {

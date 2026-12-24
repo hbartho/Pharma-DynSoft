@@ -210,6 +210,21 @@ Au démarrage, le backend applique automatiquement les migrations de base (Alemb
 `public` **et à chaque schéma de pharmacie** : nouvelles tables, nouvelles colonnes, etc.
 Le journal affiche `Migrations BD : {... 'upgraded' ...}`. Aucune opération manuelle.
 
+### Règles de sécurité appliquées par le serveur
+
+Ces règles sont contrôlées par le serveur (local et cloud), pas seulement par l'écran :
+
+| Règle | Détail |
+|---|---|
+| Remises du personnel | Pharmacien / vendeur / caissier : 5 % du prix de vente au plus, une seule vente avec remise par jour et par employé. Prix de vente jamais inférieur au prix enregistré. L'administrateur n'est pas limité. |
+| Ajustement de stock | Réservé à l'administrateur. Les autres comptes ne peuvent enregistrer qu'une entrée de stock. |
+| Compte désactivé ou rôle modifié | Effet immédiat : le rôle et l'état du compte sont relus à chaque requête. |
+| Déconnexion | La session est fermée sur le serveur ; son jeton est refusé ensuite. |
+| Mot de passe réinitialisé par l'administrateur | Les sessions ouvertes de l'employé sont fermées. Le mot de passe n'apparaît plus dans les journaux. |
+| Fichiers importés | 2 Mo maximum (approvisionnements CSV / Excel, articles CSV, logo). |
+
+Après une mise à jour qui apporte ces règles, les utilisateurs déjà connectés gardent leur session ; rien n'est à ressaisir.
+
 ## 12. Dépannage
 
 | Symptôme | Cause probable / solution |

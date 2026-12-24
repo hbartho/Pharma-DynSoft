@@ -87,6 +87,11 @@ export const ShopImportCSVDialog = ({ open, onOpenChange, categories, units, onI
       return;
     }
     
+    if (selectedFile.size > 2 * 1024 * 1024) {
+      toast.error('Fichier trop volumineux (2 Mo max)');
+      return;
+    }
+    
     setFile(selectedFile);
     setResults(null);
     
