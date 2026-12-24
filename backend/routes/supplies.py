@@ -471,6 +471,8 @@ if DATABASE_TYPE == "postgresql":
                 supply.total_amount = total_amount
             
             session.commit()
+            from services import cloud_sync
+            cloud_sync.sync_soon()  # serveur local : changement visible tout de suite sur le cloud
             session.refresh(supply)
             
             return supply_to_dict(supply)
@@ -679,6 +681,8 @@ if DATABASE_TYPE == "postgresql":
             supply.notes = f"{(base_notes or '').rstrip()}\n[Correction {now.strftime('%d/%m/%Y %H:%M')} par {employee_code}] {reason}".strip()
             
             session.commit()
+            from services import cloud_sync
+            cloud_sync.sync_soon()  # serveur local : changement visible tout de suite sur le cloud
             session.refresh(supply)
             result = supply_to_dict(supply)
             result["stock_adjustments"] = [{"product_id": str(m.product_id), "quantity": m.quantity, "stock_after": m.stock_after} for m in movements]
@@ -774,6 +778,8 @@ if DATABASE_TYPE == "postgresql":
                 supplier_debt_created = True
             
             session.commit()
+            from services import cloud_sync
+            cloud_sync.sync_soon()  # serveur local : changement visible tout de suite sur le cloud
             
             return {
                 "message": "Approvisionnement validé",

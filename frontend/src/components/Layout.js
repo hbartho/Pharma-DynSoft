@@ -63,6 +63,7 @@ import logoImage from '../images/logo.jpg';
 import logoSidebar from '../images/logo-sidebar.png';
 import { SubscriptionBanner } from './SubscriptionBanner';
 import { BackupBanner } from './BackupBanner';
+import { PendingSuppliesBadge } from './PendingSuppliesBadge';
 
 const Layout = ({ children }) => {
   const location = useLocation();
@@ -459,6 +460,7 @@ const Layout = ({ children }) => {
                           >
                             <SubIcon className="w-4 h-4" strokeWidth={1.5} />
                             <span className="text-sm">{subItem.label}</span>
+                            {subItem.path === '/supplies' && <PendingSuppliesBadge enabled={user?.role === 'admin'} testId="pending-supplies-badge-mobile" />}
                           </Link>
                         );
                       })}
@@ -599,11 +601,12 @@ const Layout = ({ children }) => {
                               <Link
                                 to={subItem.path}
                                 data-testid={`nav-${subItem.path.substring(1)}`}
-                                className={`flex items-center justify-center p-3 rounded-lg ${
+                                className={`relative flex items-center justify-center p-3 rounded-lg ${
                                   isActive ? 'bg-teal-50 text-teal-700' : 'text-slate-600 hover:bg-slate-50'
                                 }`}
                               >
                                 <SubIcon className="w-5 h-5" strokeWidth={1.5} />
+                                {subItem.path === '/supplies' && <PendingSuppliesBadge enabled={user?.role === 'admin'} dot testId="pending-supplies-dot" />}
                               </Link>
                             </TooltipTrigger>
                             <TooltipContent side="right">{subItem.label}</TooltipContent>
@@ -645,6 +648,7 @@ const Layout = ({ children }) => {
                           >
                             <SubIcon className="w-4 h-4" strokeWidth={1.5} />
                             <span>{subItem.label}</span>
+                            {subItem.path === '/supplies' && <PendingSuppliesBadge enabled={user?.role === 'admin'} />}
                           </Link>
                         );
                       })}
