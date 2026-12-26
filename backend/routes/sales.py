@@ -29,9 +29,11 @@ if DATABASE_TYPE == "postgresql":
     from database.repositories import SettingsRepository, UserRepository
     from database.config import db_manager
     from database.tenant_context import get_current_tenant
-    from database.models_tenant import DiscountHistory, DiscountSource, Product, Customer, Debt, DebtStatus, PromoCode, StockMovement, StockMovementType, InsuredMember, InsuredDependent, InsuranceClaim
+    from database.models_tenant import DiscountHistory, DiscountSource, Product, Sale, Customer, Debt, DebtStatus, PromoCode, PromoCodeUsage, StockMovement, StockMovementType, InsuredMember, InsuredDependent, InsuranceClaim
     from services import insurance as insurance_svc
-    from sqlalchemy import func
+    from services.lots import product_lots
+    from services.quantities import fmt_qty, to_qty
+    from sqlalchemy import func, select
     
     STAFF_DISCOUNT_MAX_RATE = 0.05   # pharmacien / vendeur / caissier : 5 % du prix de vente au plus
     STAFF_DISCOUNTS_PER_DAY = 1      # et une seule vente avec remise par jour et par employé
@@ -50,33 +52,75 @@ if DATABASE_TYPE == "postgresql":
         if used >= STAFF_DISCOUNTS_PER_DAY:
             raise HTTPException(status_code=400, detail="Vous avez déjà accordé une remise aujourd'hui (1 par jour). Retirez la remise ou demandez à l'administrateur.")
 
-    def check_configured_discounts(session, sale_data, subtotal, promo_discount, auto_discount):
-        """Code promo et rabais automatiques : le montant envoyé ne peut pas dépasser ce que l'administrateur a configuré."""
+    def check_promo_code(session, sale_data, subtotal, promo_discount):
+        """Code promo revérifié à la vente (dates, statut, limites), verrouillé pour compter ses utilisations sans dépassement."""
+        from routes.discounts import promo_discount_for
+        if promo_discount <= 0:
+            return None
+        promo = session.query(PromoCode).filter(PromoCode.code == str(sale_data.promo_code or '').upper().strip()).with_for_update().first()
+        if not promo:
+            raise HTTPException(status_code=400, detail="Code promo invalide")
+        if promo_discount > promo_discount_for(session, promo, subtotal, sale_data.customer_id) + 1:
+            raise HTTPException(status_code=400, detail="Le panier a changé depuis la saisie du code promo : retirez le code, puis saisissez-le à nouveau")
+        return promo
+
+    def check_automatic_discounts(session, sale_data, subtotal, auto_discount):
+        """Rabais automatiques : le montant envoyé ne peut pas dépasser ce que l'administrateur a configuré."""
         from routes.discounts import _calculate_discount
         from database.models_tenant import DiscountRule
-        if promo_discount > 0:
-            promo = session.query(PromoCode).filter(PromoCode.code == str(sale_data.promo_code or '').upper().strip()).first()
-            if not promo:
-                raise HTTPException(status_code=400, detail="Code promo invalide")
-            if promo.discount_type == "percent":
-                allowed = min(round(subtotal * promo.discount_value / 100), promo.max_discount_amount or float('inf'))
-            else:
-                allowed = min(promo.discount_value, subtotal)
-            if promo_discount > allowed + 1:
-                raise HTTPException(status_code=400, detail="Le montant du code promo ne correspond pas à sa définition")
-        if auto_discount > 0:
-            allowed = 0.0
-            for auto in (sale_data.automatic_discounts or []):
-                try:
-                    rule = session.query(DiscountRule).filter(DiscountRule.id == uuid.UUID(str(auto.get('rule_id')))).first()
-                except (ValueError, AttributeError):
-                    rule = None
-                if rule and rule.is_active:
-                    allowed += min(float(auto.get('discount_amount') or 0), _calculate_discount(rule, subtotal))
-            if auto_discount > allowed + 1:
-                raise HTTPException(status_code=400, detail="Le rabais automatique ne correspond à aucune règle active")
+        if auto_discount <= 0:
+            return
+        now = datetime.now(timezone.utc)
+        allowed = 0.0
+        for auto in (sale_data.automatic_discounts or []):
+            try:
+                rule = session.query(DiscountRule).filter(DiscountRule.id == uuid.UUID(str(auto.get('rule_id')))).first()
+            except (ValueError, AttributeError):
+                rule = None
+            if rule and rule.is_active and not (rule.start_date and now < rule.start_date) and not (rule.end_date and now > rule.end_date):
+                allowed += min(float(auto.get('discount_amount') or 0), _calculate_discount(rule, subtotal))
+        if auto_discount > allowed + 1:
+            raise HTTPException(status_code=400, detail="Le rabais automatique ne correspond à aucune règle active")
 
-    def record_discount_history(session, sale_id, sale_number, sale_data, customer, employee_code, user_name):
+    def settle_payment(sale_data, due):
+        """(payé, dette) pour un montant dû par le client. Règle : payé + dette = montant dû, à 1 unité près (arrondis)."""
+        def amount(value):
+            value = float(value or 0)
+            if not value >= 0 or value == float('inf'):
+                raise HTTPException(status_code=400, detail="Montant de paiement invalide")
+            return value
+
+        if sale_data.is_split_payment and sale_data.split_payments:
+            paid = debt = 0.0
+            for payment in sale_data.split_payments:
+                if payment.get('method') in DEBT_METHODS:
+                    debt += amount(payment.get('amount'))
+                else:
+                    paid += amount(payment.get('amount'))
+            if debt == 0 and paid < due - 1:
+                debt = due - paid  # reste non réglé : dette du client
+        elif sale_data.payment_method in DEBT_METHODS:
+            debt = amount(sale_data.debt_amount) or due
+            paid = due - debt if debt >= due - 1 else amount(sale_data.amount_paid)
+        else:
+            debt = amount(sale_data.debt_amount)
+            paid = due - debt if sale_data.amount_paid is None else amount(sale_data.amount_paid)
+        if abs(paid + debt - due) > 1 or paid < -1:
+            raise HTTPException(status_code=400, detail=f"Le paiement ne correspond pas au montant de la vente : {paid:,.0f} payé et {debt:,.0f} en dette pour {due:,.0f} à régler. Actualisez la page et refaites la vente.")
+        debt = round(min(debt, due), 2)
+        return round(due - debt, 2), debt
+
+    def allocate_discounts(items, global_discount):
+        """Part de la remise globale portée par chaque ligne : final_subtotal = montant réellement facturé de la ligne."""
+        base = sum(i['subtotal'] - i['discount_amount'] for i in items)
+        left, left_base = global_discount, base
+        for i in items:
+            net = i['subtotal'] - i['discount_amount']
+            share = round(left * net / left_base, 2) if left_base > 0 else 0.0
+            i['final_subtotal'] = round(net - share, 2)
+            left, left_base = left - share, left_base - net
+
+    def record_discount_history(session, sale_id, sale_number, sale_data, customer, employee_code, user_name, promo=None):
         """Ajoute les rabais d'une vente à l'historique (dans la transaction de la vente)."""
         if True:
             if True:
@@ -109,7 +153,8 @@ if DATABASE_TYPE == "postgresql":
                         sale_id=sale_id,
                         sale_number=sale_number,
                         discount_source=DiscountSource.PROMO_CODE,
-                        promo_code=getattr(sale_data, 'promo_code', None),
+                        promo_code_id=promo.id if promo else None,
+                        promo_code=promo.code if promo else getattr(sale_data, 'promo_code', None),
                         customer_id=sale_data.customer_id if sale_data.customer_id else None,
                         customer_name=customer.name if customer else None,
                         discount_type='amount',
@@ -142,28 +187,41 @@ if DATABASE_TYPE == "postgresql":
                         session.add(history)
                 
                 # 4. Rabais manuel (global)
+                # discount_amount ne contient que la remise manuelle : code promo et rabais automatiques ont leurs propres champs
                 manual_discount = getattr(sale_data, 'discount_amount', 0) or 0
-                promo_discount_val = getattr(sale_data, 'promo_discount_amount', 0) or 0
-                auto_discount_val = getattr(sale_data, 'automatic_discount_amount', 0) or 0
-                # Le discount_amount global inclut tous les rabais, on doit soustraire les autres
-                pure_manual = manual_discount - promo_discount_val - auto_discount_val
-                
-                # Vérifier si c'est un rabais manuel pur
-                if pure_manual > 0 and sale_data.discount_type:
+                if manual_discount > 0:
                     history = DiscountHistory(
                         sale_id=sale_id,
                         sale_number=sale_number,
                         discount_source=DiscountSource.MANUAL,
                         customer_id=sale_data.customer_id if sale_data.customer_id else None,
                         customer_name=customer.name if customer else None,
-                        discount_type=sale_data.discount_type,
-                        discount_value=sale_data.discount_value or 0,
-                        discount_amount=pure_manual,
+                        discount_type=sale_data.discount_type or 'amount',
+                        discount_value=sale_data.discount_value or manual_discount,
+                        discount_amount=manual_discount,
                         agent_code=employee_code,
                         agent_name=user_name
                     )
                     session.add(history)
     
+    def already_recorded(session, sale, sale_data, employee_code, sale_repo):
+        """Réponse à un second envoi de la même vente. Contenu différent = autre vente : refusée plutôt que perdue en silence."""
+        sent = sorted((str(i.get('product_id')), to_qty(i['quantity'])) for i in sale_data.items)
+        stored = sorted((str(i.product_id), to_qty(i.quantity)) for i in sale.items)
+        if sent != stored or sale.agent_code != employee_code or str(sale.customer_id or '') != str(sale_data.customer_id or ''):
+            raise HTTPException(status_code=409, detail=f"Cette vente a déjà été enregistrée (N° {sale.sale_number}) avec un contenu différent. Actualisez la page.")
+        result = sale_repo.to_dict(sale, include_items=True)
+        result['customer_name'] = sale.customer.name if sale.customer else None
+        claim = session.query(InsuranceClaim).filter(InsuranceClaim.sale_id == sale.id).first()
+        result['insurance'] = {
+            'insurer_name': claim.insurer.name if claim.insurer else None, 'card_number': claim.card_number,
+            'beneficiary_name': claim.beneficiary_name, 'coverage_rate': float(claim.coverage_rate),
+            'eligible_amount': float(claim.eligible_amount), 'covered_amount': float(claim.covered_amount),
+            'patient_amount': float(claim.patient_amount),
+        } if claim else None
+        result['already_recorded'] = True
+        return result
+
     @router.post("")
     def create_sale(sale_data: SaleCreate, current_user: dict = Depends(require_open_shift)):
         """
@@ -176,51 +234,25 @@ if DATABASE_TYPE == "postgresql":
         sale_repo = SaleRepository()
         settings_repo = SettingsRepository()
         
-        # Variables pour la gestion de la dette
-        has_debt = False
-        debt_amount = sale_data.debt_amount or 0
-        amount_paid = sale_data.amount_paid if sale_data.amount_paid is not None else sale_data.total
         customer = None
         customer_name = None
-        
-        # === GESTION DES PAIEMENTS MULTIPLES (SPLIT PAYMENTS) ===
-        if sale_data.is_split_payment and sale_data.split_payments:
-            total_debt_in_split = 0
-            total_paid_in_split = 0
-            
-            for payment in sale_data.split_payments:
-                if payment.get('method') in DEBT_METHODS:
-                    total_debt_in_split += payment.get('amount', 0)
-                else:
-                    total_paid_in_split += payment.get('amount', 0)
-            
-            # Calculer le total attendu (après rabais)
-            # Note: sale_data.total est le total calculé par le frontend après tous les rabais
-            expected_total = float(sale_data.total or 0)
-            actual_total_payments = total_paid_in_split + total_debt_in_split
-            
-            # Vérifier si les paiements couvrent le total
-            if total_debt_in_split > 0:
-                has_debt = True
-                debt_amount = total_debt_in_split
-                amount_paid = total_paid_in_split
-            elif actual_total_payments < expected_total:
-                # Les paiements ne couvrent pas le total - créer une dette pour la différence
-                difference = expected_total - actual_total_payments
-                if difference > 0.01:  # Tolérance pour les erreurs d'arrondi
-                    has_debt = True
-                    debt_amount = round(difference, 2)
-                    amount_paid = total_paid_in_split
-            else:
-                amount_paid = total_paid_in_split
-        
-        # === GESTION DU PAIEMENT SIMPLE (SINGLE PAYMENT) ===
-        elif debt_amount > 0 or sale_data.payment_method in DEBT_METHODS:
-            if sale_data.payment_method in DEBT_METHODS and debt_amount == 0:
-                debt_amount = sale_data.total
-                amount_paid = 0
-            has_debt = True
-        
+        if not sale_data.items:
+            raise HTTPException(status_code=400, detail="La vente ne contient aucun article")
+        for item in sale_data.items:
+            try:
+                item['quantity'] = to_qty(item.get('quantity'))
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=str(e))
+            if item['quantity'] <= 0:
+                raise HTTPException(status_code=400, detail="Quantité ou prix invalide")
+
+        client_id = None
+        if sale_data.client_id:
+            try:
+                client_id = uuid.UUID(sale_data.client_id)
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Identifiant de vente invalide")
+
         tenant = get_current_tenant()
         sale_number = generate_sale_number()
         shift_id = current_user.get('shift_id')
@@ -229,6 +261,13 @@ if DATABASE_TYPE == "postgresql":
         # Une seule transaction : verrous lignes (clients, produits), stock, vente, dette, rabais.
         # Toute erreur => rollback complet (aucun stock déduit sans vente enregistrée).
         with db_manager.get_tenant_session(tenant) as session:
+            # --- Même vente déjà reçue (double-clic, coupure réseau, file hors ligne) : on renvoie celle enregistrée ---
+            if client_id:
+                session.execute(select(func.pg_advisory_xact_lock(func.hashtext(str(client_id)))))
+                existing = session.query(Sale).filter(Sale.id == client_id).first()
+                if existing:
+                    return already_recorded(session, existing, sale_data, employee_code, sale_repo)
+
             # --- Client (verrouillé pour sérialiser le contrôle de crédit) ---
             if sale_data.customer_id:
                 try:
@@ -240,10 +279,9 @@ if DATABASE_TYPE == "postgresql":
                     raise HTTPException(status_code=404, detail="Client non trouvé")
                 customer_name = customer.name
 
-            if has_debt and not customer:
-                raise HTTPException(status_code=400, detail="Un client doit être sélectionné pour une vente à crédit")
-
             def check_credit_limit():
+                if not customer:
+                    raise HTTPException(status_code=400, detail="Un client doit être sélectionné pour une vente à crédit")
                 max_limit = float(customer.max_debt_limit or 0)
                 current_debt = float(session.query(func.coalesce(func.sum(Debt.remaining_amount), 0.0)).filter(
                     Debt.customer_id == customer.id,
@@ -263,37 +301,50 @@ if DATABASE_TYPE == "postgresql":
             for item in sale_data.items:
                 try:
                     pid = uuid.UUID(item['product_id'])
-                except (ValueError, TypeError):
-                    raise HTTPException(status_code=404, detail=f"Produit {item['product_id']} non trouvé")
-                needed[pid] = needed.get(pid, 0) + int(item['quantity'])
+                except (ValueError, TypeError, KeyError, AttributeError):
+                    raise HTTPException(status_code=404, detail=f"Produit {item.get('product_id')} non trouvé")
+                needed[pid] = to_qty(needed.get(pid, 0) + item['quantity'])
             product_ids = sorted(needed.keys())
             products = {}
             if product_ids:
                 rows = session.query(Product).filter(Product.id.in_(product_ids)).order_by(Product.id).with_for_update().all()
                 products = {p.id: p for p in rows}
+            lots = product_lots(session, product_ids)
             for pid in product_ids:
                 product = products.get(pid)
                 if not product:
                     raise HTTPException(status_code=404, detail=f"Produit {pid} non trouvé")
-                available_stock = product.stock or 0
+                if not product.is_active:
+                    raise HTTPException(status_code=409, detail=f"{product.name} est désactivé : il ne peut plus être vendu")
+                if not product.sold_by_weight and needed[pid] != int(needed[pid]):
+                    raise HTTPException(status_code=400, detail=f"{product.name} se vend à l'unité : la quantité doit être un nombre entier")
+                available_stock = to_qty(product.stock or 0)
                 if available_stock < needed[pid]:
                     raise HTTPException(
                         status_code=409,
-                        detail=f"Stock insuffisant pour {product.name} (disponible: {available_stock}, demandé: {needed[pid]})"
+                        detail=f"Stock insuffisant pour {product.name} (disponible: {fmt_qty(available_stock)}, demandé: {fmt_qty(needed[pid])})"
+                    )
+                if lots[pid]['sellable'] < needed[pid]:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(f"{product.name} : {fmt_qty(lots[pid]['expired'])} périmé(s) sur {fmt_qty(available_stock)} en stock, "
+                                f"{fmt_qty(lots[pid]['sellable'])} vendable(s). Déclarez les périmés dans Pertes pour les sortir du stock.")
                     )
             for pid in product_ids:
-                products[pid].stock = (products[pid].stock or 0) - needed[pid]
+                products[pid].stock = to_qty((products[pid].stock or 0) - needed[pid])
 
             enriched_items = []
             sale_tva_total = 0
             for item in sale_data.items:
                 product = products[uuid.UUID(item['product_id'])]
                 unit_price = item.get('unit_price', product.price or 0)
-                if float(item['quantity']) <= 0 or float(unit_price or 0) < 0:
+                if not float(unit_price or 0) >= 0:
                     raise HTTPException(status_code=400, detail=f"Quantité ou prix invalide pour {product.name}")
                 if not is_admin and float(unit_price or 0) < float(product.price or 0) - 0.01:
                     raise HTTPException(status_code=400, detail=f"Le prix de {product.name} a changé ({product.price:g}). Actualisez la page et refaites la vente.")
                 line_discount = float(item.get('discount_amount') or 0)
+                if not 0 <= line_discount <= item['quantity'] * unit_price + 0.01:
+                    raise HTTPException(status_code=400, detail=f"Remise invalide pour {product.name}")
                 if not is_admin and line_discount > item['quantity'] * unit_price * STAFF_DISCOUNT_MAX_RATE + 1:
                     raise HTTPException(status_code=400, detail=f"Remise limitée à 5 % du prix de vente ({product.name})")
                 subtotal = item['quantity'] * unit_price
@@ -304,6 +355,10 @@ if DATABASE_TYPE == "postgresql":
                     "unit_price": unit_price,
                     "subtotal": round(subtotal, 2),
                     "tva_amount": 0,
+                    "discount_type": item.get('discount_type'),
+                    "discount_value": item.get('discount_value'),
+                    "discount_amount": line_discount,
+                    "discount_reason": item.get('discount_reason'),
                 })
 
             calculated_subtotal = sum(i['subtotal'] for i in enriched_items)
@@ -319,8 +374,12 @@ if DATABASE_TYPE == "postgresql":
                 raise HTTPException(status_code=400, detail="Remise invalide : elle ne peut pas être négative ni dépasser le montant de la vente")
             if not is_admin:
                 check_staff_discount(session, employee_code, calculated_subtotal, manual_discount + product_discounts)
-                check_configured_discounts(session, sale_data, calculated_subtotal, promo_discount, auto_discount)
-            final_total = round(calculated_subtotal - total_discount_amount, 2)
+                check_automatic_discounts(session, sale_data, calculated_subtotal, auto_discount)
+            promo = check_promo_code(session, sale_data, calculated_subtotal, promo_discount)
+            final_total = round(max(0.0, calculated_subtotal - total_discount_amount), 2)
+            if abs(float(sale_data.total) - final_total) > 1:
+                raise HTTPException(status_code=400, detail=f"Le total envoyé ({float(sale_data.total):,.0f}) ne correspond pas au total calculé ({final_total:,.0f}). Actualisez la page et refaites la vente.")
+            allocate_discounts(enriched_items, manual_discount + promo_discount + auto_discount)
 
             # --- Prise en charge assurance (client assuré) ---
             insurance_info = None
@@ -358,21 +417,27 @@ if DATABASE_TYPE == "postgresql":
                     raise HTTPException(status_code=400, detail=str(e))
                 insurance_covered = cov['covered_amount']
                 patient_total = cov['patient_amount']
-                if has_debt:
-                    debt_amount = min(float(debt_amount), patient_total) if sale_data.payment_method not in DEBT_METHODS else patient_total
-                    amount_paid = round(patient_total - debt_amount, 2)
+                # La caisse envoie les montants d'avant prise en charge : la part assurance est déduite ici
+                if sale_data.payment_method in DEBT_METHODS:
+                    debt_amount = patient_total
                 else:
-                    amount_paid = patient_total
+                    settle_payment(sale_data, final_total)
+                    debt_amount = round(min(float(sale_data.debt_amount or 0), patient_total), 2)
+                amount_paid = round(patient_total - debt_amount, 2)
                 insurance_info = {
                     'member': member, 'dependent': dependent, 'rate': rate, **cov,
                     'beneficiary_name': dependent.name if dependent else customer_name,
                 }
+            else:
+                amount_paid, debt_amount = settle_payment(sale_data, final_total)
+            has_debt = debt_amount > 0
 
             # Contrôle du plafond de crédit (après déduction éventuelle de la part assurance)
-            if has_debt and debt_amount > 0:
+            if has_debt:
                 check_credit_limit()
 
             sale_dict = {
+                'id': client_id,
                 'sale_number': sale_number,
                 'customer_id': sale_data.customer_id,
                 'customer_name': customer_name,
@@ -451,15 +516,14 @@ if DATABASE_TYPE == "postgresql":
                     'patient_amount': insurance_info['patient_amount'], 'ceiling_applied': insurance_info['ceiling_applied'],
                 }
 
-            # --- Compteur d'utilisation du code promo (incrément atomique) ---
-            promo_code = getattr(sale_data, 'promo_code', None)
-            if promo_code and promo_discount > 0:
-                session.query(PromoCode).filter(PromoCode.code == promo_code).update(
-                    {PromoCode.current_uses: func.coalesce(PromoCode.current_uses, 0) + 1}, synchronize_session=False
-                )
+            # --- Utilisation du code promo : compteur global et trace par client ---
+            if promo:
+                promo.current_uses = (promo.current_uses or 0) + 1
+                session.add(PromoCodeUsage(promo_code_id=promo.id, customer_id=customer.id if customer else None,
+                                           sale_id=sale.id, discount_amount=promo_discount))
 
-            if total_discount_amount > 0 or promo_code or getattr(sale_data, 'automatic_discounts', None):
-                record_discount_history(session, sale.id, sale_number, sale_data, customer, employee_code, user_name)
+            if total_discount_amount > 0:
+                record_discount_history(session, sale.id, sale_number, sale_data, customer, employee_code, user_name, promo)
 
             session.flush()
             result = sale_repo.to_dict(sale, include_items=True)

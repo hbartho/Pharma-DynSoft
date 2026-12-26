@@ -106,3 +106,81 @@
     transform: translateX(100%);
   }
 }
+
+.app-height {
+  height: 100dvh; /* barre d'adresse des navigateurs mobiles ; h-screen reste le repli */
+}
+
+@media (max-width: 767px) {
+  /* En dessous de 16px, iOS zoome sur le champ à chaque saisie */
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+
+  /* Tableaux affichés en fiches (components/ui/responsive-table.jsx) */
+  .table-cards,
+  .table-cards tbody,
+  .table-cards tfoot {
+    display: block;
+    width: 100%;
+  }
+  .table-cards thead {
+    display: none;
+  }
+  .table-cards tr {
+    display: block;
+    padding: 0.75rem 1rem;
+  }
+  .table-cards tbody > tr + tr {
+    border-top: 1px solid #e2e8f0;
+  }
+  .table-cards tr > td {
+    display: flow-root;
+    width: auto;
+    max-width: none;
+    padding: 0.25rem 0;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .table-cards tr > td[colspan] {
+    text-align: center;
+  }
+  .table-cards tr > td:empty {
+    display: none;
+  }
+  .table-cards td[data-label]::before {
+    content: attr(data-label);
+    float: left;
+    max-width: 45%;
+    margin-right: 0.75rem;
+    text-align: left;
+    text-transform: none;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    color: #64748b;
+  }
+  .table-cards td .flex:not(.justify-center) {
+    justify-content: flex-end;
+  }
+  .table-cards td > .flex-col {
+    align-items: flex-end;
+  }
+  .table-cards td .text-center {
+    text-align: right;
+  }
+  .table-cards td > input,
+  .table-cards td > div > input {
+    display: inline-block;
+    margin-right: 0;
+  }
+  /* La colonne des boutons occupe toute la largeur, sans titre */
+  .table-cards td[data-label^='Action']::before {
+    content: none;
+  }
+  .table-cards td[data-label^='Action'] > .flex {
+    flex-wrap: wrap;
+  }
+}

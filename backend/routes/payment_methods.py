@@ -250,37 +250,3 @@ if DATABASE_TYPE == "postgresql":
         }
         
         return payment
-
-
-
-# Routes supplémentaires pour la vérification OTP
-payments_router = APIRouter(prefix="/payments", tags=["payments"])
-
-@payments_router.post("/verify-otp")
-def verify_otp(
-    otp_data: dict,
-    current_user: dict = Depends(get_current_user)
-):
-    """
-    Vérifier un code OTP pour un paiement Mobile Money.
-    Note: Ceci est une simulation - en production, intégrer avec l'API réelle du provider.
-    """
-    phone = otp_data.get("phone")
-    otp_code = otp_data.get("otp_code")
-    transaction_id = otp_data.get("transaction_id")
-    
-    if not phone or not otp_code:
-        raise HTTPException(status_code=400, detail="Numéro de téléphone et code OTP requis")
-    
-    # Simulation: accepter le code "123456" pour les tests
-    # En production, appeler l'API du provider (Orange Money, MTN, etc.)
-    if otp_code == "123456":
-        return {
-            "success": True,
-            "message": "Code OTP vérifié avec succès",
-            "transaction_id": transaction_id or str(uuid.uuid4()),
-            "verified_at": datetime.now(timezone.utc).isoformat()
-        }
-    
-    raise HTTPException(status_code=400, detail="Code OTP invalide")
-

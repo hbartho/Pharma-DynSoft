@@ -2,6 +2,7 @@
 Côté local (émetteur) : CloudSyncClient + scheduler nocturne. Côté cloud (récepteur) : fonctions apply_*.
 Le schéma public n'est jamais synchronisé.
 """
+import os
 import re
 import uuid
 import enum
@@ -13,7 +14,7 @@ from datetime import datetime, date, timezone, timedelta
 from typing import Dict, Any, List, Optional
 
 import requests
-from sqlalchemy import select, text, Table, DateTime, Date, Enum as SAEnum
+from sqlalchemy import select, text, func, Table, DateTime, Date, Enum as SAEnum
 from sqlalchemy.dialects.postgresql import UUID as PGUUID, insert as pg_insert
 
 from database.base import Base
@@ -35,6 +36,12 @@ BATCH_ROWS = 1500              # synchro incrémentale : lignes regroupées dans
 CURSOR_OVERLAP = timedelta(minutes=5)
 MAX_ATTEMPTS_PER_NIGHT = 3   # sans connexion : 3 essais max (espacés de RETRY_AFTER), puis on attend la nuit suivante
 LOCAL_ENABLED = bool(CLOUD_SYNC_URL and CLOUD_SYNC_TOKEN and CLOUD_SYNC_SLUG)
+
+# Garde-fous de la synchro complète : elle remplace tout le schéma du cloud
+SHRINK_CODE = "BAISSE_ANORMALE"      # repris par l'interface (CloudSyncCard) pour proposer « Envoyer quand même »
+SHRINK_TABLES = ("users", "products", "customers", "suppliers", "sales", "supplies", "debts", "stock_movements")
+SHRINK_MIN_ROWS = 20                 # sous ce nombre de lignes sur le cloud, une baisse n'est pas significative
+SHRINK_RATIO = 0.5                   # refus si une table perd plus de la moitié de ses lignes
 
 
 def assert_tenant_schema(schema: str, slug: str):
@@ -143,6 +150,35 @@ def staging_schema(schema: str) -> str:
     return f"{schema}__staging"
 
 
+def previous_schema(schema: str) -> str:
+    """Copie du cloud d'avant la dernière synchro complète (voir scripts/restore_previous_sync.py)."""
+    return f"{schema}__prev"
+
+
+def _count_rows(conn, schema: str, table: str) -> int:
+    if conn.execute(text("SELECT to_regclass(:n)"), {"n": f'"{schema}"."{table}"'}).scalar() is None:
+        return 0
+    return conn.execute(text(f'SELECT COUNT(*) FROM "{schema}"."{table}"')).scalar() or 0
+
+
+def full_sync_problem(conn, live: str, incoming: str, allow_shrink: bool = False) -> Optional[str]:
+    """Raison de refuser le remplacement de `live` par `incoming`, ou None si les données reçues sont plausibles."""
+    if _count_rows(conn, incoming, "users") == 0:
+        return "Synchronisation refusée : la base reçue ne contient aucun utilisateur (base locale vide ou non installée). Les données du cloud sont conservées."
+    if allow_shrink:
+        return None
+    drops = []
+    for table in SHRINK_TABLES:
+        before = _count_rows(conn, live, table)
+        if before >= SHRINK_MIN_ROWS:
+            after = _count_rows(conn, incoming, table)
+            if after < before * SHRINK_RATIO:
+                drops.append(f"{table} {before} → {after}")
+    if drops:
+        return f"{SHRINK_CODE} : la base locale contient beaucoup moins de données que le cloud ({', '.join(drops)}). Les données du cloud sont conservées."
+    return None
+
+
 def cloud_begin(slug: str, schema: str, full: bool, source_schema: Optional[str] = None) -> Dict[str, Any]:
     assert_tenant_schema(schema, slug)
     if source_schema and source_schema != schema:
@@ -241,7 +277,7 @@ def cloud_push_batch(slug: str, schema: str, session_id: str, pushes: List[Dict[
     return {"upserted": upserted, "removed": removed}
 
 
-def cloud_finish(slug: str, schema: str, session_id: str, cursor: Optional[str], stats: Dict[str, Any]) -> Dict[str, Any]:
+def cloud_finish(slug: str, schema: str, session_id: str, cursor: Optional[str], stats: Dict[str, Any], allow_shrink: bool = False) -> Dict[str, Any]:
     assert_tenant_schema(schema, slug)
     state = get_state(slug)
     if state.get("active_session_id") != session_id:
@@ -249,8 +285,18 @@ def cloud_finish(slug: str, schema: str, session_id: str, cursor: Optional[str],
     now = datetime.now(timezone.utc)
     if state.get("active_full"):
         stg = staging_schema(schema)
+        prev = previous_schema(schema)
         with db_manager.schema_engine("public").connect() as conn:
-            conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+            problem = full_sync_problem(conn, schema, stg, allow_shrink)
+            if problem:
+                conn.execute(text(f'DROP SCHEMA IF EXISTS "{stg}" CASCADE'))
+                conn.commit()
+                update_state(slug, active_session_id=None, active_full=False, last_error=problem)
+                raise RuntimeError(problem)
+            # La version remplacée est gardée jusqu'à la prochaine synchro complète
+            conn.execute(text(f'DROP SCHEMA IF EXISTS "{prev}" CASCADE'))
+            if conn.execute(text("SELECT to_regnamespace(:n)"), {"n": f'"{schema}"'}).scalar() is not None:
+                conn.execute(text(f'ALTER SCHEMA "{schema}" RENAME TO "{prev}"'))
             conn.execute(text(f'ALTER SCHEMA "{stg}" RENAME TO "{schema}"'))
             conn.commit()
         db_manager._schema_session_factories.pop(schema, None)
@@ -262,6 +308,22 @@ def cloud_finish(slug: str, schema: str, session_id: str, cursor: Optional[str],
         **({"last_full_at": now} if state.get("active_full") else {}),
     )
     return get_state(slug)
+
+
+def cloud_restore_previous(slug: str, schema: str) -> Dict[str, Any]:
+    """Remet la version d'avant la dernière synchro complète ; la version actuelle prend sa place (opération réversible)."""
+    assert_tenant_schema(schema, slug)
+    prev, tmp = previous_schema(schema), f"{schema}__swap"
+    with db_manager.schema_engine("public").connect() as conn:
+        if conn.execute(text("SELECT to_regnamespace(:n)"), {"n": f'"{prev}"'}).scalar() is None:
+            raise RuntimeError(f"Aucune version précédente conservée pour '{slug}'")
+        conn.execute(text(f'ALTER SCHEMA "{schema}" RENAME TO "{tmp}"'))
+        conn.execute(text(f'ALTER SCHEMA "{prev}" RENAME TO "{schema}"'))
+        conn.execute(text(f'ALTER SCHEMA "{tmp}" RENAME TO "{prev}"'))
+        conn.commit()
+        counts = {t: _count_rows(conn, schema, t) for t in SHRINK_TABLES}
+    db_manager._schema_session_factories.pop(schema, None)
+    return counts
 
 
 # ======================================================================
@@ -314,7 +376,11 @@ class CloudSyncClient:
     def _post(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         r = self.http.post(f"{self.base}/{path}", json=payload, timeout=120)
         if r.status_code >= 400:
-            raise RuntimeError(f"Cloud {r.status_code} sur {path}: {r.text[:200]}")
+            try:
+                detail = str(r.json()["detail"])
+            except (ValueError, KeyError, TypeError):
+                detail = r.text[:200]
+            raise RuntimeError(f"Cloud {r.status_code} sur {path}: {detail[:400]}")
         return r.json()
 
     def ping(self) -> Dict[str, Any]:
@@ -384,7 +450,11 @@ class CloudSyncClient:
         pushes.clear()
         prunes.clear()
 
-    def run(self, force_full: bool = False) -> Dict[str, Any]:
+    def _local_users(self) -> int:
+        with self.engine.connect() as conn:
+            return conn.execute(select(func.count()).select_from(table_by_name("users"))).scalar() or 0
+
+    def run(self, force_full: bool = False, allow_shrink: bool = False) -> Dict[str, Any]:
         state = get_state(CLOUD_SYNC_SLUG)
         now = datetime.now(timezone.utc)
         last_full = datetime.fromisoformat(state["last_full_at"]) if state.get("last_full_at") else None
@@ -407,6 +477,8 @@ class CloudSyncClient:
                 return session["id"]
 
             if full:
+                if self._local_users() == 0:
+                    raise RuntimeError("Base locale vide (aucun utilisateur) : rien n'est envoyé, les données du cloud sont conservées. Relancez l'installation ou restaurez une sauvegarde.")
                 begin()
             stats = {"full": full, "tables": {}}
             pushes, prunes, buffered = [], [], 0
@@ -434,7 +506,7 @@ class CloudSyncClient:
             stats["rows"] = sum(stats["tables"].values())
             if not (session["id"] is None and self._sync_once(pushes, prunes, new_cursor, stats)):
                 self._flush(begin(), pushes, prunes)
-                self._post("finish", {"session_id": begin(), "cursor": new_cursor.isoformat(), "stats": stats})
+                self._post("finish", {"session_id": begin(), "cursor": new_cursor.isoformat(), "stats": stats, "allow_shrink": allow_shrink})
             update_state(
                 CLOUD_SYNC_SLUG, cursor=new_cursor, last_success_at=datetime.now(timezone.utc),
                 last_error=None, last_stats=stats, needs_full=False,
@@ -452,6 +524,7 @@ class CloudSyncClient:
 # ---------- scheduler nocturne (thread) ----------
 _lock = threading.Lock()
 _run_now = threading.Event()
+_allow_shrink_next = False   # accord de l'administrateur, valable pour la prochaine synchro seulement
 _last_fail_at: Optional[datetime] = None
 RETRY_AFTER = timedelta(minutes=15)
 ADVISORY_LOCK_KEY = 7342901  # verrou PostgreSQL : une seule synchro à la fois, tous workers confondus
@@ -495,11 +568,26 @@ def attempts_status() -> Dict[str, Any]:
     return {"attempts_today": count, "max_attempts": MAX_ATTEMPTS_PER_NIGHT, "gave_up_today": count >= MAX_ATTEMPTS_PER_NIGHT}
 
 
-def run_sync(force_full: bool = False) -> Dict[str, Any]:
+def install_problem() -> Optional[str]:
+    """Serveur local dont l'installation (import du commerce) n'est pas terminée : il ne doit rien envoyer."""
+    if os.environ.get("LOCAL_SERVER") != "1":
+        return None
+    local_settings.refresh()
+    if local_settings.is_installed():
+        return None
+    return "Installation non terminée : le commerce n'a pas été importé depuis le cloud. Relancez l'installation avant de synchroniser."
+
+
+def run_sync(force_full: bool = False, allow_shrink: bool = False) -> Dict[str, Any]:
     from database.tenant_context import tenant_schema_name
     from database.config import db_manager
     if not LOCAL_ENABLED:
         return {"ok": False, "error": "Synchronisation cloud non configurée (CLOUD_SYNC_URL / CLOUD_SYNC_TOKEN / CLOUD_SYNC_SLUG)"}
+    problem = install_problem()
+    if problem:
+        logger.warning(f"Synchro cloud bloquée : {problem}")
+        update_state(CLOUD_SYNC_SLUG, last_error=problem)
+        return {"ok": False, "error": problem}
     if not _lock.acquire(blocking=False):
         return {"ok": False, "error": "Une synchronisation est déjà en cours"}
     try:
@@ -508,14 +596,16 @@ def run_sync(force_full: bool = False) -> Dict[str, Any]:
             if not lock_conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": ADVISORY_LOCK_KEY}).scalar():
                 return {"ok": False, "error": "Une synchronisation est déjà en cours (autre processus)"}
             try:
-                return CloudSyncClient(tenant_schema_name(CLOUD_SYNC_SLUG)).run(force_full=force_full)
+                return CloudSyncClient(tenant_schema_name(CLOUD_SYNC_SLUG)).run(force_full=force_full, allow_shrink=allow_shrink)
             finally:
                 lock_conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": ADVISORY_LOCK_KEY})
     finally:
         _lock.release()
 
 
-def trigger_sync():
+def trigger_sync(allow_shrink: bool = False):
+    global _allow_shrink_next
+    _allow_shrink_next = allow_shrink
     _run_now.set()
 
 
@@ -537,7 +627,7 @@ def _due(state: Dict[str, Any]) -> bool:
 
 
 def _loop():
-    global _last_fail_at
+    global _last_fail_at, _allow_shrink_next
     from services import cloud_license
     time.sleep(20)
     next_license_check = 0.0
@@ -550,7 +640,8 @@ def _loop():
                 next_license_check = time.time() + cloud_license.CHECK_EVERY_SECONDS
             if forced or _due(get_state(CLOUD_SYNC_SLUG)):
                 attempts = _bump_attempts() if not forced else 0
-                result = run_sync()
+                allow_shrink, _allow_shrink_next = _allow_shrink_next, False
+                result = run_sync(allow_shrink=allow_shrink)
                 _last_fail_at = None if result.get("ok") else datetime.now(timezone.utc)
                 if not result.get("ok") and not forced and attempts >= MAX_ATTEMPTS_PER_NIGHT:
                     logger.warning(f"Synchro cloud : {MAX_ATTEMPTS_PER_NIGHT} tentatives échouées, prochaine tentative au créneau suivant")

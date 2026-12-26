@@ -24,6 +24,7 @@ from database.models_tenant import (
     InventoryItem as InventoryItemModel
 )
 from database.repositories import ProductRepository, CategoryRepository
+from services.quantities import fmt_qty, num_qty, to_qty
 from sqlalchemy import desc, func
 
 def get_session():
@@ -44,8 +45,9 @@ def session_to_dict(session: InventorySessionModel, include_items: bool = True) 
             "items_with_discrepancy": session.items_with_discrepancy,
             "total_discrepancy_value": session.total_discrepancy_value or 0
         },
-        "total_positive_discrepancy": session.total_positive_discrepancy or 0,
-        "total_negative_discrepancy": session.total_negative_discrepancy or 0,
+        # Recalculé : les colonnes de la session sont entières, pas les quantités vendues au poids
+        "total_positive_discrepancy": num_qty(sum(i.discrepancy for i in session.items if i.actual_quantity is not None and (i.discrepancy or 0) > 0)),
+        "total_negative_discrepancy": num_qty(-sum(i.discrepancy for i in session.items if i.actual_quantity is not None and (i.discrepancy or 0) < 0)),
         "products_with_discrepancy": session.items_with_discrepancy or 0,
         "validated_at": session.validated_at.isoformat() if session.validated_at else None,
         "validated_by": session.validated_by,
@@ -82,34 +84,25 @@ def item_to_dict(item: InventoryItemModel) -> dict:
 
 
 def update_theoretical_quantities(db_session, session: InventorySessionModel):
-    """Met à jour les quantités théoriques avec le stock actuel"""
+    """Suit le stock des articles pas encore comptés. Un article compté garde son écart, constaté au moment du comptage :
+    les ventes et réceptions faites ensuite ne le changent pas."""
     if session.status != 'in_progress':
         return
     
-    product_repo = ProductRepository()
-    auto_updated_count = 0
-    
-    for item in session.items:
-        product = product_repo.get_by_id_str(str(item.product_id))
-        if not product:
+    waiting = [i for i in session.items if i.actual_quantity is None]
+    stocks = dict(db_session.query(Product.id, Product.stock).filter(Product.id.in_([i.product_id for i in waiting])).all()) if waiting else {}
+    changed = False
+    for item in waiting:
+        if item.product_id not in stocks:
             continue
-        
-        current_stock = product.get('stock', 0) or 0
-        original = item.original_theoretical_quantity or item.theoretical_quantity
-        
-        if current_stock != original:
-            diff = current_stock - original
-            movement_type = "entrées" if diff > 0 else "sorties"
-            
+        current_stock = to_qty(stocks[item.product_id] or 0)
+        diff = to_qty(current_stock - (item.original_theoretical_quantity or 0))
+        if current_stock != item.theoretical_quantity:
             item.theoretical_quantity = current_stock
-            item.theoretical_movement_note = f"Stock modifié: {abs(diff)} {movement_type}"
-            auto_updated_count += 1
-            
-            if item.actual_quantity is not None:
-                item.discrepancy = item.actual_quantity - current_stock
-                item.discrepancy_value = round(item.discrepancy * (item.unit_cost or 0), 2)
+            item.theoretical_movement_note = f"Stock modifié: {fmt_qty(abs(diff))} {'entrées' if diff > 0 else 'sorties'}" if diff else None
+            changed = True
     
-    if auto_updated_count > 0:
+    if changed:
         db_session.commit()
 
 
@@ -134,8 +127,8 @@ def recalculate_session_stats(db_session, session: InventorySessionModel):
     
     session.counted_items = counted
     session.items_with_discrepancy = with_discrepancy
-    session.total_positive_discrepancy = positive_disc
-    session.total_negative_discrepancy = negative_disc
+    session.total_positive_discrepancy = round(positive_disc)
+    session.total_negative_discrepancy = round(negative_disc)
     session.total_discrepancy_value = total_value
     
     db_session.commit()
@@ -362,10 +355,17 @@ def update_inventory_item(
         if not item:
             raise HTTPException(status_code=404, detail="Item non trouvé")
         
-        # Mettre à jour le comptage
+        # Mettre à jour le comptage : l'écart se mesure avec le stock de cet instant
         if item_update.actual_quantity is not None:
-            item.actual_quantity = item_update.actual_quantity
-            item.discrepancy = item_update.actual_quantity - item.theoretical_quantity
+            counted = to_qty(item_update.actual_quantity)
+            product = db_session.query(Product).filter(Product.id == item.product_id).with_for_update().first()
+            if product and not product.sold_by_weight and counted != int(counted):
+                raise HTTPException(status_code=400, detail=f"{product.name} se vend à l'unité : la quantité comptée doit être un nombre entier")
+        # Même quantité renvoyée (seule la note a changé) : l'écart déjà constaté est conservé
+        if item_update.actual_quantity is not None and counted != item.actual_quantity:
+            item.theoretical_quantity = to_qty((product.stock if product else 0) or 0)
+            item.actual_quantity = counted
+            item.discrepancy = to_qty(item.actual_quantity - item.theoretical_quantity)
             item.discrepancy_value = round(item.discrepancy * (item.unit_cost or 0), 2)
             item.counted_at = datetime.now(timezone.utc)
         
@@ -401,14 +401,17 @@ def validate_inventory_session(
         adjustments = []
         
         if validation.apply_adjustments:
+            counted = [i.product_id for i in session.items if i.actual_quantity is not None and i.discrepancy]
+            products = {p.id: p for p in db_session.query(Product).filter(Product.id.in_(counted)).order_by(Product.id).with_for_update()}
             for item in session.items:
-                if item.actual_quantity is not None and item.discrepancy != 0:
-                    new_stock = item.actual_quantity
-                    
-                    # Stock fixé dans la même transaction que le mouvement
-                    db_session.query(Product).filter(Product.id == item.product_id).update(
-                        {Product.stock: new_stock}, synchronize_session=False
-                    )
+                if item.actual_quantity is not None and item.discrepancy:
+                    # L'écart constaté au comptage est appliqué au stock actuel : les mouvements faits depuis sont conservés
+                    product = products.get(item.product_id)
+                    if product is None:
+                        continue
+                    old_stock = to_qty(product.stock or 0)
+                    new_stock = to_qty(max(0.0, old_stock + item.discrepancy))
+                    product.stock = new_stock
                     
                     # Créer mouvement de stock
                     adjustment_type = "Excédent" if item.discrepancy > 0 else "Manque"
@@ -418,19 +421,19 @@ def validate_inventory_session(
                         id=uuid.uuid4(),
                         product_id=item.product_id,
                         movement_type=StockMovementType.ADJUSTMENT,
-                        quantity=item.discrepancy,
+                        quantity=to_qty(new_stock - old_stock),
                         stock_after=new_stock,
                         reference_type="inventory",
                         reference_id=uuid.UUID(session_id),
                         agent_code=current_user.get('employee_code', 'N/A'),
-                        reason=f"[{adjustment_type}] {justification} | Théorique: {item.theoretical_quantity} → Réel: {new_stock}"
+                        reason=f"[{adjustment_type}] {justification} | Au comptage : {fmt_qty(item.theoretical_quantity)} théorique, {fmt_qty(item.actual_quantity)} compté | Stock : {fmt_qty(old_stock)} → {fmt_qty(new_stock)}"
                     )
                     db_session.add(movement)
                     
                     adjustments.append({
                         "product_id": str(item.product_id),
                         "product_name": item.product_name,
-                        "old_stock": item.theoretical_quantity,
+                        "old_stock": old_stock,
                         "new_stock": new_stock,
                         "adjustment": item.discrepancy,
                         "justification": justification
@@ -493,21 +496,14 @@ def refresh_theoretical_stock(
         if session.status != 'in_progress':
             raise HTTPException(status_code=400, detail="Cette session n'est plus modifiable")
         
-        product_repo = ProductRepository()
+        # Articles non comptés seulement : l'écart d'un article compté date de son comptage
+        waiting = [i for i in session.items if i.actual_quantity is None]
+        stocks = dict(db_session.query(Product.id, Product.stock).filter(Product.id.in_([i.product_id for i in waiting])).all()) if waiting else {}
         updated_count = 0
-        
-        for item in session.items:
-            product = product_repo.get_by_id_str(str(item.product_id))
-            if product:
-                current_stock = product.get('stock', 0) or 0
-                item.theoretical_quantity = current_stock
-                item.original_theoretical_quantity = current_stock
+        for item in waiting:
+            if item.product_id in stocks:
+                item.theoretical_quantity = item.original_theoretical_quantity = to_qty(stocks[item.product_id] or 0)
                 item.theoretical_movement_note = None
-                
-                if item.actual_quantity is not None:
-                    item.discrepancy = item.actual_quantity - current_stock
-                    item.discrepancy_value = round(item.discrepancy * (item.unit_cost or 0), 2)
-                
                 updated_count += 1
         
         db_session.commit()

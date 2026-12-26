@@ -49,7 +49,7 @@ const Reports = () => {
       <div className="space-y-8" data-testid="reports-page">
         <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
           <div>
-            <h1 className="text-4xl font-bold text-slate-900 mb-2" style={{ fontFamily: 'Manrope, sans-serif' }}>
+            <h1 className="text-2xl sm:text-4xl font-bold text-slate-900 mb-2" style={{ fontFamily: 'Manrope, sans-serif' }}>
               Rapports
             </h1>
             <p className="text-slate-600" style={{ fontFamily: 'Inter, sans-serif' }}>
@@ -57,15 +57,15 @@ const Reports = () => {
             </p>
           </div>
           {isWithinScheduledHours && (
-            <div className="flex items-end gap-2 p-3 bg-white rounded-xl border border-slate-200" data-testid="reports-period-selector">
-              <CalendarRange className="w-5 h-5 text-teal-600 mb-2" strokeWidth={1.5} />
-              <div>
+            <div className="flex items-end gap-2 p-3 w-full sm:w-auto bg-white rounded-xl border border-slate-200" data-testid="reports-period-selector">
+              <CalendarRange className="hidden sm:block w-5 h-5 text-teal-600 mb-2" strokeWidth={1.5} />
+              <div className="flex-1 min-w-0">
                 <Label htmlFor="rp-start" className="text-xs">Du</Label>
-                <Input id="rp-start" type="date" value={range.start} max={today} onChange={(e) => setRange({ ...range, start: e.target.value })} className="h-9" data-testid="reports-start-date" />
+                <Input id="rp-start" type="date" value={range.start} max={today} onChange={(e) => setRange({ ...range, start: e.target.value })} className="h-9 px-2 sm:px-3" data-testid="reports-start-date" />
               </div>
-              <div>
+              <div className="flex-1 min-w-0">
                 <Label htmlFor="rp-end" className="text-xs">Au</Label>
-                <Input id="rp-end" type="date" value={range.end} max={today} onChange={(e) => setRange({ ...range, end: e.target.value })} className="h-9" data-testid="reports-end-date" />
+                <Input id="rp-end" type="date" value={range.end} max={today} onChange={(e) => setRange({ ...range, end: e.target.value })} className="h-9 px-2 sm:px-3" data-testid="reports-end-date" />
               </div>
             </div>
           )}

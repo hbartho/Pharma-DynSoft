@@ -7,7 +7,6 @@ from models.supplier import Supplier, SupplierCreate
 from models.prescription import Prescription, PrescriptionCreate
 from models.stock import StockMovement, StockMovementCreate
 from models.settings import Settings, SettingsUpdate
-from models.sync import SyncLog, SyncData
 
 __all__ = [
     'User', 'UserCreate', 'UserLogin', 'UserUpdate', 'UserResponse', 'Token',
@@ -18,6 +17,5 @@ __all__ = [
     'Supplier', 'SupplierCreate',
     'Prescription', 'PrescriptionCreate',
     'StockMovement', 'StockMovementCreate',
-    'Settings', 'SettingsUpdate',
-    'SyncLog', 'SyncData'
+    'Settings', 'SettingsUpdate'
 ]

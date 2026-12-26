@@ -618,7 +618,7 @@ const Products = () => {
     <Layout>
       <div className="space-y-6" data-testid="products-page">
         {/* Header responsive */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-1 sm:mb-2" style={{ fontFamily: 'Manrope, sans-serif' }}>
               {Lbl}s
@@ -1179,7 +1179,7 @@ const Products = () => {
         </div>
 
         {/* Search and Filter */}
-        <div className="flex gap-4">
+        <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400 w-5 h-5" strokeWidth={1.5} />
             <Input
@@ -1192,7 +1192,7 @@ const Products = () => {
             />
           </div>
           <Select value={filterCategory} onValueChange={setFilterCategory} disabled={!isWithinScheduledHours}>
-            <SelectTrigger className="w-[200px]">
+            <SelectTrigger className="w-full sm:w-[200px]">
               <SelectValue placeholder="Filtrer par catégorie" />
             </SelectTrigger>
             <SelectContent>
@@ -1213,7 +1213,7 @@ const Products = () => {
           {/* Filtre par rayon (si des rayons existent) */}
           {uniqueDepartments.length > 0 && (
             <Select value={filterDepartment} onValueChange={setFilterDepartment} disabled={!isWithinScheduledHours}>
-              <SelectTrigger className="w-[180px]" data-testid="filter-department">
+              <SelectTrigger className="w-full sm:w-[180px]" data-testid="filter-department">
                 <SelectValue placeholder="Filtrer par rayon" />
               </SelectTrigger>
               <SelectContent>
@@ -1231,7 +1231,7 @@ const Products = () => {
           )}
           {isAdmin && (
             <Select value={filterStatus} onValueChange={setFilterStatus} disabled={!isWithinScheduledHours}>
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger className="w-full sm:w-[180px]">
                 <SelectValue placeholder="Filtrer par statut" />
               </SelectTrigger>
               <SelectContent>
@@ -1461,7 +1461,7 @@ const Products = () => {
                   </div>
                 )}
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"
                   size="sm"

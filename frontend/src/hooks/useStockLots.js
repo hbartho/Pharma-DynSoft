@@ -4,6 +4,7 @@
  */
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
+import { queryKeys } from '../lib/queryClient';
 import { toast } from 'sonner';
 
 // Query keys
@@ -136,4 +137,17 @@ export default {
   useStockLotsBySupply,
   useUpdateStockLot,
   useBulkUpdateStockLots,
+};
+
+/**
+ * Caisse : { product_id: { sellable, expired, lot_number, expiration_date } } — quantité hors périmés et lot à sortir en premier.
+ * Rangé sous la clé des produits : rechargé après chaque vente, réception ou retour.
+ */
+export const useSellableLots = () => {
+  return useQuery({
+    queryKey: [...queryKeys.products, 'sellable'],
+    queryFn: async () => (await api.get('/stock-lots/sellable')).data,
+    staleTime: 60 * 1000,
+    retry: false,
+  });
 };

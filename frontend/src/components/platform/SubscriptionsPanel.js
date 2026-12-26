@@ -7,6 +7,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const fmtGNF = (v) => new Intl.NumberFormat('fr-GN', { maximumFractionDigits: 0 }).format(v || 0) + ' GNF';
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('fr-FR') : '—');
@@ -134,7 +135,7 @@ export const SubscriptionsPanel = () => {
           <div className="text-right"><p className="text-xs text-slate-500">Échues</p><p className={`font-bold ${expiredCount ? 'text-red-600' : 'text-slate-700'}`} data-testid="subscriptions-overdue">{expiredCount}</p></div>
         </div>
       </div>
-      <table className="w-full text-sm">
+      <ResponsiveTable className="w-full text-sm">
         <thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-5 py-2.5 font-medium">Commerce</th><th className="text-right px-4 py-2.5 font-medium">Montant annuel</th><th className="text-left px-4 py-2.5 font-medium">Statut</th><th className="text-left px-4 py-2.5 font-medium hidden md:table-cell">Couverte jusqu'au</th><th className="text-left px-4 py-2.5 font-medium hidden lg:table-cell">Dernier paiement</th><th className="px-4 py-2.5" /></tr></thead>
         <tbody className="divide-y">{items.map((i) => {
           const st = STATUS[i.status] || STATUS.unconfigured; const Icon = st.icon;
@@ -153,7 +154,7 @@ export const SubscriptionsPanel = () => {
             </tr>
           );
         })}</tbody>
-      </table>
+      </ResponsiveTable>
       {config && <ConfigDialog item={config} onClose={() => setConfig(null)} onSaved={load} />}
       {paying && <PaymentDialog item={paying} onClose={() => setPaying(null)} onSaved={refreshTarget} />}
     </section>

@@ -6,7 +6,6 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { addLocalChange, addItemLocal, updateItem, getItem, softDeleteItem } from './indexedDB';
-import { syncOperation } from './offlineService';
 import api from './api';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';

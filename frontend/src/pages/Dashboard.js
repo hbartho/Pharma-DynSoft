@@ -15,6 +15,7 @@ import { fr } from 'date-fns/locale';
 import { todayInTz } from '../utils/timezoneUtils';
 import { getAppTimezone } from '../services/dateService';
 import { DailyCashCard } from '../components/DailyCashCard';
+import { useAuth } from '../contexts/AuthContext';
 
 const businessToday = () => new Date(`${todayInTz(getAppTimezone())}T12:00:00`);
 
@@ -45,6 +46,7 @@ const getPaymentIcon = (method) => {
 const Dashboard = () => {
   const navigate = useNavigate();
   const { formatAmount, vocabulary, isShop } = useSettings();
+  const { user } = useAuth();
   
   // État pour la date sélectionnée (initialisée au jour du commerce)
   const [selectedDate, setSelectedDate] = useState(() => businessToday());
@@ -98,7 +100,7 @@ const Dashboard = () => {
       <div className="space-y-8" data-testid="dashboard-page">
         {/* Header */}
         <div>
-          <h1 className="text-4xl font-bold text-slate-900 mb-2" style={{ fontFamily: 'Manrope, sans-serif' }}>
+          <h1 className="text-2xl sm:text-4xl font-bold text-slate-900 mb-2" style={{ fontFamily: 'Manrope, sans-serif' }}>
             Tableau de bord
           </h1>
           <p className="text-slate-600" style={{ fontFamily: 'Inter, sans-serif' }}>
@@ -283,13 +285,13 @@ const Dashboard = () => {
           </div>
         </div>
 
-        {/* Trésorerie du jour — mêmes chiffres que la synthèse comptable */}
-        <DailyCashCard date={formattedDate} formatAmount={formatAmount} />
+        {/* Trésorerie du jour — mêmes chiffres que la synthèse comptable, réservée comme elle aux administrateurs */}
+        {user?.role === 'admin' && <DailyCashCard date={formattedDate} formatAmount={formatAmount} />}
 
         {/* Ventes par Mode de Paiement avec sélecteur de date */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <h3 className="text-xl font-semibold text-slate-900" style={{ fontFamily: 'Manrope, sans-serif' }}>
                 Ventes par Mode de Paiement
               </h3>

@@ -19,7 +19,7 @@ export default function Insurance() {
 
   return (
     <Layout>
-      <div className="p-6 space-y-6" data-testid="insurance-page">
+      <div className="sm:p-6 space-y-6" data-testid="insurance-page">
         <div>
           <h1 className="text-2xl font-bold text-slate-800" style={{ fontFamily: 'Manrope, sans-serif' }}>Clients assurés</h1>
           <p className="text-slate-500 text-sm mt-1">Cartes d’assuré, ayants droit, entreprises et sociétés d’assurance</p>

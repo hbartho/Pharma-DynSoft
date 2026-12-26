@@ -158,12 +158,10 @@ const Layout = ({ children }) => {
   
   // Détecter la taille de l'écran
   const [isMobile, setIsMobile] = useState(false);
-  const [isTablet, setIsTablet] = useState(false);
   
   useEffect(() => {
     const checkScreenSize = () => {
-      setIsMobile(window.innerWidth < 768); // < md
-      setIsTablet(window.innerWidth >= 768 && window.innerWidth < 1024); // md to lg
+      setIsMobile(window.innerWidth < 1024); // < lg : téléphone et tablette tenue droite
     };
     
     checkScreenSize();
@@ -337,9 +335,9 @@ const Layout = ({ children }) => {
   };
 
   return (
-    <div className="flex h-screen bg-slate-50">
+    <div className="flex h-screen app-height bg-slate-50">
       {/* Mobile Header avec bouton hamburger - visible uniquement sur mobile */}
-      <div className="md:hidden fixed top-0 left-0 right-0 z-50 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
         <button
           onClick={() => setMobileMenuOpen(true)}
           className="p-2 rounded-lg hover:bg-slate-100 text-slate-600"
@@ -367,14 +365,14 @@ const Layout = ({ children }) => {
       {/* Overlay pour fermer le menu mobile */}
       {mobileMenuOpen && (
         <div 
-          className="md:hidden fixed inset-0 bg-black/50 z-40"
+          className="lg:hidden fixed inset-0 bg-black/50 z-40"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
       
       {/* Sidebar Mobile - Drawer qui slide */}
       <aside 
-        className={`md:hidden fixed inset-y-0 left-0 z-50 w-72 bg-white border-r border-slate-200 flex flex-col transform transition-transform duration-300 ease-in-out ${
+        className={`lg:hidden fixed inset-y-0 left-0 z-50 w-72 bg-white border-r border-slate-200 flex flex-col transform transition-transform duration-300 ease-in-out ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -488,7 +486,7 @@ const Layout = ({ children }) => {
       
       {/* Sidebar Desktop - hidden on mobile */}
       <aside 
-        className={`hidden md:flex ${
+        className={`hidden lg:flex ${
           sidebarCollapsed ? 'w-20' : 'w-64 lg:w-72'
         } bg-white border-r border-slate-200 flex-col transition-all duration-300 ease-in-out`}
       >
@@ -871,13 +869,13 @@ const Layout = ({ children }) => {
       <ChangePasswordDialog open={showChangePassword} onOpenChange={setShowChangePassword} />
 
       {/* Main Content */}
-      <main className={`flex-1 overflow-y-auto overflow-x-hidden flex flex-col relative ${isMobile ? 'pt-16' : ''}`}>
+      <main className={`flex-1 overflow-y-auto overflow-x-hidden flex flex-col relative ${isMobile ? 'pt-28' : ''}`}>
         {/* Indicateur de synchronisation non-bloquant - en bas sur mobile, en haut sur desktop */}
         {isLoginSyncing && syncProgress && (
-          <div className="fixed bottom-20 md:bottom-auto md:top-4 left-1/2 transform -translate-x-1/2 z-40 animate-in slide-in-from-bottom md:slide-in-from-top duration-300">
-            <div className="bg-white px-4 md:px-6 py-2 md:py-3 rounded-full shadow-lg border border-teal-200 flex items-center gap-2 md:gap-3">
-              <RefreshCw className="w-4 h-4 md:w-5 md:h-5 text-teal-600 animate-spin" strokeWidth={1.5} />
-              <span className="text-xs md:text-sm font-medium text-teal-700" style={{ fontFamily: 'Inter, sans-serif' }}>
+          <div className="fixed bottom-20 lg:bottom-auto lg:top-4 left-1/2 transform -translate-x-1/2 z-40 animate-in slide-in-from-bottom lg:slide-in-from-top duration-300">
+            <div className="bg-white px-4 lg:px-6 py-2 lg:py-3 rounded-full shadow-lg border border-teal-200 flex items-center gap-2 lg:gap-3">
+              <RefreshCw className="w-4 h-4 lg:w-5 lg:h-5 text-teal-600 animate-spin" strokeWidth={1.5} />
+              <span className="text-xs lg:text-sm font-medium text-teal-700" style={{ fontFamily: 'Inter, sans-serif' }}>
                 {syncProgress.message || 'Sync...'}
               </span>
             </div>
@@ -906,29 +904,29 @@ const Layout = ({ children }) => {
         <PendingSuppliesAlert enabled={user?.role === 'admin'} />
           <SubscriptionBanner role={user?.role} />
         <BackupBanner role={user?.role} />
-        <div className="flex-1 p-8">{children}</div>
+        <div className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0">{children}</div>
         <Footer />
       </main>
 
-      {/* Indicateur de Shift flottant fixe - Global (centré en haut, sous header mobile) */}
-      <div className="fixed top-16 md:top-4 left-1/2 transform -translate-x-1/2 z-40 flex items-center gap-2">
+      {/* Indicateur de Shift - Global (bandeau sous le header sur mobile, flottant centré en haut sur desktop) */}
+      <div className="fixed top-16 inset-x-0 px-2 py-1.5 justify-center bg-slate-50 border-b border-slate-200 lg:top-4 lg:inset-x-auto lg:left-1/2 lg:p-0 lg:bg-transparent lg:border-0 lg:transform lg:-translate-x-1/2 z-30 lg:z-40 flex items-center gap-2">
         {user && (
           <div
-            className="flex items-center gap-1.5 px-3 py-1.5 md:py-2 bg-white border border-slate-200 rounded-full shadow-md max-w-[45vw]"
+            className="flex items-center gap-1.5 px-3 py-1.5 lg:py-2 bg-white border border-slate-200 rounded-full shadow-md max-w-[45vw]"
             title={`Connecté : ${displayName} (${getRoleLabel(user.role)})`}
             data-testid="current-user-badge"
           >
             <UserCircle2 className="w-4 h-4 text-teal-700 shrink-0" strokeWidth={1.5} />
-            <span className="text-xs md:text-sm font-semibold text-slate-800 truncate" data-testid="current-user-name">{displayName}</span>
-            <span className={`hidden sm:inline text-[10px] md:text-xs font-medium px-2 py-0.5 rounded-full ${getRoleColor(user.role)}`} data-testid="current-user-role">
+            <span className="text-xs lg:text-sm font-semibold text-slate-800 truncate" data-testid="current-user-name">{displayName}</span>
+            <span className={`hidden sm:inline text-[10px] lg:text-xs font-medium px-2 py-0.5 rounded-full ${getRoleColor(user.role)}`} data-testid="current-user-role">
               {getRoleLabel(user.role)}
             </span>
           </div>
         )}
         {currentShift ? (
-          <div className="flex items-center gap-1 md:gap-2 px-3 md:px-4 py-1.5 md:py-2 bg-green-50 border border-green-200 rounded-full shadow-md">
+          <div className="flex items-center gap-1 lg:gap-2 px-3 lg:px-4 py-1.5 lg:py-2 bg-green-50 border border-green-200 rounded-full shadow-md">
             <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
-            <span className="text-xs md:text-sm text-green-700 font-medium">
+            <span className="text-xs lg:text-sm text-green-700 font-medium">
               {formatTimeInTz(currentShift.opened_at, pharmacyTz)}
               {currentShift.expected_end_time && (
                 <span className="text-green-600 hidden sm:inline"> → {formatTimeInTz(currentShift.expected_end_time, pharmacyTz)}</span>
@@ -936,17 +934,17 @@ const Layout = ({ children }) => {
             </span>
             <button
               onClick={() => setShowCloseShiftModal(true)}
-              className="ml-1 p-1 rounded-full text-amber-700 hover:bg-amber-100 transition-colors"
+              className="ml-1 p-1.5 lg:p-1 rounded-full text-amber-700 hover:bg-amber-100 transition-colors"
               title="Clôturer le shift"
             >
-              <LogOut className="w-3 h-3 md:w-4 md:h-4" />
+              <LogOut className="w-3 h-3 lg:w-4 lg:h-4" />
             </button>
           </div>
         ) : (
           !shiftLoading && user && (
-            <div className="flex items-center gap-1 md:gap-2 px-3 md:px-4 py-1.5 md:py-2 bg-amber-50 border border-amber-200 rounded-full shadow-md">
-              <AlertCircle className="w-3 h-3 md:w-4 md:h-4 text-amber-600" />
-              <span className="text-xs md:text-sm text-amber-700 font-medium">Aucun shift</span>
+            <div className="flex items-center gap-1 lg:gap-2 px-3 lg:px-4 py-1.5 lg:py-2 bg-amber-50 border border-amber-200 rounded-full shadow-md">
+              <AlertCircle className="w-3 h-3 lg:w-4 lg:h-4 text-amber-600" />
+              <span className="text-xs lg:text-sm text-amber-700 font-medium">Aucun shift</span>
               <button
                 onClick={() => setShowOpenShiftModal(true)}
                 className="ml-1 px-2 py-0.5 rounded-full text-xs bg-amber-600 text-white hover:bg-amber-700 transition-colors"

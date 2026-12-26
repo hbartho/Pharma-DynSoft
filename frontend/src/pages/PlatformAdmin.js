@@ -25,14 +25,14 @@ const fmtGNF = (n) => `${Math.round(n || 0).toLocaleString('fr-FR')} GNF`;
 
 const emptyForm = {
   name: '', slug: '', address: '', phone: '', email: '',
-  admin_first_name: '', admin_last_name: '', admin_email: '', admin_password: '',
+  admin_first_name: '', admin_last_name: '', admin_email: '', admin_password: '', admin_phone: '',
   import_products: false, source_slug: 'pharmacie_centrale',
   opening_hours: defaultOpeningHours(),
   business_type: 'pharmacy',  // 'pharmacy' ou 'shop'
 };
 
 export default function PlatformAdmin() {
-  const { user, logout } = useAuth();
+  const { user, logout, replaceToken } = useAuth();
   const navigate = useNavigate();
   const [pharmacies, setPharmacies] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -45,7 +45,7 @@ export default function PlatformAdmin() {
   const [hoursTarget, setHoursTarget] = useState(null);
   const [hoursForm, setHoursForm] = useState(null);
   const [savingHours, setSavingHours] = useState(false);
-  const [resetForm, setResetForm] = useState({ email: '', new_password: '' });
+  const [resetForm, setResetForm] = useState({ email: '', new_password: '', phone: '' });
   const [showOwnPassword, setShowOwnPassword] = useState(false);
   const [tab, setTab] = useState('pharmacies');
   const [showAdminPw, setShowAdminPw] = useState(false);
@@ -173,7 +173,7 @@ export default function PlatformAdmin() {
       await api.post(`/platform/pharmacies/${resetTarget.slug}/reset-admin-password`, resetForm);
       toast.success('Mot de passe réinitialisé');
       setResetTarget(null);
-      setResetForm({ email: '', new_password: '' });
+      setResetForm({ email: '', new_password: '', phone: '' });
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Erreur');
     }
@@ -182,8 +182,9 @@ export default function PlatformAdmin() {
   const handleChangeOwnPassword = async (e) => {
     e.preventDefault();
     try {
-      await api.post('/platform/change-password', ownPwForm);
-      toast.success('Mot de passe modifié avec succès');
+      const { data } = await api.post('/platform/change-password', ownPwForm);
+      await replaceToken(data.access_token);
+      toast.success(data.message);
       setShowOwnPassword(false);
       setOwnPwForm({ current_password: '', new_password: '' });
     } catch (err) {
@@ -207,7 +208,7 @@ export default function PlatformAdmin() {
     <div className="min-h-screen bg-slate-50" data-testid="platform-admin-page">
       {/* Header */}
       <header className="bg-slate-900 text-white">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-teal-600 rounded-lg">
               <ShieldCheck className="w-5 h-5" strokeWidth={1.5} />
@@ -232,7 +233,7 @@ export default function PlatformAdmin() {
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-6 py-8 space-y-6">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white rounded-xl border border-slate-200 p-5">
@@ -286,7 +287,7 @@ export default function PlatformAdmin() {
         <div className="flex gap-1 border-b border-slate-200" data-testid="platform-tabs">
           {[['pharmacies', 'Pharmacies', Store], ['shops', 'Boutiques', ShoppingBag], ['subscriptions', 'Abonnements', Wallet]].map(([k, l, Icon]) => (
             <button key={k} type="button" onClick={() => setTab(k)} data-testid={`platform-tab-${k}`}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-t-lg border border-b-0 -mb-px transition-colors ${tab === k ? 'bg-white border-slate-200 text-teal-800' : 'bg-transparent border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-100'}`}>
+              className={`inline-flex items-center gap-1.5 sm:gap-2 px-2 sm:px-5 py-2.5 text-xs sm:text-sm font-semibold rounded-t-lg border border-b-0 -mb-px transition-colors ${tab === k ? 'bg-white border-slate-200 text-teal-800' : 'bg-transparent border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-100'}`}>
               <Icon className="w-4 h-4" strokeWidth={1.5} /> {l}
             </button>
           ))}
@@ -296,7 +297,7 @@ export default function PlatformAdmin() {
 
         {/* Liste */}
         <div className={`bg-white rounded-xl rounded-tl-none border border-slate-200 ${tab === 'subscriptions' ? 'hidden' : ''} ${isShopList ? 'theme-shop' : ''}`} data-testid={`platform-list-${listType}`}>
-          <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+          <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-slate-900" style={{ fontFamily: 'Manrope, sans-serif' }}>
               {isShopList ? 'Boutiques' : 'Pharmacies'}
             </h2>
@@ -318,7 +319,7 @@ export default function PlatformAdmin() {
           ) : (
             <div className="divide-y divide-slate-100">
               {listed.map((p) => (
-                <div key={p.id} className="p-5 flex flex-col sm:flex-row sm:items-center gap-4" data-testid={`pharmacy-row-${p.slug}`}>
+                <div key={p.id} className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center gap-4" data-testid={`pharmacy-row-${p.slug}`}>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="font-semibold text-slate-900">{p.name}</p>
@@ -345,7 +346,7 @@ export default function PlatformAdmin() {
                       {p.users_count || 0} compte(s) · créée le {p.created_at ? new Date(p.created_at).toLocaleDateString('fr-FR') : '—'}
                     </p>
                     {p.sync?.mode === 'mirror' && (
-                      <p className="text-xs mt-1 flex items-center gap-1.5" data-testid={`sync-status-${p.slug}`}>
+                      <p className="text-xs mt-1 flex flex-wrap items-center gap-1.5" data-testid={`sync-status-${p.slug}`}>
                         <CloudUpload className="w-3.5 h-3.5 text-sky-600" strokeWidth={1.5} />
                         <span className="text-sky-700 font-medium">Synchro locale → cloud</span>
                         <span className="text-slate-400">
@@ -371,7 +372,7 @@ export default function PlatformAdmin() {
                       </div>
                     )}
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <div className="flex items-center gap-2">
                       <Switch checked={p.is_active} onCheckedChange={() => toggleActive(p)} data-testid={`toggle-active-${p.slug}`} />
                       <span className="text-xs text-slate-500">Active</span>
@@ -388,7 +389,7 @@ export default function PlatformAdmin() {
                     <Button variant="outline" size="sm" className={p.opening_hours ? '' : 'text-amber-700 border-amber-200 bg-amber-50 hover:bg-amber-100'} onClick={() => { setHoursTarget(p); setHoursForm(p.opening_hours || defaultOpeningHours()); }} title={p.opening_hours ? "Horaires d'ouverture" : 'Horaires non renseignés'} data-testid={`edit-hours-${p.slug}`}>
                       <Clock className="w-4 h-4" strokeWidth={1.5} />
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => { setResetTarget(p); setResetForm({ email: '', new_password: '' }); }} data-testid={`reset-password-${p.slug}`}>
+                    <Button variant="outline" size="sm" onClick={() => { setResetTarget(p); setResetForm({ email: '', new_password: '', phone: '' }); }} data-testid={`reset-password-${p.slug}`}>
                       <KeyRound className="w-4 h-4" strokeWidth={1.5} />
                     </Button>
                     <Button variant="outline" size="sm" className="text-amber-700 hover:text-amber-800 hover:bg-amber-50" onClick={() => setDataResetTarget(p)} title="Réinitialiser les données (ventes, stock, appros...)" data-testid={`reset-data-${p.slug}`}>
@@ -479,7 +480,7 @@ CLOUD_SYNC_HOUR=2`}</div>
                   {/* Type de commerce */}
                   <div>
                     <Label>Type de commerce *</Label>
-                    <div className="flex gap-3 mt-2">
+                    <div className="flex flex-col sm:flex-row gap-3 mt-2">
                       <label className={`flex-1 flex items-center gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${form.business_type === 'pharmacy' ? 'border-teal-500 bg-teal-50' : 'border-slate-200 hover:border-slate-300'}`}>
                         <input
                           type="radio"
@@ -489,7 +490,7 @@ CLOUD_SYNC_HOUR=2`}</div>
                           onChange={(e) => setForm({ ...form, business_type: e.target.value })}
                           className="sr-only"
                         />
-                        <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${form.business_type === 'pharmacy' ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                        <div className={`w-10 h-10 shrink-0 rounded-lg flex items-center justify-center ${form.business_type === 'pharmacy' ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
                           <ShieldCheck className="w-5 h-5" />
                         </div>
                         <div>
@@ -506,7 +507,7 @@ CLOUD_SYNC_HOUR=2`}</div>
                           onChange={(e) => setForm({ ...form, business_type: e.target.value, import_products: false })}
                           className="sr-only"
                         />
-                        <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${form.business_type === 'shop' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                        <div className={`w-10 h-10 shrink-0 rounded-lg flex items-center justify-center ${form.business_type === 'shop' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
                           <Store className="w-5 h-5" />
                         </div>
                         <div>
@@ -557,9 +558,13 @@ CLOUD_SYNC_HOUR=2`}</div>
                       <Input id="ad-email" type="email" value={form.admin_email} onChange={set('admin_email')} required data-testid="admin-email-input" placeholder={form.business_type === 'shop' ? 'admin@maboutique.com' : 'admin@pharmaciedumarche.com'} />
                     </div>
                     <div className="mt-3">
-                      <Label htmlFor="ad-pw">Mot de passe admin * <span className="font-normal text-slate-500">(min. 6 caractères)</span></Label>
+                      <Label htmlFor="ad-phone">Téléphone admin <span className="font-normal text-slate-500">(code SMS de connexion)</span></Label>
+                      <Input id="ad-phone" type="tel" value={form.admin_phone} onChange={set('admin_phone')} data-testid="admin-phone-input" placeholder="620 00 00 00" />
+                    </div>
+                    <div className="mt-3">
+                      <Label htmlFor="ad-pw">Mot de passe admin * <span className="font-normal text-slate-500">(min. 8 caractères)</span></Label>
                       <div className="relative">
-                        <Input id="ad-pw" type={showAdminPw ? 'text' : 'password'} value={form.admin_password} onChange={set('admin_password')} required minLength={6} className="pr-10" data-testid="admin-password-input" />
+                        <Input id="ad-pw" type={showAdminPw ? 'text' : 'password'} value={form.admin_password} onChange={set('admin_password')} required minLength={8} className="pr-10" data-testid="admin-password-input" />
                         <button type="button" onClick={() => setShowAdminPw(!showAdminPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" aria-label="Afficher le mot de passe">
                           {showAdminPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -712,8 +717,12 @@ CLOUD_SYNC_HOUR=2`}</div>
               <Input id="rs-email" type="email" value={resetForm.email} onChange={(e) => setResetForm({ ...resetForm, email: e.target.value })} required data-testid="reset-email-input" />
             </div>
             <div>
-              <Label htmlFor="rs-pw">Nouveau mot de passe (min. 6)</Label>
-              <Input id="rs-pw" type="password" value={resetForm.new_password} onChange={(e) => setResetForm({ ...resetForm, new_password: e.target.value })} required minLength={6} data-testid="reset-password-input" />
+              <Label htmlFor="rs-pw">Nouveau mot de passe (min. 8)</Label>
+              <Input id="rs-pw" type="password" value={resetForm.new_password} onChange={(e) => setResetForm({ ...resetForm, new_password: e.target.value })} required minLength={8} data-testid="reset-password-input" />
+            </div>
+            <div>
+              <Label htmlFor="rs-phone">Téléphone pour le code SMS (vide = inchangé)</Label>
+              <Input id="rs-phone" type="tel" value={resetForm.phone} onChange={(e) => setResetForm({ ...resetForm, phone: e.target.value })} data-testid="reset-phone-input" />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setResetTarget(null)}>Annuler</Button>

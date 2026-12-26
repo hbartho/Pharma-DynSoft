@@ -1,7 +1,7 @@
 import { useSettings } from '../contexts/SettingsContext';
 import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Server, Save, Loader2, ShieldCheck, ShieldAlert, DatabaseBackup, HardDrive, AlertTriangle, Store } from 'lucide-react';
+import { Server, Save, Loader2, ShieldCheck, ShieldAlert, KeyRound, DatabaseBackup, HardDrive, AlertTriangle, Store } from 'lucide-react';
 import { useConfirm } from './ConfirmDialog';
 import { toast } from 'sonner';
 import api from '../services/api';
@@ -9,11 +9,72 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Switch } from './ui/switch';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
 
 const fmtSize = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(b / 1024))} Ko`);
 const fmtDateTime = (v) => (v ? new Date(v).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 
+// Clé de récupération : affichée après le mot de passe, puis recopiée en partie pour prouver qu'elle est notée
+const RecoveryKeyDialog = ({ open, onOpenChange, encrypted }) => {
+  const qc = useQueryClient();
+  const [password, setPassword] = useState('');
+  const [key, setKey] = useState('');
+  const [lastGroup, setLastGroup] = useState('');
+  const close = () => { setPassword(''); setKey(''); setLastGroup(''); onOpenChange(false); };
+  const show = useMutation({
+    mutationFn: async () => (await api.post('/setup/backup/recovery-key', { password })).data.key,
+    onSuccess: (k) => { setKey(k); setPassword(''); },
+    onError: (e) => toast.error(e?.response?.data?.detail || 'Clé indisponible'),
+  });
+  const confirmKey = useMutation({
+    mutationFn: async () => (await api.post('/setup/backup/recovery-key/confirm', { last_group: lastGroup })).data,
+    onSuccess: () => { toast.success('Chiffrement activé : une première sauvegarde chiffrée démarre'); qc.invalidateQueries({ queryKey: ['setup', 'backup-status'] }); close(); },
+    onError: (e) => toast.error(e?.response?.data?.detail || 'Vérification impossible'),
+  });
+  const submit = (e) => {
+    e.preventDefault();
+    if (!key) show.mutate(); else if (encrypted) close(); else confirmKey.mutate();
+  };
+  return (
+    <Dialog open={open} onOpenChange={(v) => { if (!v) close(); }}>
+      <DialogContent className="max-w-lg">
+        <form onSubmit={submit} className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>Clé de récupération des sauvegardes</DialogTitle>
+            <DialogDescription>
+              Elle permet de rouvrir les sauvegardes sur un autre PC si celui-ci est volé ou tombe en panne. Gardez-la hors de ce PC. Sans elle, ces sauvegardes seraient illisibles.
+            </DialogDescription>
+          </DialogHeader>
+          {!key ? (
+            <Field id="rk-password" label="Votre mot de passe">
+              <Input id="rk-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" data-testid="recovery-key-password" />
+            </Field>
+          ) : (
+            <>
+              <p className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-center font-mono text-lg tracking-wide break-words select-all" data-testid="recovery-key-value">{key}</p>
+              {!encrypted && (
+                <Field id="rk-last" label="Une fois la clé notée, recopiez ses 4 derniers caractères">
+                  <Input id="rk-last" value={lastGroup} onChange={(e) => setLastGroup(e.target.value.toUpperCase())} maxLength={4} required className="font-mono" autoComplete="off" data-testid="recovery-key-last" />
+                </Field>
+              )}
+            </>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={close}>{key && encrypted ? 'Fermer' : 'Annuler'}</Button>
+            {!(key && encrypted) && (
+              <Button type="submit" disabled={show.isPending || confirmKey.isPending} data-testid="recovery-key-submit">
+                {!key ? 'Afficher la clé' : 'Activer le chiffrement'}
+              </Button>
+            )}
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 const BackupSection = () => {
+  const [keyOpen, setKeyOpen] = useState(false);
   const qc = useQueryClient();
   const { data: st } = useQuery({ queryKey: ['setup', 'backup-status'], queryFn: async () => (await api.get('/setup/backup/status')).data, refetchInterval: 30000, retry: 0 });
   const run = useMutation({
@@ -32,11 +93,27 @@ const BackupSection = () => {
             Dernière sauvegarde : <b>{fmtDateTime(st.last_success_at)}</b>{st.last_file && <span className="text-slate-500"> ({st.last_file}, {fmtSize(st.last_size)})</span>} · prochaine : {fmtDateTime(st.next_run_at)}
           </p>
           {st.last_error && <p className="text-xs text-red-600 mt-1 flex items-center gap-1" data-testid="local-backup-error"><AlertTriangle className="w-3.5 h-3.5" /> {st.last_error}</p>}
+          <p className={`text-xs mt-1 ${st.encrypted ? 'text-teal-700' : 'text-amber-700'}`} data-testid="local-backup-encryption">
+            {st.encrypted ? 'Sauvegardes chiffrées.' : 'Sauvegardes non chiffrées : notez la clé de récupération pour activer le chiffrement.'}
+          </p>
+          <p className={`text-xs mt-1 ${st.copy?.stale ? 'text-red-600' : 'text-slate-500'}`} data-testid="local-backup-copy">
+            {st.copy?.configured
+              ? <>Copie sur le second support : <b>{fmtDateTime(st.copy.last_success_at)}</b>{st.copy.error && ` · ${st.copy.error}`}</>
+              : <>Aucune copie sur un second support : branchez une clé USB, puis lancez <span className="font-mono">deploy/local/copier-sauvegardes.bat</span> sur ce PC.</>}
+          </p>
           {!st.pg_dump_available && <p className="text-xs text-amber-700 mt-1">pg_dump absent : reconstruisez l'image backend (install.bat / ./install.sh).</p>}
         </div>
+        <div className="flex flex-wrap gap-2">
+        {st.encryption_available && (
+          <Button variant={st.encrypted ? 'outline' : 'default'} onClick={() => setKeyOpen(true)} data-testid="local-backup-key">
+            <KeyRound className="w-4 h-4 mr-2" /> {st.encrypted ? 'Clé de récupération' : 'Activer le chiffrement'}
+          </Button>
+        )}
         <Button variant="outline" onClick={() => run.mutate()} disabled={run.isPending || st.running} data-testid="local-backup-run">
           {run.isPending || st.running ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <HardDrive className="w-4 h-4 mr-2" />} Sauvegarder maintenant
         </Button>
+        </div>
+        <RecoveryKeyDialog open={keyOpen} onOpenChange={setKeyOpen} encrypted={st.encrypted} />
       </div>
     </div>
   );

@@ -30,8 +30,8 @@ const defaultOptions = {
     refetchOnMount: true,
   },
   mutations: {
-    // Nombre de tentatives pour les mutations
-    retry: 1,
+    // Jamais de renvoi automatique d'une écriture : si la réponse s'est perdue, elle serait enregistrée deux fois
+    retry: 0,
     
     // Callback global pour les erreurs de mutation
     onError: (error) => {

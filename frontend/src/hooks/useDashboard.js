@@ -186,8 +186,8 @@ export const usePendingSuppliesCount = (options = {}) => {
     queryFn: async () => {
       if (navigator.onLine) {
         try {
-          const response = await api.get('/supplies?status=pending');
-          return response.data.length;
+          const response = await api.get('/supplies/pending-count');
+          return response.data.count;
         } catch (error) {
           const supplies = await getAllItems('supplies') || [];
           return supplies.filter(s => s.status === 'pending').length;

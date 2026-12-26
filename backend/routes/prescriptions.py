@@ -21,6 +21,7 @@ if DATABASE_TYPE == "postgresql":
     from database.config import db_manager, USE_SUPABASE
     from database.models_tenant import Prescription as PrescriptionModel, PrescriptionStatus
     from sqlalchemy import desc, or_
+    from sqlalchemy.orm import joinedload
     
     def get_session():
         if USE_SUPABASE:
@@ -157,7 +158,7 @@ if DATABASE_TYPE == "postgresql":
         """Get all prescriptions - pending first, then by date descending"""
         with get_session() as session:
             # Récupérer toutes les ordonnances, triées par statut puis par date
-            prescriptions = session.query(PrescriptionModel).order_by(
+            prescriptions = session.query(PrescriptionModel).options(joinedload(PrescriptionModel.customer)).order_by(
                 PrescriptionModel.status,  # PENDING vient avant FULFILLED alphabétiquement
                 desc(PrescriptionModel.created_at)
             ).all()

@@ -19,9 +19,10 @@ from database.tenant_context import get_current_tenant
 
 if DATABASE_TYPE == "postgresql":
     from database.config import db_manager, USE_SUPABASE
-    from database.models_tenant import SaleReturn as SaleReturnModel, Sale, StockMovement, Product, InsuranceClaim, InsuranceStatement, InsuranceCredit
+    from database.models_tenant import SaleReturn as SaleReturnModel, Sale, StockMovement, Product, InsuranceClaim, InsuranceStatement, InsuranceCredit, Debt, DebtStatus
     from routes.insurance import _refresh_statement_status
     from database.models_tenant import StockMovementType
+    from services.quantities import fmt_qty, to_qty
     from sqlalchemy import desc
     from sqlalchemy.orm import joinedload
     
@@ -46,11 +47,113 @@ if DATABASE_TYPE == "postgresql":
         original_covered = float(claim.covered_amount or 0) + already
         return max(0.0, min(1.0, original_covered / refundable_total))
 
-    def _refundable_line_amount(original_item, qty: int) -> float:
-        """Montant de la ligne retournée tel que facturé (rabais ligne déduit), base de la répartition client / assureur."""
-        paid = float(original_item.final_subtotal if original_item.final_subtotal is not None else original_item.subtotal or 0)
-        per_unit = paid / original_item.quantity if original_item.quantity else float(original_item.unit_price or 0)
-        return per_unit * qty
+    def _money(value: float) -> float:
+        """Arrondi au plus petit montant de la devise du commerce (GNF et XOF : pas de centimes)."""
+        from database.repositories import SettingsRepository
+        currency = SettingsRepository().get("currency", "GNF") or "GNF"
+        return float(round(value)) if currency in ("GNF", "XOF") else round(value, 2)
+
+    def _requested_quantities(return_data) -> dict:
+        """{product_id: (quantité, motif)} : lignes d'un même produit regroupées, quantités nulles ou négatives refusées."""
+        requested = {}
+        for item in return_data.items:
+            try:
+                pid, qty = str(uuid.UUID(str(item.get('product_id')))), to_qty(item.get('quantity'))
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Produit ou quantité de retour invalide")
+            if qty <= 0:
+                raise HTTPException(status_code=400, detail="La quantité retournée doit être supérieure à 0")
+            before, reason = requested.get(pid, (0.0, None))
+            requested[pid] = (to_qty(before + qty), item.get('reason') or reason)
+        if not requested:
+            raise HTTPException(status_code=400, detail="Aucun article à retourner")
+        return requested
+
+    def _compute_return(session, sale, return_data, lock: bool) -> dict:
+        """Montants d'un retour, sans rien écrire (sert à l'aperçu et à l'enregistrement).
+
+        - Prix réellement payé : remises de ligne et remises globales déduites.
+        - Vente assurée : la part assureur n'est pas rendue au client.
+        - Vente à crédit : le retour réduit d'abord la dette ; seul ce qui a été encaissé est remboursé.
+        """
+        requested = _requested_quantities(return_data)
+        previous = session.query(SaleReturnModel).filter(SaleReturnModel.sale_id == sale.id).all()
+        returned = {}  # product_id -> [quantité, montant] déjà retournés
+        for prev in previous:
+            for pi in (prev.items or []):
+                done = returned.setdefault(str(pi.get('product_id')), [0.0, 0.0])
+                done[0] = to_qty(done[0] + float(pi.get('quantity') or 0))
+                done[1] += float(pi.get('refund_amount') or 0) + float(pi.get('insurer_refund') or 0)
+
+        def line_net(si):
+            return float(si.final_subtotal if si.final_subtotal is not None else si.subtotal or 0)
+
+        # Ramené au total de la vente : couvre aussi les ventes d'avant l'enregistrement des remises par ligne
+        billed = sum(line_net(si) for si in (sale.items or []))
+        ratio = float(sale.total or 0) / billed if billed > 0 else 0.0
+        sold = {}
+        for si in (sale.items or []):
+            line = sold.setdefault(str(si.product_id), {"quantity": 0.0, "paid": 0.0, "net": 0.0, "name": si.product_name, "unit_price": si.unit_price})
+            line["quantity"] = to_qty(line["quantity"] + si.quantity)
+            line["paid"] += line_net(si) * ratio
+            line["net"] += line_net(si)
+
+        claim = stmt = None
+        if float(getattr(sale, 'insurance_amount', 0) or 0) > 0:
+            q = session.query(InsuranceClaim).filter(InsuranceClaim.sale_id == sale.id)
+            claim = (q.with_for_update() if lock else q).first()
+        if claim is not None and claim.statement_id:
+            q = session.query(InsuranceStatement).filter(InsuranceStatement.id == claim.statement_id)
+            stmt = (q.with_for_update() if lock else q).first()
+        insurer_ratio = _insurer_ratio(session, sale, claim) if claim is not None else 0.0
+
+        products_q = session.query(Product).filter(Product.id.in_([uuid.UUID(pid) for pid in requested])).order_by(Product.id)
+        products = {str(p.id): p for p in (products_q.with_for_update() if lock else products_q).all()}
+
+        items, client_total, insurer_total = [], 0.0, 0.0
+        for pid, (qty, reason) in requested.items():
+            line, product = sold.get(pid), products.get(pid)
+            if line is None:
+                raise HTTPException(status_code=400, detail=f"Produit {pid} non trouvé dans cette vente")
+            if product is not None and not product.sold_by_weight and line["quantity"] == int(line["quantity"]) and qty != int(qty):
+                raise HTTPException(status_code=400, detail=f"{line['name']} se vend à l'unité : la quantité doit être un nombre entier")
+            done_qty, done_amount = returned.get(pid, (0.0, 0.0))
+            remaining_qty = to_qty(max(0.0, line["quantity"] - done_qty))
+            if qty > remaining_qty:
+                raise HTTPException(status_code=400, detail=f"Quantité de retour supérieure à la quantité restante ({fmt_qty(remaining_qty)}) pour {line['name']}")
+            # Par cumul : des retours partiels ne rendent jamais plus que le montant payé
+            refund = _money(line["paid"] * (done_qty + qty) / line["quantity"]) - _money(line["paid"] * done_qty / line["quantity"])
+            refund = round(max(0.0, min(refund, line["paid"] - done_amount)), 2)
+            insurer_share = 0.0
+            if claim is not None and product is not None and not getattr(product, 'non_refundable', False):
+                # Produit remboursable : réparti client / assureur selon la proportion réelle de la vente (non remboursable : tout au client)
+                share = float(round(line["net"] * qty / line["quantity"] * insurer_ratio))  # GNF entiers
+                claim_remaining = max(0.0, float(claim.covered_amount) - float(claim.rejected_amount or 0) - insurer_total)
+                insurer_share = min(share, claim_remaining, refund)
+            client = round(refund - insurer_share, 2)
+            client_total += client
+            insurer_total += insurer_share
+            items.append({"product_id": pid, "product_name": line["name"], "quantity": qty, "unit_price": line["unit_price"],
+                          "refund_amount": client, "insurer_refund": insurer_share, "debt_refund": 0.0,
+                          "reason": reason or return_data.reason})
+
+        # Dette de la vente : réduite d'abord, puis remboursement limité à ce que le client a réellement versé
+        client_total = round(client_total, 2)
+        q = session.query(Debt).filter(Debt.sale_id == sale.id)
+        debt = (q.with_for_update() if lock else q).first()
+        debt_part, cash = 0.0, client_total
+        if debt is not None:
+            never_paid = sum(float(p.get('amount') or 0) for p in (debt.payments or []) if p.get('type') in ('write_off', 'return'))
+            received = (float(sale.total or 0) - float(getattr(sale, 'insurance_amount', 0) or 0)
+                        - float(debt.remaining_amount or 0) - never_paid - sum(float(p.total_refund or 0) for p in previous))
+            debt_part = min(client_total, float(debt.remaining_amount or 0))
+            cash = round(max(0.0, min(client_total - debt_part, received)), 2)
+            left = debt_part = round(debt_part, 2)
+            for it in items:
+                it["debt_refund"] = round(min(left, it["refund_amount"]), 2)
+                left = round(left - it["debt_refund"], 2)
+        return {"items": items, "products": products, "claim": claim, "stmt": stmt, "debt": debt, "client_total": client_total,
+                "insurer_total": insurer_total, "debt_part": debt_part, "cash": cash}
 
     def generate_return_number() -> str:
         """Générer un numéro de retour unique"""
@@ -95,6 +198,7 @@ if DATABASE_TYPE == "postgresql":
             "return_number": r.return_number,
             "sale_id": str(r.sale_id) if r.sale_id else None,
             "total_refund": r.total_refund,
+            "debt_refund": round(sum(float(i.get("debt_refund") or 0) for i in (r.items or [])), 2),
             "reason": r.reason,
             "status": status_value,
             "items": r.items or [],
@@ -125,97 +229,43 @@ if DATABASE_TYPE == "postgresql":
             if not sale:
                 raise HTTPException(status_code=404, detail="Vente non trouvée")
             
-            # Quantités déjà retournées sur cette vente (sérialisé par le verrou sur la vente)
-            already_returned = {}
-            for prev in session.query(SaleReturnModel).filter(SaleReturnModel.sale_id == sale.id).all():
-                for pi in (prev.items or []):
-                    pid = str(pi.get('product_id'))
-                    already_returned[pid] = already_returned.get(pid, 0) + int(pi.get('quantity') or 0)
-            
             # Vérifier le délai de retour
             is_eligible, message, _ = check_sale_return_eligibility(sale.created_at)
             if not is_eligible:
                 raise HTTPException(status_code=400, detail=message)
             
-            # Vente assurée : seule la part client est remboursée, la part assureur est déduite de la créance
-            claim = None
-            if float(getattr(sale, 'insurance_amount', 0) or 0) > 0:
-                claim = session.query(InsuranceClaim).filter(InsuranceClaim.sale_id == sale.id).with_for_update().first()
-            insurer_refund_total = 0.0
-            insurer_ratio = _insurer_ratio(session, sale, claim) if claim is not None else 0.0
-            
-            # Valider les items de retour
-            sale_items = {str(item.id): item for item in (sale.items or [])}
-            return_items = []
-            total_refund = 0
-            
-            for item in return_data.items:
-                # Extraire les données de l'item (c'est un dict)
-                item_product_id = item.get('product_id') if isinstance(item, dict) else item.product_id
-                item_quantity = item.get('quantity') if isinstance(item, dict) else item.quantity
-                item_reason = item.get('reason') if isinstance(item, dict) else getattr(item, 'reason', None)
-                
-                # Trouver l'item correspondant dans la vente
-                original_item = None
-                for si in (sale.items or []):
-                    if str(si.product_id) == item_product_id:
-                        original_item = si
-                        break
-                
-                if not original_item:
-                    raise HTTPException(status_code=400, detail=f"Produit {item_product_id} non trouvé dans cette vente")
-                
-                remaining_qty = original_item.quantity - already_returned.get(item_product_id, 0)
-                if item_quantity > remaining_qty:
-                    raise HTTPException(status_code=400, detail=f"Quantité de retour supérieure à la quantité restante ({max(remaining_qty, 0)}) pour {original_item.product_name}")
-                already_returned[item_product_id] = already_returned.get(item_product_id, 0) + item_quantity
-                
-                item_refund = original_item.unit_price * item_quantity
-                
-                # Mettre à jour le stock
-                product = session.query(Product).filter(Product.id == uuid.UUID(item_product_id)).with_for_update().first()
-                
-                insurer_share = 0.0
-                if claim is not None and product is not None and not getattr(product, 'non_refundable', False):
-                    # Produit remboursable : réparti client / assureur selon la proportion réelle de la vente (non remboursable : tout au client)
-                    insurer_share = float(round(_refundable_line_amount(original_item, item_quantity) * insurer_ratio))  # GNF entiers
-                    claim_remaining = max(0.0, float(claim.covered_amount) - float(claim.rejected_amount or 0) - insurer_refund_total)
-                    insurer_share = min(insurer_share, claim_remaining)
-                    insurer_refund_total += insurer_share
-                client_refund = round(item_refund - insurer_share, 2)
-                total_refund += client_refund
-                
-                return_items.append({
-                    "product_id": item_product_id,
-                    "product_name": original_item.product_name,
-                    "quantity": item_quantity,
-                    "unit_price": original_item.unit_price,
-                    "refund_amount": client_refund,
-                    "insurer_refund": insurer_share,
-                    "reason": item_reason or return_data.reason
-                })
-                
-                if product:
-                    product.stock = (product.stock or 0) + item_quantity
-                    
-                    # Créer un mouvement de stock
-                    movement = StockMovement(
-                        product_id=product.id,
-                        movement_type=StockMovementType.RETURN,
-                        quantity=item_quantity,
-                        stock_after=product.stock,
-                        reference_type="return",
-                        agent_code=employee_code,
-                        reason=f"Retour vente - {return_data.reason}"
-                    )
-                    session.add(movement)
+            r = _compute_return(session, sale, return_data, lock=True)
+            return_items, claim, stmt, debt = r["items"], r["claim"], r["stmt"], r["debt"]
+            total_refund, insurer_refund_total = r["cash"], r["insurer_total"]
+            return_number = generate_return_number()
+
+            for it in return_items:
+                product = r["products"].get(it["product_id"])
+                if not product:
+                    continue
+                product.stock = to_qty((product.stock or 0) + it["quantity"])
+                session.add(StockMovement(
+                    product_id=product.id,
+                    movement_type=StockMovementType.RETURN,
+                    quantity=it["quantity"],
+                    stock_after=product.stock,
+                    reference_type="return",
+                    agent_code=employee_code,
+                    reason=f"Retour vente - {return_data.reason}"
+                ))
+
+            if debt is not None and r["debt_part"] > 0:
+                debt.remaining_amount = round(max(0.0, float(debt.remaining_amount) - r["debt_part"]), 2)
+                debt.status = DebtStatus.PAID if debt.remaining_amount <= 0 else DebtStatus.PARTIAL
+                debt.payments = list(debt.payments or []) + [{
+                    "id": str(uuid.uuid4()), "type": "return", "amount": r["debt_part"], "payment_method": "return",
+                    "notes": f"Retour {return_number} : {return_data.reason}",
+                    "created_at": datetime.now(timezone.utc).isoformat(), "created_by": employee_code,
+                }]
             
             # Impact assurance : créance non réglée → déduite ; déjà réglée (ou bordereau partiellement payé) → avoir à déduire du prochain bordereau
             insurer_deducted, insurer_credit = 0.0, 0.0
             if claim is not None and insurer_refund_total > 0:
-                stmt = None
-                if claim.statement_id:
-                    stmt = session.query(InsuranceStatement).filter(InsuranceStatement.id == claim.statement_id).with_for_update().first()
                 if claim.status == "paid" or (stmt is not None and float(stmt.paid_amount or 0) > 0):
                     insurer_credit = insurer_refund_total
                 else:
@@ -235,7 +285,6 @@ if DATABASE_TYPE == "postgresql":
                     else f"Retour : {insurer_deducted:,.0f} GNF déduit de la créance")
             
             # Créer le retour
-            return_number = generate_return_number()
             new_return = SaleReturnModel(
                 return_number=return_number,
                 sale_id=sale.id,
@@ -261,6 +310,7 @@ if DATABASE_TYPE == "postgresql":
             
             result = return_to_dict(new_return)
             result["sale_number"] = sale.sale_number
+            result["debt_refund"] = r["debt_part"]
             result["insurer_refund"] = round(insurer_refund_total, 2)
             result["insurer_deducted"] = round(insurer_deducted, 2)
             result["insurer_credit"] = round(insurer_credit, 2)
@@ -268,36 +318,17 @@ if DATABASE_TYPE == "postgresql":
     
     @router.post("/preview")
     def preview_return(return_data: SaleReturnCreate, current_user: dict = Depends(get_current_user)):
-        """Répartition client / assureur d'un retour avant validation (aucune écriture)."""
+        """Répartition client / dette / assureur d'un retour avant validation (aucune écriture)."""
         with get_session() as session:
             sale = session.query(Sale).filter(Sale.id == uuid.UUID(return_data.sale_id)).first()
             if not sale:
                 raise HTTPException(status_code=404, detail="Vente non trouvée")
-            claim = None
-            if float(getattr(sale, 'insurance_amount', 0) or 0) > 0:
-                claim = session.query(InsuranceClaim).filter(InsuranceClaim.sale_id == sale.id).first()
+            r = _compute_return(session, sale, return_data, lock=False)
+            claim, stmt = r["claim"], r["stmt"]
             mode = None
             if claim is not None:
-                stmt = session.query(InsuranceStatement).filter(InsuranceStatement.id == claim.statement_id).first() if claim.statement_id else None
                 mode = "credit" if (claim.status == "paid" or (stmt is not None and float(stmt.paid_amount or 0) > 0)) else "deduct"
-            client_total, insurer_total = 0.0, 0.0
-            insurer_ratio = _insurer_ratio(session, sale, claim) if claim is not None else 0.0
-            for item in return_data.items:
-                pid = item.get('product_id') if isinstance(item, dict) else item.product_id
-                qty = int(item.get('quantity') if isinstance(item, dict) else item.quantity)
-                original = next((si for si in (sale.items or []) if str(si.product_id) == pid), None)
-                if not original or qty <= 0:
-                    continue
-                item_refund = original.unit_price * qty
-                insurer_share = 0.0
-                if claim is not None:
-                    product = session.query(Product).filter(Product.id == uuid.UUID(pid)).first()
-                    if product is not None and not getattr(product, 'non_refundable', False):
-                        insurer_share = float(round(_refundable_line_amount(original, qty) * insurer_ratio))
-                        insurer_share = min(insurer_share, max(0.0, float(claim.covered_amount) - float(claim.rejected_amount or 0) - insurer_total))
-                insurer_total += insurer_share
-                client_total += item_refund - insurer_share
-            return {"client_refund": round(client_total, 2), "insurer_refund": round(insurer_total, 2), "insurer_mode": mode,
+            return {"client_refund": r["cash"], "debt_refund": r["debt_part"], "insurer_refund": round(r["insurer_total"], 2), "insurer_mode": mode,
                     "insurer_name": getattr(claim.insurer, 'name', None) if claim is not None and getattr(claim, 'insurer', None) else None}
 
     @router.get("", response_model=List[dict])

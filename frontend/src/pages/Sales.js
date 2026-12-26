@@ -3,17 +3,19 @@ import Layout from '../components/Layout';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '../components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
-import { Plus, Search, ShoppingCart, X, Eye, CreditCard, Banknote, FileCheck, FileText, RotateCcw, History, Filter, Calendar, ScanLine, WifiOff, CloudOff, Loader2, Smartphone, Percent, DollarSign, CircleDollarSign, Wallet, CheckCircle, RefreshCw, Clock, LogOut, Pause, Play, Trash2, AlertCircle, CalendarX, Timer, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Tag, Zap, Gift, Printer, ShieldCheck } from 'lucide-react';
-import { addItem, getAllItems, addLocalChange, getDB } from '../services/indexedDB';
+import { Plus, Search, ShoppingCart, X, Eye, CreditCard, Banknote, FileCheck, FileText, RotateCcw, History, Calendar, ScanLine, WifiOff, CloudOff, Loader2, Smartphone, Percent, DollarSign, CircleDollarSign, Wallet, CheckCircle, Pause, Timer, Tag, Zap, Printer, ShieldCheck } from 'lucide-react';
+import { addItem, getDB } from '../services/indexedDB';
 import { useOffline } from '../contexts/OfflineContext';
 import api from '../services/api';
 import { toast } from 'sonner';
 import BarcodeScanner from '../components/BarcodeScanner';
-import { createOfflineSale, isOffline as checkOffline } from '../services/offlineService';
+import { createOfflineSale } from '../services/offlineService';
 import { useQueryClient } from '@tanstack/react-query';
-import { useSales, useSalesInfinite, useCreateSale } from '../hooks/useSales';
+import { useSalesInfinite, useCreateSale } from '../hooks/useSales';
+import { isServerUnreachable } from '../services/offlineQueue';
+import { v4 as uuidv4 } from 'uuid';
 import { useProducts } from '../hooks/useProducts';
 import { useCustomers } from '../hooks/useCustomers';
 import { useSettingsQuery } from '../hooks/useSettings';
@@ -28,89 +30,28 @@ import { SkeletonSalesPage } from '../components/ui/skeleton-shimmer';
 import { useAuth } from '../contexts/AuthContext';
 import { ReceiptPromptDialog } from '../components/ReceiptPromptDialog';
 import { CreditLimitAlert } from '../components/CreditLimitAlert';
-import { printReceipt, receiptLogoSrc, esc, brandOf } from '../lib/receipt';
+import { printReceipt } from '../lib/receipt';
 import { useConfirm } from '../components/ConfirmDialog';
 import { searchProducts } from '../lib/productSearch';
-import { SaleInsuranceBlock } from '../components/insurance/SaleInsuranceBlock';
+import { useSellableLots } from '../hooks/useStockLots';
+import { QuantityInput } from '../components/QuantityInput';
+import { SaleInsuranceBlock, previewCoverage } from '../components/insurance/SaleInsuranceBlock';
+import { LotHint } from '../components/sales/LotHint';
+import { ProductDiscountForm } from '../components/sales/ProductDiscountForm';
+import { PaymentDetailFields } from '../components/sales/PaymentDetailFields';
+import { SaleDetailDialog } from '../components/sales/SaleDetailDialog';
+import { ReturnDialog } from '../components/sales/ReturnDialog';
+import { OperationsHistoryDialog } from '../components/sales/OperationsHistoryDialog';
+import { ReturnDetailDialog } from '../components/sales/ReturnDetailDialog';
+import { PendingSalesDialog } from '../components/sales/PendingSalesDialog';
+import { openSaleInvoice } from '../lib/saleInvoice';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const STAFF_DISCOUNT_MAX_RATE = 0.05; // pharmacien / vendeur / caissier : 5 % au plus (contrôlé aussi par le serveur)
 
-// Composant pour le formulaire de rabais par produit
-const ProductDiscountForm = ({ item, onApply, onCancel }) => {
-  const [type, setType] = useState('percent');
-  const [value, setValue] = useState(item.discount_value?.toString() || '');
-  const [reason, setReason] = useState(item.discount_reason || '');
-
-  const subtotal = item.price * item.quantity;
-  const previewAmount = type === 'percent' 
-    ? Math.round(subtotal * (parseFloat(value) || 0) / 100)
-    : Math.min(parseFloat(value) || 0, subtotal);
-
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <div className="flex gap-1 bg-green-100 rounded-lg p-0.5">
-          <button
-            type="button"
-            onClick={() => setType('percent')}
-            className={`px-2 py-1 text-xs rounded-md transition-colors ${
-              type === 'percent' ? 'bg-white text-green-800 shadow-sm' : 'text-green-600'
-            }`}
-          >
-            %
-          </button>
-          <button
-            type="button"
-            onClick={() => setType('amount')}
-            className={`px-2 py-1 text-xs rounded-md transition-colors ${
-              type === 'amount' ? 'bg-white text-green-800 shadow-sm' : 'text-green-600'
-            }`}
-          >
-            GNF
-          </button>
-        </div>
-        <Input
-          type="number"
-          min="0"
-          max={type === 'percent' ? 100 : subtotal}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder="Valeur"
-          className="w-24 bg-white"
-        />
-        <Input
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          placeholder="Motif (optionnel)"
-          className="flex-1 bg-white text-sm"
-        />
-      </div>
-      <div className="flex items-center justify-between">
-        <span className="text-sm text-green-600">
-          Aperçu: -{type === 'percent' ? `${value || 0}%` : `${value || 0} GNF`} = -{previewAmount.toLocaleString()} GNF
-        </span>
-        <div className="flex gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-            Annuler
-          </Button>
-          <Button 
-            type="button" 
-            size="sm" 
-            onClick={() => onApply(type, value, reason)}
-            disabled={!value || parseFloat(value) <= 0}
-            className="bg-green-600 hover:bg-green-700"
-          >
-            Appliquer
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
 const Sales = () => {
   const confirm = useConfirm();
-  const { isOnline } = useOffline();
+  const { isOnline, refreshSyncStatus } = useOffline();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   
@@ -210,7 +151,10 @@ const Sales = () => {
   
   // Mutations
   const createSale = useCreateSale();
+  const saleAttemptRef = useRef(null); // { content, id } : même panier renvoyé = même identifiant de vente
+  const savingSaleRef = useRef(false);
   const createReturn = useCreateReturn();
+  const { data: sellableLots = {} } = useSellableLots();
 
   // Local state
   const [showDialog, setShowDialog] = useState(false);
@@ -224,7 +168,7 @@ const Sales = () => {
   const [selectedSale, setSelectedSale] = useState(null);
   const [selectedReturnDetail, setSelectedReturnDetail] = useState(null);
   const [returnItems, setReturnItems] = useState([]);
-  const [returnSplit, setReturnSplit] = useState(null); // répartition client / assureur (vente assurée)
+  const [returnSplit, setReturnSplit] = useState(null); // répartition client / dette / assureur
   const [returnReason, setReturnReason] = useState('');
   const [historyFilter, setHistoryFilter] = useState('all'); // all, sales, returns
   const [saleReturns, setSaleReturns] = useState({});
@@ -376,7 +320,19 @@ const Sales = () => {
     }
   };
 
+  // Quantité vendable : stock moins les périmés (le serveur refait ce contrôle à la vente)
+  const sellableStock = (product) => Math.min(product.stock, sellableLots[product.id]?.sellable ?? product.stock);
+
   const addToCart = (product) => {
+    const available = sellableStock(product);
+    if (product.is_active === false) {
+      toast.error(`${product.name} est désactivé : il ne peut plus être vendu`);
+      return;
+    }
+    if (product.stock > 0 && available <= 0) {
+      toast.error(`${product.name} : tout le stock est périmé`, { description: 'Déclarez-le dans Pertes pour le sortir du stock.' });
+      return;
+    }
     if (product.stock <= 0) {
       toast.error(`${appSettings?.business_type === 'shop' ? 'Article' : 'Produit'} en rupture de stock`);
       return;
@@ -386,26 +342,26 @@ const Sales = () => {
     if (existing) {
       // Vérifier si le produit se vend au poids (quantités décimales)
       const increment = product.sold_by_weight ? 0.5 : 1;
-      if (existing.quantity >= product.stock) {
+      if (existing.quantity + increment > available) {
         toast.error('Stock insuffisant');
         return;
       }
       setCart(
         cart.map((item) =>
           item.product_id === product.id
-            ? { ...item, quantity: item.quantity + increment }
+            ? { ...item, quantity: Math.round((item.quantity + increment) * 1000) / 1000 }
             : item
         )
       );
     } else {
       // Premier ajout : quantité initiale selon le type de produit
-      const initialQty = product.sold_by_weight ? 1.0 : 1;
+      const initialQty = product.sold_by_weight ? Math.min(1, available) : 1;
       setCart([...cart, { 
         product_id: product.id, 
         name: product.name, 
         price: product.price, 
         quantity: initialQty, 
-        max_stock: product.stock,
+        max_stock: available,
         sold_by_weight: product.sold_by_weight || false,
         unit_abbr: product.unit_abbr || (product.sold_by_weight ? 'kg' : 'unité')
       }]);
@@ -418,13 +374,7 @@ const Sales = () => {
     setCart(cart.filter((item) => item.product_id !== productId));
   };
 
-  const updateQuantity = (productId, quantity, allowDecimal = false) => {
-    // Supporte les quantités décimales si autorisées (vente au poids)
-    const qty = allowDecimal ? parseFloat(quantity) : parseInt(quantity);
-    if (isNaN(qty) || qty <= 0) {
-      removeFromCart(productId);
-      return;
-    }
+  const updateQuantity = (productId, qty) => {
     const item = cart.find(i => i.product_id === productId);
     if (item && qty > item.max_stock) {
       toast.error('Stock insuffisant');
@@ -621,6 +571,15 @@ const Sales = () => {
   const calculateTotal = () => {
     return Math.max(0, calculateSubtotal() - calculateDiscountAmount());
   };
+
+  // Montant dû par le client : la part assurance n'est ni payée par lui, ni mise à crédit
+  const insuredSale = saleInsurance.enabled && saleInsurance.member && selectedCustomer && selectedCustomer !== 'none';
+  const clientDue = insuredSale
+    ? previewCoverage(saleInsurance.member, saleInsurance.rate, cart, products, calculateTotal()).patient
+    : calculateTotal();
+  const requestedDebt = isDebtMethod(paymentMethod) ? clientDue
+    : useMixedPayment && isDebtMethod(secondPaymentMethod) ? (parseFloat(secondPaymentAmount) || 0)
+    : useDebtPayment ? Math.min(parseFloat(debtAmount) || 0, clientDue) : 0;
 
   // Valider les détails de paiement - DYNAMIQUE avec validations avancées
   const validatePaymentDetails = () => {
@@ -836,12 +795,18 @@ const Sales = () => {
   // Reprendre une vente en attente
   const handleResumePendingSale = (pendingSale) => {
     // Charger les items dans le panier (le cart utilise 'price', pas 'unit_price')
-    const cartItems = pendingSale.items.map(item => ({
-      product_id: item.product_id,
-      name: item.product_name,
-      price: item.unit_price,
-      quantity: item.quantity,
-    }));
+    const cartItems = pendingSale.items.map(item => {
+      const product = products.find(p => p.id === item.product_id);
+      return {
+        product_id: item.product_id,
+        name: item.product_name,
+        price: item.unit_price,
+        quantity: item.quantity,
+        max_stock: product ? sellableStock(product) : item.quantity,
+        sold_by_weight: product?.sold_by_weight || false,
+        unit_abbr: product?.unit_abbr || (product?.sold_by_weight ? 'kg' : 'unité'),
+      };
+    });
     
     setCart(cartItems);
     setSelectedCustomer(pendingSale.customer_id || '');
@@ -933,7 +898,7 @@ const Sales = () => {
       }
       
       const totalPayments = (parseFloat(firstPaymentAmount) || 0) + (parseFloat(secondPaymentAmount) || 0);
-      if (Math.abs(totalPayments - total) > 0.01) {
+      if (Math.abs(totalPayments - total) > 1) {
         toast.error(`Le total des paiements (${formatAmount(totalPayments)}) ne correspond pas au montant de la vente (${formatAmount(total)})`);
         return;
       }
@@ -969,8 +934,6 @@ const Sales = () => {
         return;
       }
       
-      const requestedDebt = isDebtMethod(paymentMethod) ? total : mixedDebt > 0 ? mixedDebt : parseFloat(debtAmount) || 0;
-      
       if (requestedDebt > customerCredit.available_credit) {
         toast.error(`Crédit insuffisant. Disponible: ${formatAmount(customerCredit.available_credit)}`);
         return;
@@ -978,7 +941,7 @@ const Sales = () => {
     }
 
     // Prise en charge assurance
-    const insuranceActive = saleInsurance.enabled && saleInsurance.member && selectedCustomer && selectedCustomer !== 'none';
+    const insuranceActive = insuredSale;
     if (insuranceActive) {
       if (useMixedPayment) {
         toast.error('Le paiement mixte n\'est pas disponible avec une prise en charge assurance');
@@ -1028,7 +991,7 @@ const Sales = () => {
       const secondAmount = parseFloat(secondPaymentAmount) || 0;
       const totalPayments = firstAmount + secondAmount;
       
-      if (Math.abs(totalPayments - total) > 0.01) {
+      if (Math.abs(totalPayments - total) > 1) {
         toast.error(`Les montants des paiements (${formatAmount(totalPayments)}) ne correspondent pas au total (${formatAmount(total)})`);
         return;
       }
@@ -1107,9 +1070,16 @@ const Sales = () => {
       ];
     }
 
+    const content = JSON.stringify(saleData);
+    if (saleAttemptRef.current?.content !== content) {
+      saleAttemptRef.current = { content, id: uuidv4() };
+    }
+    saleData.client_id = saleAttemptRef.current.id;
+
     if (isOnline) {
       createSale.mutate(saleData, {
         onSuccess: async (newSale) => {
+          saleAttemptRef.current = null;
           await addItem('sales', newSale);
           setCart([]);
           setSelectedCustomer('');
@@ -1150,41 +1120,62 @@ const Sales = () => {
           }
         },
         onError: async (error) => {
-          // Si erreur, basculer en mode offline
-          console.log('Erreur, passage en mode offline:', error);
+          if (isServerUnreachable(error)) {
+            await saveSaleOffline(saleData);
+            return;
+          }
           toast.error(error.response?.data?.detail || 'Erreur lors de la vente');
         },
       });
     } else {
-      // Mode hors-ligne explicite
-      if (useMixedPayment || useDebtPayment || isDebtMethod(paymentMethod)) {
-        toast.error('Les ventes à crédit et paiements mixtes ne sont pas disponibles hors-ligne');
-        return;
-      }
-      try {
-        await createOfflineSale(saleData, products);
-        toast.warning('Vente enregistrée localement (hors-ligne)', {
-          description: 'Elle sera synchronisée au retour de la connexion',
-          icon: <WifiOff className="w-4 h-4" />
-        });
-        setCart([]);
-        setSelectedCustomer('');
-        setCustomerSearch('');
-        setPaymentMethod('cash');
-        setDiscountType('percent');
-        setDiscountValue('');
-        setUseMixedPayment(false);
-        setSecondPaymentMethod('');
-        setFirstPaymentAmount('');
-        setSecondPaymentAmount('');
-        setUseDebtPayment(false);
-        setDebtAmount('');
-        resetPaymentDetails();
-        setProductSearch('');
-        handleSaleDialogChange(false);
-      } catch (offlineError) {
-        toast.error('Erreur lors de l\'enregistrement');
-      }
+      await saveSaleOffline(saleData);
+    }
+  };
+
+  // Serveur injoignable : la vente est gardée sur ce poste et partira toute seule
+  const saveSaleOffline = async (saleData) => {
+    if (savingSaleRef.current) return; // double-clic
+    if (useMixedPayment || useDebtPayment || isDebtMethod(paymentMethod)) {
+      toast.error('Vente non confirmée : serveur injoignable', {
+        description: 'Les ventes à crédit et paiements mixtes ne sont pas disponibles hors ligne. Le panier est conservé : réessayez sans le modifier, la vente ne sera pas comptée deux fois.',
+        duration: 10000
+      });
+      return;
+    }
+    savingSaleRef.current = true;
+    try {
+      await createOfflineSale(saleData, products);
+      saleAttemptRef.current = null;
+      refreshSyncStatus();
+      toast.warning('Vente enregistrée localement (hors-ligne)', {
+        description: 'Elle sera synchronisée au retour de la connexion',
+        icon: <WifiOff className="w-4 h-4" />
+      });
+      setCart([]);
+      setSelectedCustomer('');
+      setCustomerSearch('');
+      setPaymentMethod('cash');
+      setDiscountType('percent');
+      setDiscountValue('');
+      setUseMixedPayment(false);
+      setSecondPaymentMethod('');
+      setFirstPaymentAmount('');
+      setSecondPaymentAmount('');
+      setUseDebtPayment(false);
+      setDebtAmount('');
+      resetPaymentDetails();
+      setProductSearch('');
+      setSaleInsurance({ enabled: false, dependent_id: '', rate: '', member: null });
+      setPromoCode('');
+      setPromoCodeValidation(null);
+      setPromoCodeError('');
+      setAutomaticDiscounts([]);
+      setShowProductDiscount(null);
+      handleSaleDialogChange(false);
+    } catch (offlineError) {
+      toast.error('Vente non enregistrée sur ce poste', { description: offlineError.message, duration: 10000 });
+    } finally {
+      savingSaleRef.current = false;
     }
   };
 
@@ -1212,307 +1203,9 @@ const Sales = () => {
     }
   };
 
-  // Fonction pour générer et télécharger le PDF de la vente
-  const generateSalePDF = (sale) => {
-    const customerName = getCustomerName(sale.customer_id);
-    const saleDate = new Date(sale.created_at).toLocaleString('fr-FR');
-    
-    // Générer le label de paiement (simple ou multiple)
-    let paymentLabel = '';
-    if (sale.is_split_payment && sale.split_payments && sale.split_payments.length > 0) {
-      // Paiement multiple - afficher tous les modes avec montants
-      paymentLabel = sale.split_payments
-        .map(sp => `${getPaymentLabel(sp.method)} (${formatAmount(sp.amount)})`)
-        .join(' + ');
-    } else {
-      paymentLabel = getPaymentLabel(sale.payment_method);
-    }
-    
-    // Section dette si applicable
-    let debtSection = '';
-    if (sale.has_debt && sale.debt_amount > 0) {
-      debtSection = `
-        <div class="debt-section">
-          <h3>Informations de crédit</h3>
-          <div class="debt-grid">
-            <div>
-              <label>Payé</label>
-              <span>${formatAmount(sale.amount_paid || 0)}</span>
-            </div>
-            <div>
-              <label>Restant dû</label>
-              <span class="debt-amount">${formatAmount(sale.debt_amount)}</span>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-    
-    let insuranceSection = '';
-    if (sale.insurance?.covered_amount > 0) {
-      insuranceSection = `
-        <div class="debt-section">
-          <h3>Prise en charge assurance</h3>
-          <div class="debt-grid">
-            <div><label>Assureur</label><span>${esc(sale.insurance.insurer_name)} (${esc(sale.insurance.card_number)})</span></div>
-            <div><label>Bénéficiaire</label><span>${esc(sale.insurance.beneficiary_name)}</span></div>
-            <div><label>Part assurance (${sale.insurance.coverage_rate}%)</label><span>${formatAmount(sale.insurance.covered_amount)}</span></div>
-            <div><label>Part client</label><span class="debt-amount">${formatAmount(sale.insurance.patient_amount)}</span></div>
-          </div>
-        </div>
-      `;
-    }
-    debtSection = insuranceSection + debtSection;
-
-    // Créer le contenu HTML pour le PDF
-    const printContent = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8">
-        <title>Reçu de vente - ${saleDate}</title>
-        <style>
-          * { margin: 0; padding: 0; box-sizing: border-box; }
-          body { 
-            font-family: 'Segoe UI', Arial, sans-serif; 
-            padding: 40px; 
-            max-width: 800px; 
-            margin: 0 auto;
-            color: #1e293b;
-          }
-          .header { 
-            display: flex;
-            align-items: center;
-            gap: 20px;
-            text-align: left; 
-            margin-bottom: 30px; 
-            padding-bottom: 20px; 
-            border-bottom: 2px solid ${brandOf(appSettings).color};
-          }
-          .header img { width: 80px; height: 80px; object-fit: contain; flex: 0 0 auto; }
-          .header .ht { flex: 1; }
-          .header h1 { 
-            color: ${brandOf(appSettings).color}; 
-            font-size: 28px; 
-            margin-bottom: 5px;
-          }
-          .header p { 
-            color: #64748b; 
-            font-size: 14px;
-          }
-          .header .sub { font-size: 13px; color: #64748b; }
-          .header .doc { margin-left: auto; text-align: right; font-size: 18px; font-weight: 700; color: ${brandOf(appSettings).color}; text-transform: uppercase; letter-spacing: 1px; }
-          .info-grid { 
-            display: grid; 
-            grid-template-columns: 1fr 1fr; 
-            gap: 20px; 
-            margin-bottom: 30px;
-            padding: 20px;
-            background: #f8fafc;
-            border-radius: 8px;
-          }
-          .info-item label { 
-            display: block; 
-            font-size: 12px; 
-            color: #64748b; 
-            margin-bottom: 4px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-          }
-          .info-item span { 
-            font-size: 16px; 
-            font-weight: 600;
-            color: #1e293b;
-          }
-          .info-item.full-width {
-            grid-column: 1 / -1;
-          }
-          .debt-section {
-            margin-bottom: 30px;
-            padding: 15px 20px;
-            background: #fffbeb;
-            border: 1px solid #fcd34d;
-            border-radius: 8px;
-          }
-          .debt-section h3 {
-            font-size: 14px;
-            color: #92400e;
-            margin-bottom: 12px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-          }
-          .debt-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 15px;
-          }
-          .debt-grid label {
-            display: block;
-            font-size: 11px;
-            color: #b45309;
-            margin-bottom: 4px;
-            text-transform: uppercase;
-          }
-          .debt-grid span {
-            font-size: 16px;
-            font-weight: 600;
-            color: #92400e;
-          }
-          .debt-amount {
-            color: #dc2626 !important;
-          }
-          .items-section { margin-bottom: 30px; }
-          .items-section h3 { 
-            font-size: 16px; 
-            margin-bottom: 15px; 
-            color: #475569;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-          }
-          table { 
-            width: 100%; 
-            border-collapse: collapse;
-          }
-          th { 
-            text-align: left; 
-            padding: 12px; 
-            background: #f1f5f9; 
-            font-size: 12px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            color: #64748b;
-            border-bottom: 2px solid #e2e8f0;
-          }
-          th:last-child { text-align: right; }
-          td { 
-            padding: 12px; 
-            border-bottom: 1px solid #e2e8f0;
-            font-size: 14px;
-          }
-          td:last-child { 
-            text-align: right; 
-            font-weight: 600;
-          }
-          .total-row { 
-            background: ${brandOf(appSettings).color}; 
-            color: white;
-          }
-          .total-row td { 
-            padding: 16px 12px; 
-            font-size: 18px; 
-            font-weight: 700;
-            border: none;
-          }
-          .footer { 
-            text-align: center; 
-            margin-top: 40px; 
-            padding-top: 20px; 
-            border-top: 1px solid #e2e8f0;
-            color: #94a3b8;
-            font-size: 12px;
-          }
-          .footer p.powered { margin-top: 10px; font-size: 11px; color: #64748b; font-weight: 600; letter-spacing: 0.5px; }
-          @media print {
-            body { padding: 20px; }
-            .no-print { display: none; }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <img src="${receiptLogoSrc(appSettings)}" alt="Logo" />
-          <div class="ht">
-            <h1>${esc(appSettings?.pharmacy_name || brandOf(appSettings).name)}</h1>
-            ${appSettings?.pharmacy_address ? `<p class="sub">${esc(appSettings.pharmacy_address)}</p>` : ''}
-            ${appSettings?.pharmacy_phone ? `<p class="sub">Tél : ${esc(appSettings.pharmacy_phone)}</p>` : ''}
-          </div>
-          <div class="doc">Reçu de vente</div>
-        </div>
-        
-        <div class="info-grid">
-          <div class="info-item">
-            <label>Date et heure</label>
-            <span>${saleDate}</span>
-          </div>
-          <div class="info-item">
-            <label>Client</label>
-            <span>${esc(customerName)}</span>
-          </div>
-          <div class="info-item ${sale.is_split_payment ? 'full-width' : ''}">
-            <label>Mode de paiement</label>
-            <span>${esc(paymentLabel)}</span>
-          </div>
-          <div class="info-item">
-            <label>Référence</label>
-            <span>${esc(sale.sale_number || sale.id?.substring(0, 8).toUpperCase() || 'N/A')}</span>
-          </div>
-          <div class="info-item">
-            <label>Agent</label>
-            <span>${esc(sale.employee_code || user?.employee_code || '-')}</span>
-          </div>
-        </div>
-        
-        ${debtSection}
-        
-        <div class="items-section">
-          <h3>Articles</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>Produit</th>
-                <th>Prix unitaire</th>
-                <th>Quantité</th>
-                <th>Sous-total</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${sale.items?.map(item => {
-                const itemName = item.product_name || item.name || 'Article';
-                const itemPrice = item.unit_price || item.price || 0;
-                return `
-                <tr>
-                  <td>${esc(itemName)}</td>
-                  <td>${formatAmount(itemPrice)}</td>
-                  <td>${esc(item.quantity)}</td>
-                  <td>${formatAmount(itemPrice * item.quantity)}</td>
-                </tr>
-              `}).join('') || ''}
-              ${sale.tva_total > 0 ? `
-              <tr>
-                <td colspan="3" style="text-align: right;">Total HT</td>
-                <td>${formatAmount(sale.total_ht || sale.total)}</td>
-              </tr>
-              <tr>
-                <td colspan="3" style="text-align: right;">TVA</td>
-                <td>${formatAmount(sale.tva_total)}</td>
-              </tr>
-              ` : ''}
-              <tr class="total-row">
-                <td colspan="3">TOTAL TTC</td>
-                <td>${formatAmount(sale.total || 0)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        
-        <div class="footer">
-          <p>${esc(appSettings?.receipt_footer || 'Merci de votre visite')}</p>
-          <p style="margin-top: 5px;">Document généré le ${new Date().toLocaleString('fr-FR')}</p>
-          <p class="powered">Produit par ${brandOf(appSettings).name}</p>
-        </div>
-        <script>window.onload=function(){window.focus();window.print();};</script>
-      </body>
-      </html>
-    `;
-    
-    // Ouvrir une nouvelle fenêtre et imprimer/sauvegarder en PDF (impression lancée une fois le logo chargé)
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) { toast.error('Fenêtre bloquée : autorisez les pop-ups pour ce site'); return; }
-    printWindow.document.write(printContent);
-    printWindow.document.close();
-    
-    toast.success('Document PDF généré');
-  };
+  const generateSalePDF = (sale) => openSaleInvoice({
+    sale, settings: appSettings, agentCode: user?.employee_code, customerName: getCustomerName(sale.customer_id), formatAmount, getPaymentLabel,
+  });
 
   // Fonction pour ouvrir le dialogue de retour
   const handleReturnClick = async (sale) => {
@@ -1539,16 +1232,30 @@ const Sales = () => {
           returnedQuantities[item.product_id] = (returnedQuantities[item.product_id] || 0) + item.quantity;
         });
       });
+      const round3 = (n) => Math.round(n * 1000) / 1000;
       
       // Initialiser les articles de retour avec quantité 0
       // Adapter les noms de champs: product_name -> name, unit_price -> price
-      const items = sale.items.map(item => ({
-        product_id: item.product_id,
-        name: item.product_name || item.name,
-        price: item.unit_price || item.price || 0,
-        sold_quantity: item.quantity,
-        returned_quantity: returnedQuantities[item.product_id] || 0,
-        return_quantity: 0
+      // Un même produit vendu sur plusieurs lignes : une seule ligne de retour
+      const byProduct = {};
+      sale.items.forEach(item => {
+        const line = byProduct[item.product_id];
+        if (line) {
+          line.sold_quantity = round3(line.sold_quantity + item.quantity);
+          return;
+        }
+        byProduct[item.product_id] = {
+          product_id: item.product_id,
+          name: item.product_name || item.name,
+          price: item.unit_price || item.price || 0,
+          sold_quantity: item.quantity,
+          returned_quantity: round3(returnedQuantities[item.product_id] || 0),
+          return_quantity: 0
+        };
+      });
+      const items = Object.values(byProduct).map(line => ({
+        ...line,
+        decimal: products.find(p => p.id === line.product_id)?.sold_by_weight || !Number.isInteger(line.sold_quantity)
       }));
       
       setReturnItems(items);
@@ -1570,17 +1277,17 @@ const Sales = () => {
   const updateReturnQuantity = (productId, quantity) => {
     setReturnItems(returnItems.map(item => {
       if (item.product_id === productId) {
-        const maxReturn = item.sold_quantity - item.returned_quantity;
-        const newQty = Math.max(0, Math.min(parseInt(quantity) || 0, maxReturn));
+        const maxReturn = Math.round((item.sold_quantity - item.returned_quantity) * 1000) / 1000;
+        const newQty = Math.max(0, Math.min(quantity, maxReturn));
         return { ...item, return_quantity: newQty };
       }
       return item;
     }));
   };
 
-  // Calculer le total du remboursement
+  // Montants calculés par le serveur : prix réellement payé, dette du client, part assureur
   useEffect(() => {
-    if (!showReturnDialog || !selectedSale || !(selectedSale.insurance_amount > 0)) { setReturnSplit(null); return; }
+    if (!showReturnDialog || !selectedSale) { setReturnSplit(null); return; }
     const items = returnItems.filter(i => i.return_quantity > 0).map(i => ({ product_id: i.product_id, quantity: i.return_quantity }));
     if (items.length === 0) { setReturnSplit(null); return; }
     const t = setTimeout(async () => {
@@ -1622,6 +1329,9 @@ const Sales = () => {
       },
       {
         onSuccess: (res) => {
+          if (res?.debt_refund > 0) {
+            toast.info(`${formatAmount(res.debt_refund)} déduits de la dette du client, ${formatAmount(res.total_refund)} à rendre`, { duration: 8000 });
+          }
           if (res?.insurer_refund > 0) {
             toast.info(`Part assureur : ${formatAmount(res.insurer_refund)} ${res.insurer_credit > 0 ? 'enregistrée en avoir (déduite du prochain bordereau)' : 'déduite de la créance assureur'}`, { duration: 8000 });
           }
@@ -1630,17 +1340,6 @@ const Sales = () => {
         },
       }
     );
-  };
-
-  // Charger l'historique des opérations
-  const loadOperationsHistory = async () => {
-    try {
-      await refetchHistory();
-    } catch (error) {
-      console.error('Error loading history:', error);
-    }
-    // Toujours ouvrir le dialog même si le refetch échoue
-    setShowHistoryDialog(true);
   };
 
   const getCustomerName = (customerId) => {
@@ -1715,12 +1414,7 @@ const Sales = () => {
   const handleBarcodeScan = (barcode) => {
     const product = products.find(p => p.barcode === barcode);
     if (product) {
-      if (product.stock <= 0) {
-        toast.error(`${product.name} est en rupture de stock`);
-      } else {
-        addToCart(product);
-        toast.success(`${product.name} ajouté au panier`);
-      }
+      addToCart(product);
     } else {
       toast.error(`Aucun produit trouvé avec le code-barres: ${barcode}`);
     }
@@ -1796,6 +1490,7 @@ const Sales = () => {
                   return;
                 }
                 setShowHistoryDialog(true);
+                refetchHistory(); // la liste date de l'ouverture de la page
               }}
               data-testid="history-button"
               className={`rounded-full ${!isWithinScheduledHours ? 'opacity-50 cursor-not-allowed' : ''}`}
@@ -1823,7 +1518,7 @@ const Sales = () => {
                 <DialogTitle style={{ fontFamily: 'Manrope, sans-serif' }}>Nouvelle vente</DialogTitle>
               </DialogHeader>
               <form onSubmit={handleSubmit} className="space-y-6" data-testid="sale-form">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Client Search */}
                   <div className="relative">
                     <Label htmlFor="customer">Client (optionnel)</Label>
@@ -1888,7 +1583,7 @@ const Sales = () => {
                       <div className="mt-2">
                         <CreditLimitAlert
                           credit={customerCredit}
-                          requestedDebt={isDebtMethod(paymentMethod) ? calculateTotal() : (useMixedPayment && isDebtMethod(secondPaymentMethod)) ? (parseFloat(secondPaymentAmount) || 0) : useDebtPayment ? (parseFloat(debtAmount) || 0) : 0}
+                          requestedDebt={requestedDebt}
                           formatAmount={formatAmount}
                         />
                       </div>
@@ -1937,66 +1632,8 @@ const Sales = () => {
                   </div>
                 </div>
 
-                {/* Champs conditionnels selon le mode de paiement - RENDU DYNAMIQUE */}
-                {(() => {
-                  const selectedMethod = paymentMethods.find(m => m.code === paymentMethod);
-                  if (!selectedMethod || !selectedMethod.required_fields || selectedMethod.required_fields.length === 0) {
-                    return null;
-                  }
-                  
-                  // Mapping des couleurs pour les différents modes
-                  const colorSchemes = {
-                    orange: { bg: 'bg-orange-50', border: 'border-orange-200', text: 'text-orange-700', label: 'text-orange-800' },
-                    blue: { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700', label: 'text-blue-800' },
-                    purple: { bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-700', label: 'text-purple-800' },
-                    green: { bg: 'bg-green-50', border: 'border-green-200', text: 'text-green-700', label: 'text-green-800' },
-                    yellow: { bg: 'bg-yellow-50', border: 'border-yellow-200', text: 'text-yellow-700', label: 'text-yellow-800' },
-                    red: { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-700', label: 'text-red-800' },
-                    default: { bg: 'bg-slate-50', border: 'border-slate-200', text: 'text-slate-700', label: 'text-slate-800' },
-                  };
-                  
-                  const colors = colorSchemes[selectedMethod.color] || colorSchemes.default;
-                  const gridCols = selectedMethod.required_fields.length === 2 ? 'grid-cols-2' : 'grid-cols-3';
-                  
-                  return (
-                    <div className={`p-4 ${colors.bg} rounded-lg border ${colors.border} space-y-3`}>
-                      <div className={`flex items-center gap-2 ${colors.text} mb-2`}>
-                        {getPaymentIcon(selectedMethod.code)}
-                        <span className="text-sm font-medium">Détails {selectedMethod.name}</span>
-                      </div>
-                      <div className={`grid ${gridCols} gap-3`}>
-                        {selectedMethod.required_fields.map((field) => (
-                          <div key={field.name}>
-                            <Label className={`text-sm ${colors.label}`}>
-                              {field.label} {field.required && <span className="text-red-500">*</span>}
-                            </Label>
-                            <Input
-                              type={field.type || 'text'}
-                              maxLength={field.type === 'tel' ? undefined : field.maxLength}
-                              value={paymentDetails[`${paymentMethod}_${field.name}`] || ''}
-                              onChange={(e) => {
-                                let value = e.target.value;
-                                // Traitement spécial pour les champs numériques (4 derniers chiffres)
-                                if (field.maxLength && field.type !== 'tel') {
-                                  value = value.replace(/\D/g, '').slice(0, field.maxLength);
-                                }
-                                setPaymentDetails({
-                                  ...paymentDetails,
-                                  [`${paymentMethod}_${field.name}`]: value
-                                });
-                              }}
-                              placeholder={field.placeholder || ''}
-                              className="mt-1 bg-white"
-                              data-testid={`payment-field-${field.name}`}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                    {/* Champs Mobile Money supprimés - maintenant dans la section dynamique */}
+                <PaymentDetailFields method={paymentMethods.find(m => m.code === paymentMethod)} values={paymentDetails}
+                  onChange={setPaymentDetails} icon={getPaymentIcon(paymentMethod)} testPrefix="payment-field-" />
 
                 {/* Section Paiement Mixte (2 modes de paiement) - visible si au moins 1 produit */}
                 {!isDebtMethod(paymentMethod) && cart.length > 0 && (
@@ -2097,37 +1734,8 @@ const Sales = () => {
                           )}
                         </div>
 
-                        {/* Champs spécifiques au second mode de paiement */}
-                        {secondPaymentMethod && (() => {
-                          const method = paymentMethods.find(m => m.code === secondPaymentMethod);
-                          if (!method || !method.required_fields || method.required_fields.length === 0) return null;
-                          
-                          return (
-                            <div className="p-3 bg-slate-50 rounded-lg space-y-2">
-                              <p className="text-xs font-medium text-slate-600">
-                                Détails {method.name}
-                              </p>
-                              {method.required_fields.map((field) => (
-                                <div key={field.name}>
-                                  <Label className="text-xs text-slate-600">{field.label} {field.required && <span className="text-red-500">*</span>}</Label>
-                                  <Input
-                                    type={field.type}
-                                    maxLength={field.type === 'tel' ? undefined : field.maxLength}
-                                    value={secondPaymentDetails[`${secondPaymentMethod}_${field.name}`] || ''}
-                                    onChange={(e) => setSecondPaymentDetails(prev => ({
-                                      ...prev,
-                                      [`${secondPaymentMethod}_${field.name}`]: e.target.value
-                                    }))}
-                                    placeholder={field.placeholder}
-                                    className="mt-1 text-sm"
-                                    data-testid={`second-payment-field-${field.name}`}
-                                  />
-                                </div>
-                              ))}
-                            </div>
-                          );
-                        })()}
-
+                        <PaymentDetailFields method={paymentMethods.find(m => m.code === secondPaymentMethod)} values={secondPaymentDetails}
+                          onChange={setSecondPaymentDetails} icon={getPaymentIcon(secondPaymentMethod)} testPrefix="second-payment-field-" compact />
 
                         {/* Résumé du paiement mixte */}
                         {secondPaymentMethod && (
@@ -2146,7 +1754,7 @@ const Sales = () => {
                                 <span>Total:</span>
                                 <span>{formatAmount((parseFloat(firstPaymentAmount) || 0) + (parseFloat(secondPaymentAmount) || 0))}</span>
                               </div>
-                              {Math.abs((parseFloat(firstPaymentAmount) || 0) + (parseFloat(secondPaymentAmount) || 0) - calculateTotal()) > 0.01 && (
+                              {Math.abs((parseFloat(firstPaymentAmount) || 0) + (parseFloat(secondPaymentAmount) || 0) - calculateTotal()) > 1 && (
                                 <p className="text-xs text-red-600 mt-1">
                                   ⚠️ Le total ne correspond pas au montant de la vente ({formatAmount(calculateTotal())})
                                 </p>
@@ -2179,7 +1787,11 @@ const Sales = () => {
                           <span>Crédit disponible:</span>
                           <span className="font-semibold">{formatAmount(customerCredit.available_credit)}</span>
                         </div>
-                        {calculateTotal() > customerCredit.available_credit && (
+                        <div className="flex justify-between text-red-700">
+                          <span>{clientDue < calculateTotal() ? 'À crédit (part du client) :' : 'À crédit :'}</span>
+                          <span className="font-semibold" data-testid="credit-requested">{formatAmount(requestedDebt)}</span>
+                        </div>
+                        {requestedDebt > customerCredit.available_credit && (
                           <p className="text-red-600 font-medium">⚠️ Montant dépasse le crédit disponible!</p>
                         )}
                       </div>
@@ -2222,10 +1834,10 @@ const Sales = () => {
                           key={product.id}
                           type="button"
                           onClick={() => addToCart(product)}
-                          disabled={product.stock <= 0}
+                          disabled={sellableStock(product) <= 0}
                           data-testid={`add-to-cart-${product.id}`}
                           className={`w-full text-left px-4 py-2 transition-colors flex justify-between items-center ${
-                            product.stock <= 0 ? 'bg-slate-100 cursor-not-allowed' : 'hover:bg-slate-50'
+                            sellableStock(product) <= 0 ? 'bg-slate-100 cursor-not-allowed' : 'hover:bg-slate-50'
                           }`}
                         >
                           <div>
@@ -2234,8 +1846,9 @@ const Sales = () => {
                             <p className={`text-sm ${product.stock <= 0 ? 'text-red-500' : 'text-slate-500'}`}>
                               Stock: {product.stock} {product.stock <= 0 && '(Rupture)'}
                             </p>
+                            <LotHint lot={sellableLots[product.id]} prefix="Lot" />
                           </div>
-                          <p className="font-medium text-teal-700">{formatAmount(product.price)}</p>
+                          <p className="font-medium text-teal-700 whitespace-nowrap ml-3">{formatAmount(product.price)}</p>
                         </button>
                       ))}
                     </div>
@@ -2254,8 +1867,8 @@ const Sales = () => {
                     ) : (
                       cart.map((item, index) => (
                         <div key={item.product_id} className="p-3 bg-slate-50 rounded-lg">
-                          <div className="flex items-center gap-3">
-                            <div className="flex-1">
+                          <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2">
+                            <div className="w-full sm:w-auto sm:flex-1 min-w-0">
                               <p className="font-medium text-slate-900">
                                 {item.name}
                                 {item.sold_by_weight && (
@@ -2265,24 +1878,23 @@ const Sales = () => {
                               <p className="text-sm text-slate-500">
                                 {formatAmount(item.price)} / {item.unit_abbr || (item.sold_by_weight ? 'kg' : 'unité')}
                               </p>
+                              <LotHint lot={sellableLots[item.product_id]} prefix="Lot à prendre" testId={`lot-${item.product_id}`} />
                             </div>
-                            <Input
-                              type="number"
-                              min={item.sold_by_weight ? "0.1" : "1"}
+                            <QuantityInput
+                              decimal={item.sold_by_weight}
                               max={item.max_stock}
-                              step={item.sold_by_weight ? "0.1" : "1"}
                               value={item.quantity}
-                              onChange={(e) => updateQuantity(item.product_id, e.target.value, item.sold_by_weight)}
+                              onCommit={(qty) => updateQuantity(item.product_id, qty)}
                               className="w-20"
                               data-testid={`quantity-${item.product_id}`}
                             />
-                            <p className="font-medium text-slate-900 w-24 text-right">
+                            <p className="font-medium text-slate-900 flex-1 sm:flex-none sm:w-24 text-right">
                               {formatAmount(item.price * item.quantity)}
                             </p>
                             <button
                               type="button"
                               onClick={() => setShowProductDiscount(showProductDiscount === index ? null : index)}
-                              className={`p-1.5 rounded hover:bg-slate-200 ${item.discount_amount ? 'text-green-600' : 'text-slate-400'}`}
+                              className={`p-2 sm:p-1.5 rounded hover:bg-slate-200 ${item.discount_amount ? 'text-green-600' : 'text-slate-400'}`}
                               title="Appliquer un rabais"
                             >
                               <Tag className="w-4 h-4" />
@@ -2291,7 +1903,7 @@ const Sales = () => {
                               type="button"
                               onClick={() => removeFromCart(item.product_id)}
                               data-testid={`remove-${item.product_id}`}
-                              className="text-red-600 hover:text-red-700"
+                              className="p-2 sm:p-0 text-red-600 hover:text-red-700"
                             >
                               <X className="w-5 h-5" strokeWidth={1.5} />
                             </button>
@@ -2531,7 +2143,7 @@ const Sales = () => {
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-3">
+                <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
                   <Button type="button" variant="outline" onClick={() => handleSaleDialogChange(false)} tabIndex={6} data-testid="cancel-sale-button">
                     Annuler
                   </Button>
@@ -2555,10 +2167,10 @@ const Sales = () => {
                     type="submit" 
                     data-testid="sale-submit-button" 
                     className="bg-teal-700 hover:bg-teal-800"
-                    disabled={cart.length === 0}
+                    disabled={cart.length === 0 || createSale.isPending}
                     tabIndex={4}
                   >
-                    Valider la vente
+                    {createSale.isPending ? 'Enregistrement…' : 'Valider la vente'}
                   </Button>
                 </div>
               </form>
@@ -2647,7 +2259,7 @@ const Sales = () => {
         {isWithinScheduledHours && (
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <ResponsiveTable className="w-full">
               <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>
                   <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900" style={{ fontFamily: 'Manrope, sans-serif' }}>
@@ -2811,7 +2423,7 @@ const Sales = () => {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ResponsiveTable>
           </div>
           
           {/* Indicateur de chargement infini et compteur */}
@@ -2867,643 +2479,74 @@ const Sales = () => {
       </div>
 
       {/* Dialog Détails de la vente */}
-      <Dialog open={showDetailDialog} onOpenChange={setShowDetailDialog}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle style={{ fontFamily: 'Manrope, sans-serif' }}>Détails de la vente</DialogTitle>
-          </DialogHeader>
-          {selectedSale && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4 text-sm">
-                <div>
-                  <p className="text-slate-500">Date</p>
-                  <p className="font-medium">{new Date(selectedSale.created_at).toLocaleString('fr-FR')}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500">Client</p>
-                  <p className="font-medium">{getCustomerName(selectedSale.customer_id)}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500">Paiement</p>
-                  {selectedSale.is_split_payment && selectedSale.split_payments ? (
-                    <div className="space-y-1 mt-1">
-                      {selectedSale.split_payments.map((sp, idx) => (
-                        <div key={idx} className="flex items-center gap-2 text-sm">
-                          {getPaymentIcon(sp.method)}
-                          <span className="font-medium">{getPaymentLabel(sp.method)}</span>
-                          <span className="text-teal-600">{formatAmount(sp.amount)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="font-medium flex items-center gap-2">
-                      {getPaymentIcon(selectedSale.payment_method)}
-                      {getPaymentLabel(selectedSale.payment_method)}
-                    </p>
-                  )}
-                  {selectedSale.payment_details?.ticket_ref && (
-                    <p className="text-xs text-slate-500 mt-1" data-testid="sale-detail-payment-ref">
-                      {selectedSale.payment_details.sender_number} · Réf. {selectedSale.payment_details.ticket_ref}
-                    </p>
-                  )}
-                </div>
-                <div>
-                  <p className="text-slate-500">Total</p>
-                  <p className="font-medium text-teal-700">{formatAmount(selectedSale.total || 0)}</p>
-                </div>
-              </div>
-              
-              {selectedSale.insurance?.covered_amount > 0 && (
-                <div className="p-3 bg-teal-50 rounded-lg border border-teal-200" data-testid="sale-detail-insurance">
-                  <div className="flex items-center gap-2 text-teal-800 mb-2">
-                    <ShieldCheck className="w-4 h-4" />
-                    <span className="font-medium text-sm">Prise en charge assurance — {selectedSale.insurance.insurer_name}</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-sm">
-                    <div><p className="text-teal-700">Bénéficiaire</p><p className="font-medium text-teal-900">{selectedSale.insurance.beneficiary_name} · {selectedSale.insurance.card_number}</p></div>
-                    <div><p className="text-teal-700">Taux</p><p className="font-medium text-teal-900">{selectedSale.insurance.coverage_rate}%</p></div>
-                    <div><p className="text-teal-700">Part assurance</p><p className="font-medium text-teal-900">{formatAmount(selectedSale.insurance.covered_amount)}</p></div>
-                    <div><p className="text-teal-700">Part client</p><p className="font-medium text-teal-900">{formatAmount(selectedSale.insurance.patient_amount)}</p></div>
-                  </div>
-                </div>
-              )}
-
-              {/* Afficher les détails de dette si présente */}
-              {selectedSale.has_debt && selectedSale.debt_amount > 0 && (
-                <div className="p-3 bg-amber-50 rounded-lg border border-amber-200">
-                  <div className="flex items-center gap-2 text-amber-800 mb-2">
-                    <Wallet className="w-4 h-4" />
-                    <span className="font-medium text-sm">Informations de dette</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-sm">
-                    <div>
-                      <p className="text-amber-700">Payé</p>
-                      <p className="font-medium text-amber-900">{formatAmount(selectedSale.amount_paid || 0)}</p>
-                    </div>
-                    <div>
-                      <p className="text-amber-700">Restant dû</p>
-                      <p className="font-medium text-amber-900">{formatAmount(selectedSale.debt_amount)}</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-              
-              <div>
-                <p className="text-sm text-slate-500 mb-2">Articles</p>
-                <div className="space-y-2">
-                  {selectedSale.items?.map((item, index) => {
-                    // Adapter les noms de champs: unit_price -> price, product_name -> name
-                    const itemName = item.product_name || item.name || 'Article inconnu';
-                    const itemPrice = item.unit_price || item.price || 0;
-                    return (
-                      <div key={index} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
-                        <div>
-                          <p className="font-medium">{itemName}</p>
-                          <p className="text-sm text-slate-500">{formatAmount(itemPrice)} × {item.quantity}</p>
-                        </div>
-                        <p className="font-medium">{formatAmount(itemPrice * item.quantity)}</p>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-              
-              {/* Afficher le résumé avec rabais si présent */}
-              {(selectedSale.discount > 0 || selectedSale.discount_amount > 0) && (
-                <div className="border-t pt-3 space-y-2">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-slate-500">Sous-total</span>
-                    <span className="font-medium">{formatAmount(selectedSale.subtotal || 0)}</span>
-                  </div>
-                  <div className="flex justify-between text-sm text-amber-700">
-                    <span className="flex items-center gap-1">
-                      <Percent className="w-3 h-3" />
-                      Rabais {selectedSale.discount_type === 'percent' && selectedSale.discount_value ? `(${selectedSale.discount_value}%)` : ''}
-                    </span>
-                    <span className="font-medium">- {formatAmount(selectedSale.discount || selectedSale.discount_amount || 0)}</span>
-                  </div>
-                  <div className="flex justify-between text-base font-bold border-t pt-2">
-                    <span className="text-slate-700">Total</span>
-                    <span className="text-teal-700">{formatAmount(selectedSale.total || 0)}</span>
-                  </div>
-                </div>
-              )}
-              <div className="flex justify-end gap-2 pt-2 border-t">
-                <Button variant="outline" onClick={() => handlePrintReceipt(selectedSale, undefined, { duplicate: true })} data-testid="detail-print-receipt">
-                  <Printer className="w-4 h-4 mr-2" strokeWidth={1.5} /> Réimprimer le reçu
-                </Button>
-                <Button variant="outline" onClick={() => generateSalePDF(selectedSale)} data-testid="detail-download-pdf">
-                  <FileText className="w-4 h-4 mr-2" strokeWidth={1.5} /> PDF
-                </Button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <SaleDetailDialog
+        open={showDetailDialog}
+        onOpenChange={setShowDetailDialog}
+        selectedSale={selectedSale}
+        getCustomerName={getCustomerName}
+        getPaymentIcon={getPaymentIcon}
+        getPaymentLabel={getPaymentLabel}
+        formatAmount={formatAmount}
+        handlePrintReceipt={handlePrintReceipt}
+        generateSalePDF={generateSalePDF}
+      />
 
       {/* Dialog Retour d'articles */}
-      <Dialog open={showReturnDialog} onOpenChange={setShowReturnDialog}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle style={{ fontFamily: 'Manrope, sans-serif' }}>
-              Retour d&apos;articles
-              {selectedSale && (
-                <span className="ml-2 font-mono text-sm font-normal text-teal-600 bg-teal-50 px-2 py-1 rounded">
-                  {selectedSale.sale_number || `VNT-${selectedSale.id?.substring(0, 8).toUpperCase()}`}
-                </span>
-              )}
-            </DialogTitle>
-          </DialogHeader>
-          {selectedSale && (
-            <div className="space-y-4">
-              <div className="text-sm text-slate-500 bg-amber-50 p-3 rounded-lg border border-amber-200">
-                <p className="font-medium text-amber-800">⚠️ Note importante</p>
-                <p className="text-amber-700 mt-1">
-                  Le retour créera une nouvelle entrée dans l&apos;historique des opérations. 
-                  La vente originale ne sera pas modifiée.
-                </p>
-              </div>
-              
-              <div>
-                <p className="text-sm font-medium text-slate-700 mb-2">Sélectionnez les articles à retourner :</p>
-                <div className="space-y-2 max-h-60 overflow-y-auto">
-                  {returnItems.map((item) => {
-                    const maxReturn = item.sold_quantity - item.returned_quantity;
-                    const isFullyReturned = maxReturn === 0;
-                    return (
-                      <div 
-                        key={item.product_id} 
-                        className={`flex items-center justify-between p-3 rounded-lg ${
-                          isFullyReturned ? 'bg-slate-100 opacity-60' : 'bg-slate-50'
-                        }`}
-                      >
-                        <div className="flex-1">
-                          <p className="font-medium text-slate-900">{item.name}</p>
-                          <p className="text-sm text-slate-500">
-                            {formatAmount(item.price)} × {item.sold_quantity} vendu(s)
-                            {item.returned_quantity > 0 && (
-                              <span className="text-amber-600 ml-2">
-                                ({item.returned_quantity} déjà retourné)
-                              </span>
-                            )}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {isFullyReturned ? (
-                            <span className="text-xs text-slate-500 bg-slate-200 px-2 py-1 rounded">
-                              Tout retourné
-                            </span>
-                          ) : (
-                            <>
-                              <Input
-                                type="number"
-                                min="0"
-                                max={maxReturn}
-                                value={item.return_quantity}
-                                onChange={(e) => updateReturnQuantity(item.product_id, e.target.value)}
-                                className="w-20 text-center"
-                                data-testid={`return-qty-${item.product_id}`}
-                              />
-                              <span className="text-xs text-slate-400">/ {maxReturn}</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <Label htmlFor="return-reason">
-                  Motif du retour <span className="text-red-500">*</span>
-                </Label>
-                <Input
-                  id="return-reason"
-                  placeholder="Ex: Produit endommagé, erreur de commande..."
-                  value={returnReason}
-                  onChange={(e) => setReturnReason(e.target.value)}
-                  className={`mt-1 ${!returnReason.trim() && 'border-red-300 focus:border-red-500'}`}
-                  required
-                />
-                {!returnReason.trim() && (
-                  <p className="text-xs text-red-500 mt-1">Ce champ est obligatoire</p>
-                )}
-              </div>
-
-              <div className="p-4 bg-amber-50 rounded-lg border border-amber-200 space-y-2" data-testid="return-refund-box">
-                <div className="flex justify-between items-center">
-                  <span className="text-lg font-semibold text-slate-900">{returnSplit ? 'Remboursement au client :' : 'Remboursement :'}</span>
-                  <span className="text-2xl font-bold text-amber-700" data-testid="return-client-refund">
-                    {formatAmount(returnSplit ? returnSplit.client_refund : calculateRefundTotal())}
-                  </span>
-                </div>
-                {returnSplit && returnSplit.insurer_refund > 0 && (
-                  <div className="flex justify-between items-start text-sm border-t border-amber-200 pt-2" data-testid="return-insurer-part">
-                    <span className="text-slate-700">
-                      Part assureur{returnSplit.insurer_name ? ` (${returnSplit.insurer_name})` : ''}
-                      <span className="block text-xs text-slate-500">
-                        {returnSplit.insurer_mode === 'credit'
-                          ? 'Vente déjà réglée par l\'assureur : un avoir sera déduit du prochain bordereau'
-                          : 'Déduite de la créance assureur (non remboursée en caisse)'}
-                      </span>
-                    </span>
-                    <span className="font-semibold text-teal-800 whitespace-nowrap">{formatAmount(returnSplit.insurer_refund)}</span>
-                  </div>
-                )}
-              </div>
-
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setShowReturnDialog(false)}>
-                  Annuler
-                </Button>
-                <Button 
-                  onClick={handleReturnSubmit}
-                  className="bg-amber-600 hover:bg-amber-700"
-                  disabled={calculateRefundTotal() === 0 || !returnReason.trim()}
-                >
-                  <RotateCcw className="w-4 h-4 mr-2" />
-                  Confirmer le retour
-                </Button>
-              </DialogFooter>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <ReturnDialog
+        open={showReturnDialog}
+        onOpenChange={setShowReturnDialog}
+        selectedSale={selectedSale}
+        returnItems={returnItems}
+        formatAmount={formatAmount}
+        updateReturnQuantity={updateReturnQuantity}
+        returnReason={returnReason}
+        setReturnReason={setReturnReason}
+        returnSplit={returnSplit}
+        calculateRefundTotal={calculateRefundTotal}
+        handleReturnSubmit={handleReturnSubmit}
+        createReturn={createReturn}
+      />
 
       {/* Dialog Historique des opérations */}
-      <Dialog open={showHistoryDialog} onOpenChange={setShowHistoryDialog}>
-        <DialogContent className="max-w-3xl max-h-[80vh] overflow-hidden flex flex-col">
-          <DialogHeader>
-            <DialogTitle style={{ fontFamily: 'Manrope, sans-serif' }}>
-              Historique des opérations
-              <span className="ml-2 text-sm font-normal text-slate-500">
-                ({totalOperations} total)
-              </span>
-            </DialogTitle>
-          </DialogHeader>
-          
-          {/* Filtres */}
-          <div className="flex gap-2 mb-4">
-            <Button 
-              variant={historyFilter === 'all' ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setHistoryFilter('all')}
-              className={historyFilter === 'all' ? 'bg-slate-800' : ''}
-            >
-              Tout ({operationsHistory.length})
-            </Button>
-            <Button 
-              variant={historyFilter === 'sales' ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setHistoryFilter('sales')}
-              className={historyFilter === 'sales' ? 'bg-teal-700' : ''}
-            >
-              <ShoppingCart className="w-4 h-4 mr-1" />
-              Ventes ({operationsHistory.filter(o => o.type === 'sale').length})
-            </Button>
-            <Button 
-              variant={historyFilter === 'returns' ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setHistoryFilter('returns')}
-              className={historyFilter === 'returns' ? 'bg-amber-600' : ''}
-            >
-              <RotateCcw className="w-4 h-4 mr-1" />
-              Retours ({operationsHistory.filter(o => o.type === 'return').length})
-            </Button>
-          </div>
-          
-          <div 
-            ref={historyScrollRef}
-            className="overflow-y-auto flex-1 pr-2"
-            onScroll={(e) => {
-              const { scrollTop, scrollHeight, clientHeight } = e.target;
-              // Charger plus quand on est à 100px du bas
-              if (scrollHeight - scrollTop - clientHeight < 100 && historyHasNext && !historyFetchingNext) {
-                fetchNextHistoryPage();
-              }
-            }}
-          >
-            <div className="space-y-3">
-              {historyLoading && operationsHistory.length === 0 ? (
-                <div className="text-center py-8">
-                  <Loader2 className="w-8 h-8 animate-spin text-teal-600 mx-auto mb-2" />
-                  <p className="text-slate-500">Chargement...</p>
-                </div>
-              ) : operationsHistory.filter(op => 
-                historyFilter === 'all' || 
-                (historyFilter === 'sales' && op.type === 'sale') ||
-                (historyFilter === 'returns' && op.type === 'return')
-              ).length === 0 ? (
-                <p className="text-center text-slate-500 py-8">Aucune opération trouvée</p>
-              ) : (
-                <>
-                  {operationsHistory
-                    .filter(op => 
-                      historyFilter === 'all' || 
-                      (historyFilter === 'sales' && op.type === 'sale') ||
-                      (historyFilter === 'returns' && op.type === 'return')
-                    )
-                    .map((op) => (
-                    <div 
-                      key={op.id} 
-                      className={`p-4 rounded-lg border ${
-                        op.type === 'sale' 
-                          ? 'bg-teal-50 border-teal-200' 
-                          : 'bg-amber-50 border-amber-200'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className={`p-2 rounded-full ${
-                            op.type === 'sale' ? 'bg-teal-100' : 'bg-amber-100'
-                          }`}>
-                            {op.type === 'sale' ? (
-                              <ShoppingCart className="w-5 h-5 text-teal-700" />
-                            ) : (
-                              <RotateCcw className="w-5 h-5 text-amber-700" />
-                            )}
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className={`font-mono text-sm font-bold px-2 py-0.5 rounded ${
-                                op.type === 'sale' ? 'bg-teal-100 text-teal-800' : 'bg-amber-100 text-amber-800'
-                              }`}>
-                                {op.operation_number}
-                              </span>
-                              {op.type === 'return' && op.sale_number && (
-                                <span className="text-xs text-slate-500">
-                                  → {op.sale_number}
-                                </span>
-                              )}
-                              <span 
-                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${getAgentBadgeStyles(op.user_role)}`}
-                                title={op.user_name || 'Inconnu'}
-                              >
-                                {op.employee_code || 'N/A'}
-                              </span>
-                            </div>
-                            <p className="text-sm text-slate-500 mt-1">
-                              {op.date ? new Date(op.date).toLocaleString('fr-FR') : 'Date inconnue'}
-                            </p>
-                            {op.type === 'return' && op.reason && (
-                              <p className="text-sm text-amber-700 mt-1">
-                                Motif : {op.reason}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                        <div className="text-right flex flex-col items-end gap-2">
-                          <p className={`text-lg font-bold ${
-                            op.type === 'sale' ? 'text-teal-700' : 'text-amber-700'
-                          }`}>
-                            {op.type === 'sale' ? '+' : '-'}{formatAmount(op.amount)}
-                          </p>
-                          <p className="text-sm text-slate-500">
-                            {op.items_count} article{op.items_count > 1 ? 's' : ''}
-                          </p>
-                          {op.type === 'return' && op.details && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => {
-                                setSelectedReturnDetail(op.details);
-                                setShowReturnDetailDialog(true);
-                              }}
-                              className="text-amber-600 hover:text-amber-700 hover:bg-amber-50"
-                            >
-                              <Eye className="w-4 h-4 mr-1" />
-                              Détails
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  
-                  {/* Indicateur de chargement pour infinite scroll */}
-                  {historyFetchingNext && (
-                    <div className="text-center py-4">
-                      <Loader2 className="w-6 h-6 animate-spin text-teal-600 mx-auto" />
-                    </div>
-                  )}
-                  
-                  {/* Message fin de liste */}
-                  {!historyHasNext && operationsHistory.length > 0 && (
-                    <p className="text-center text-sm text-slate-400 py-4">
-                      Fin de l&apos;historique
-                    </p>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <OperationsHistoryDialog
+        open={showHistoryDialog}
+        onOpenChange={setShowHistoryDialog}
+        totalOperations={totalOperations}
+        historyFilter={historyFilter}
+        setHistoryFilter={setHistoryFilter}
+        operationsHistory={operationsHistory}
+        historyScrollRef={historyScrollRef}
+        historyHasNext={historyHasNext}
+        historyFetchingNext={historyFetchingNext}
+        fetchNextHistoryPage={fetchNextHistoryPage}
+        historyLoading={historyLoading}
+        getAgentBadgeStyles={getAgentBadgeStyles}
+        formatAmount={formatAmount}
+        setSelectedReturnDetail={setSelectedReturnDetail}
+        setShowReturnDetailDialog={setShowReturnDetailDialog}
+      />
 
       {/* Dialog Détails du retour */}
-      <Dialog open={showReturnDetailDialog} onOpenChange={setShowReturnDetailDialog}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle style={{ fontFamily: 'Manrope, sans-serif' }}>
-              Détails du retour
-              {selectedReturnDetail && (
-                <span className="ml-2 font-mono text-sm font-normal text-amber-600 bg-amber-50 px-2 py-1 rounded">
-                  {selectedReturnDetail.return_number || `RET-${selectedReturnDetail.id?.substring(0, 8).toUpperCase()}`}
-                </span>
-              )}
-            </DialogTitle>
-          </DialogHeader>
-          {selectedReturnDetail && (
-            <div className="space-y-4">
-              {/* Infos du retour */}
-              <div className="p-4 bg-slate-50 rounded-lg space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span className="text-slate-500">Vente associée:</span>
-                  <span className="font-mono font-semibold text-teal-700">
-                    {selectedReturnDetail.sale_number || `VNT-${selectedReturnDetail.sale_id?.substring(0, 8).toUpperCase()}`}
-                  </span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-slate-500">Date du retour:</span>
-                  <span className="font-medium">
-                    {new Date(selectedReturnDetail.created_at).toLocaleString('fr-FR')}
-                  </span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-slate-500">Agent:</span>
-                  <span className="font-mono font-medium">
-                    {selectedReturnDetail.employee_code || 'N/A'}
-                  </span>
-                </div>
-                {selectedReturnDetail.reason && (
-                  <div className="pt-2 border-t border-slate-200">
-                    <span className="text-sm text-slate-500 block">Motif:</span>
-                    <p className="text-sm text-amber-700 font-medium mt-1">
-                      {selectedReturnDetail.reason}
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {/* Articles retournés */}
-              <div>
-                <h4 className="font-semibold text-slate-900 mb-2">Articles retournés</h4>
-                <div className="space-y-2">
-                  {selectedReturnDetail.items?.map((item, index) => {
-                    const itemName = item.product_name || item.name || 'Article inconnu';
-                    const itemPrice = item.unit_price || item.price || 0;
-                    const itemQuantity = item.quantity || 1;
-                    const itemRefund = item.refund_amount || item.refund || (itemQuantity * itemPrice);
-                    
-                    return (
-                      <div key={index} className="flex justify-between items-center p-3 bg-amber-50 rounded-lg border border-amber-100">
-                        <div>
-                          <p className="font-medium text-slate-900">{itemName}</p>
-                          <p className="text-sm text-slate-500">
-                            {itemQuantity} × {formatAmount(itemPrice)}
-                          </p>
-                        </div>
-                        <span className="font-semibold text-amber-700">
-                          {formatAmount(itemRefund)}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Total remboursé */}
-              <div className="flex justify-between items-center p-4 bg-amber-100 rounded-lg border border-amber-200">
-                <span className="text-lg font-semibold text-slate-900">Total remboursé:</span>
-                <span className="text-2xl font-bold text-amber-700">
-                  {formatAmount(selectedReturnDetail.total_refund)}
-                </span>
-              </div>
-
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setShowReturnDetailDialog(false)}>
-                  Fermer
-                </Button>
-              </DialogFooter>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <ReturnDetailDialog
+        open={showReturnDetailDialog}
+        onOpenChange={setShowReturnDetailDialog}
+        selectedReturnDetail={selectedReturnDetail}
+        formatAmount={formatAmount}
+      />
 
       {/* Dialog Ventes en attente */}
-      <Dialog open={showPendingSalesDialog} onOpenChange={setShowPendingSalesDialog}>
-        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle style={{ fontFamily: 'Manrope, sans-serif' }}>
-              <div className="flex items-center gap-2">
-                <Pause className="w-5 h-5 text-amber-500" />
-                Ventes en attente
-                {pendingSalesCount?.count > 0 && (
-                  <span className="bg-amber-500 text-white text-sm px-2 py-0.5 rounded-full">
-                    {pendingSalesCount.count}
-                  </span>
-                )}
-              </div>
-            </DialogTitle>
-          </DialogHeader>
-          
-          <div className="space-y-4">
-            {pendingSalesLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="w-6 h-6 animate-spin text-slate-400" />
-              </div>
-            ) : pendingSales.length === 0 ? (
-              <div className="text-center py-8 text-slate-500">
-                <Pause className="w-12 h-12 mx-auto mb-3 text-slate-300" />
-                <p>Aucune vente en attente</p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {pendingSales.map((pending) => (
-                  <div 
-                    key={pending.id}
-                    className="border border-slate-200 rounded-xl p-4 hover:border-amber-300 hover:bg-amber-50/50 transition-colors"
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-2">
-                          <span className="font-semibold text-slate-900" style={{ fontFamily: 'Manrope, sans-serif' }}>
-                            {pending.reference}
-                          </span>
-                          {pending.customer_name && (
-                            <span className="text-sm text-slate-600">
-                              • {pending.customer_name}
-                            </span>
-                          )}
-                        </div>
-                        
-                        {/* Liste des produits */}
-                        <div className="text-sm text-slate-600 mb-2">
-                          {pending.items.slice(0, 3).map((item, idx) => (
-                            <span key={idx}>
-                              {item.product_name} x{item.quantity}
-                              {idx < Math.min(pending.items.length, 3) - 1 && ', '}
-                            </span>
-                          ))}
-                          {pending.items.length > 3 && (
-                            <span className="text-slate-400"> +{pending.items.length - 3} autres</span>
-                          )}
-                        </div>
-                        
-                        {/* Info créateur et expiration */}
-                        <div className="flex items-center gap-4 text-xs text-slate-500">
-                          <span>
-                            Par {pending.created_by_name}
-                          </span>
-                          <span className={`flex items-center gap-1 ${
-                            pending.time_remaining_minutes < 60 ? 'text-red-500' : 
-                            pending.time_remaining_minutes < 180 ? 'text-amber-500' : 'text-slate-500'
-                          }`}>
-                            <Clock className="w-3 h-3" />
-                            {formatTimeRemaining(pending.time_remaining_minutes)}
-                          </span>
-                        </div>
-                      </div>
-                      
-                      {/* Montant et actions */}
-                      <div className="text-right ml-4">
-                        <p className="font-bold text-lg text-slate-900 mb-2" style={{ fontFamily: 'Manrope, sans-serif' }}>
-                          {formatAmount(pending.total)}
-                        </p>
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleCancelPendingSale(pending)}
-                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                            disabled={cancelPendingSale.isPending}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            onClick={() => handleResumePendingSale(pending)}
-                            className="bg-amber-500 hover:bg-amber-600 text-white"
-                            disabled={cancelPendingSale.isPending}
-                          >
-                            <Play className="w-4 h-4 mr-1" />
-                            Reprendre
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-            
-            <div className="text-xs text-slate-400 text-center pt-2 border-t">
-              Les ventes en attente expirent automatiquement après 24 heures
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <PendingSalesDialog
+        open={showPendingSalesDialog}
+        onOpenChange={setShowPendingSalesDialog}
+        pendingSalesCount={pendingSalesCount}
+        pendingSalesLoading={pendingSalesLoading}
+        pendingSales={pendingSales}
+        formatTimeRemaining={formatTimeRemaining}
+        formatAmount={formatAmount}
+        handleCancelPendingSale={handleCancelPendingSale}
+        cancelPendingSale={cancelPendingSale}
+        handleResumePendingSale={handleResumePendingSale}
+      />
 
       {/* Popup impression du reçu après vente */}
       <ReceiptPromptDialog sale={receiptSale} onPrint={(cash) => handlePrintReceipt(receiptSale, cash)} onClose={() => setReceiptSale(null)} formatAmount={formatAmount} />

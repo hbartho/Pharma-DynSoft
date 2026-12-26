@@ -11,7 +11,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { nowTimeInTz, tzTimeToUtcDate, formatTimeInTz, DEFAULT_TZ } from '../utils/timezoneUtils';
 import api from '../services/api';
 import { usePaymentMethods } from '../hooks/usePaymentMethods';
-import { printShiftReceipt } from '../lib/receipt';
+import { PAYMENT_LABELS, printShiftReceipt } from '../lib/receipt';
 import { Printer, X } from 'lucide-react';
 
 // Modal d'ouverture de shift
@@ -270,6 +270,7 @@ export function OpenShiftModal({ isOpen, onClose, onSuccess }) {
 export function CloseShiftModal({ isOpen, onClose, onSuccess }) {
   const [actualAmount, setActualAmount] = useState('');
   const [closingNotes, setClosingNotes] = useState('');
+  const [counted, setCounted] = useState({}); // autres moyens de paiement : montant relevé, facultatif
   const [expectedData, setExpectedData] = useState(null);
   const [loadingExpected, setLoadingExpected] = useState(false);
   const [closedShift, setClosedShift] = useState(null);
@@ -278,7 +279,7 @@ export function CloseShiftModal({ isOpen, onClose, onSuccess }) {
   const isAdmin = user?.role === 'admin';
   const { data: appSettings } = useSettingsQuery();
   const { data: paymentMethods = [] } = usePaymentMethods();
-  const paymentLabel = (code) => paymentMethods.find((m) => m.code === code)?.name;
+  const paymentLabel = (code) => paymentMethods.find((m) => m.code === code)?.name || PAYMENT_LABELS[code];
   const formatAmount = (n) => `${Math.round(n || 0).toLocaleString('fr-FR')} GNF`;
 
   const printClosed = (shift) => printShiftReceipt({ shift, settings: appSettings, formatAmount, paymentLabel, hideExpected: !isAdmin });
@@ -316,11 +317,13 @@ export function CloseShiftModal({ isOpen, onClose, onSuccess }) {
     
     closeShift.mutate({
       actual_closing_amount: amount,
+      counted_by_method: Object.fromEntries(Object.entries(counted).filter(([, v]) => v !== '').map(([k, v]) => [k, parseFloat(v) || 0])),
       closing_notes: closingNotes || null
     }, {
       onSuccess: (data) => {
         setActualAmount('');
         setClosingNotes('');
+        setCounted({});
         setExpectedData(null);
         if (appSettings?.receipt_print_prompt === false) {
           printClosed(data);
@@ -340,7 +343,7 @@ export function CloseShiftModal({ isOpen, onClose, onSuccess }) {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><Printer className="w-5 h-5 text-teal-700" /> Imprimer le ticket de clôture ?</DialogTitle>
             <DialogDescription>
-              Caisse clôturée — {isAdmin && <>attendu <strong>{formatAmount(closedShift.expected_amount)}</strong>, </>}compté <strong>{formatAmount(closedShift.closing_amount ?? closedShift.actual_closing_amount)}</strong>.
+              Caisse clôturée — {isAdmin && <>espèces attendues <strong>{formatAmount(closedShift.expected_amount)}</strong>, </>}compté <strong>{formatAmount(closedShift.closing_amount ?? closedShift.actual_closing_amount)}</strong>.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-0">
@@ -361,7 +364,12 @@ export function CloseShiftModal({ isOpen, onClose, onSuccess }) {
   };
 
   const difference = calculateDifference();
-  const hasShortage = difference < -0.01;
+  const otherMethods = (expectedData?.expected_by_method || []).filter((e) => e.method !== 'cash');
+  const otherShortages = otherMethods
+    .map((e) => ({ ...e, gap: counted[e.method] ? parseFloat(counted[e.method]) - e.expected : 0 }))
+    .filter((e) => e.gap < -0.01);
+  const cashShortage = difference < -0.01;
+  const hasShortage = cashShortage || otherShortages.length > 0;
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -372,7 +380,7 @@ export function CloseShiftModal({ isOpen, onClose, onSuccess }) {
             Clôture de Caisse
           </DialogTitle>
           <DialogDescription>
-            Comptez les espèces dans la caisse et saisissez le montant total.
+            Comptez seulement les espèces de la caisse. Les autres paiements sont relevés à part.
           </DialogDescription>
         </DialogHeader>
         
@@ -414,9 +422,17 @@ export function CloseShiftModal({ isOpen, onClose, onSuccess }) {
                   </div>
                 )}
                 <div className="bg-teal-100 p-2 rounded-lg -m-1 col-span-2">
-                  <p className="text-teal-700 text-xs">Montant attendu</p>
+                  <p className="text-teal-700 text-xs">Espèces attendues dans la caisse</p>
                   <p className="font-bold text-teal-800 text-lg">{formatAmount(expectedData.expected_closing_amount)}</p>
                 </div>
+                {otherMethods.length > 0 && (
+                  <div className="col-span-2 space-y-1" data-testid="shift-expected-others">
+                    <p className="text-slate-500 text-xs">Attendu sur les autres moyens</p>
+                    {otherMethods.map((e) => (
+                      <div key={e.method} className="flex justify-between"><span>{paymentLabel(e.method) || e.method}</span><span className="font-semibold">{formatAmount(e.expected)}</span></div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
             ) : (
@@ -429,7 +445,7 @@ export function CloseShiftModal({ isOpen, onClose, onSuccess }) {
             {/* Saisie du montant compté */}
             <div className="p-4 bg-amber-50 rounded-lg border border-amber-200">
               <Label htmlFor="actual-amount" className="text-amber-800 font-medium">
-                Montant compté en caisse (GNF)
+                Espèces comptées dans la caisse (GNF)
               </Label>
               <div className="relative mt-2">
                 <Banknote className="absolute left-3 top-1/2 transform -translate-y-1/2 text-amber-600 w-5 h-5" />
@@ -448,18 +464,34 @@ export function CloseShiftModal({ isOpen, onClose, onSuccess }) {
               </div>
             </div>
             
-            {/* Manque de caisse uniquement : alerte + explication obligatoire (excédent : rien à signaler) */}
+            {otherMethods.length > 0 && (
+              <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
+                <p className="text-sm font-medium text-slate-700">Autres paiements reçus <span className="font-normal text-slate-500">(facultatif, relevé du téléphone ou du terminal)</span></p>
+                {otherMethods.map((e) => (
+                  <div key={e.method} className="grid grid-cols-2 items-center gap-3">
+                    <Label htmlFor={`counted-${e.method}`} className="text-sm text-slate-600">{paymentLabel(e.method) || e.method}</Label>
+                    <Input id={`counted-${e.method}`} type="number" min="0" step="any" value={counted[e.method] ?? ''} className="bg-white"
+                      onChange={(ev) => setCounted((c) => ({ ...c, [e.method]: ev.target.value }))} data-testid={`counted-${e.method}`} />
+                  </div>
+                ))}
+              </div>
+            )}
+            
+            {/* Manque uniquement : alerte + explication obligatoire (excédent : rien à signaler) */}
             {actualAmount && hasShortage && (
               <div className="p-4 rounded-lg border bg-red-50 border-red-200" data-testid="shift-shortage-alert">
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="w-5 h-5 text-red-600" />
-                  <span className="font-medium text-red-700">Manque de caisse</span>
+                  <span className="font-medium text-red-700">{cashShortage ? 'Manque de caisse' : 'Paiements manquants'}</span>
                 </div>
                 {isAdmin ? (
-                  <p className="text-2xl font-bold text-red-700 mt-2">{formatAmount(difference)}</p>
+                  cashShortage && <p className="text-2xl font-bold text-red-700 mt-2">{formatAmount(difference)}</p>
                 ) : (
-                  <p className="text-sm text-slate-600 mt-1">Le montant compté est inférieur au montant attendu.</p>
+                  cashShortage && <p className="text-sm text-slate-600 mt-1">Les espèces comptées sont inférieures au montant attendu.</p>
                 )}
+                {otherShortages.map((e) => (
+                  <p key={e.method} className="text-sm text-red-700 mt-1">{paymentLabel(e.method) || e.method} : {isAdmin ? formatAmount(e.gap) : 'inférieur au montant attendu'}</p>
+                ))}
               </div>
             )}
             

@@ -15,9 +15,9 @@ class Settings(BaseModel):
     return_delay_days: int = 3  # Délai maximum pour les retours (en jours)
     expiration_alert_days: int = 30  # Délai pour alerter sur les produits à péremption proche (en jours)
     top_debt_customers_count: int = 10  # Nombre de clients dans "Top Clients Endettés"
-    # Numéros OTP par défaut pour Mobile Money
-    orange_money_default_phone: Optional[str] = None  # Numéro par défaut pour Orange Money OTP
-    mtn_money_default_phone: Optional[str] = None  # Numéro par défaut pour MTN Money OTP
+    # Numéros par défaut pour Mobile Money
+    orange_money_default_phone: Optional[str] = None  # Numéro par défaut pour Orange Money
+    mtn_money_default_phone: Optional[str] = None  # Numéro par défaut pour MTN Money
     # Durée par défaut du shift en heures
     default_shift_duration_hours: int = 8  # Durée par défaut du shift (8h)
     # Délai en jours après lequel une dette est considérée en retard (si pas de date d'échéance définie)
@@ -34,7 +34,7 @@ class SettingsUpdate(BaseModel):
     return_delay_days: Optional[int] = None  # Délai maximum pour les retours
     expiration_alert_days: Optional[int] = None  # Délai pour alerter sur les produits à péremption proche
     top_debt_customers_count: Optional[int] = None  # Nombre de clients dans "Top Clients Endettés"
-    # Numéros OTP par défaut pour Mobile Money
+    # Numéros par défaut pour Mobile Money
     orange_money_default_phone: Optional[str] = None
     mtn_money_default_phone: Optional[str] = None
     # Durée par défaut du shift

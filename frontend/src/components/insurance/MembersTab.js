@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { apiError, formatGNF, RELATIONSHIPS } from './common';
 import { MemberHistoryDialog } from './MemberHistoryDialog';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const EMPTY = { customer_id: '', insurer_id: '', employer_id: '', card_number: '', coverage_rate: '80', ceiling_amount: '', ceiling_period: 'none', valid_from: '', valid_until: '', notes: '' };
 const EMPTY_DEP = { name: '', relationship_type: 'enfant', birth_date: '' };
@@ -148,8 +149,8 @@ export const MembersTab = ({ canEdit, canDelete }) => {
         </div>
         {canEdit && <Button onClick={openNew} className="bg-teal-700 hover:bg-teal-800" data-testid="add-member-button"><Plus className="w-4 h-4 mr-2" /> Nouvelle carte d’assuré</Button>}
       </div>
-      <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
-        <table className="w-full text-sm">
+      <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
+        <ResponsiveTable className="w-full text-sm">
           <thead className="bg-slate-50 text-slate-600">
             <tr>
               <th className="text-left px-4 py-3 font-medium">Assuré</th>
@@ -180,7 +181,7 @@ export const MembersTab = ({ canEdit, canDelete }) => {
                 </tr>
               ))}
           </tbody>
-        </table>
+        </ResponsiveTable>
       </div>
 
       <MemberHistoryDialog member={historyMember} onClose={() => setHistoryMember(null)} />

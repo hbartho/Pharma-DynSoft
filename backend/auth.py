@@ -18,6 +18,7 @@ security = HTTPBearer()
 # ==================== Protection anti-brute force (login) ====================
 
 MAX_LOGIN_ATTEMPTS = 5
+MIN_PASSWORD_LENGTH = 8
 LOCKOUT_WINDOW_SECONDS = 15 * 60
 
 
@@ -31,7 +32,13 @@ def _login_session():
     return db_manager.get_master_session()
 
 
-def check_login_lockout(ip: str, email: str):
+def check_new_password(password: str):
+    """Longueur minimale de tout nouveau mot de passe (les anciens, plus courts, restent acceptés à la connexion)."""
+    if len(password or "") < MIN_PASSWORD_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Le mot de passe doit contenir au moins {MIN_PASSWORD_LENGTH} caractères")
+
+
+def check_login_lockout(ip: str, email: str, limit: int = MAX_LOGIN_ATTEMPTS):
     """Lève 429 si trop de tentatives échouées récentes pour ce couple IP+email (état partagé entre workers)."""
     from database.models_master import LoginFailure
     now = datetime.now(timezone.utc)
@@ -42,7 +49,7 @@ def check_login_lockout(ip: str, email: str):
         if (now - row.first_at).total_seconds() >= LOCKOUT_WINDOW_SECONDS:
             session.delete(row)
             return
-        if row.count >= MAX_LOGIN_ATTEMPTS:
+        if row.count >= limit:
             remaining = int((LOCKOUT_WINDOW_SECONDS - (now - row.first_at).total_seconds()) / 60) + 1
             raise HTTPException(
                 status_code=429,
@@ -154,12 +161,41 @@ from fastapi import Request
 from database.repositories import UserRepository
 from database.tenant_context import set_current_tenant, DEFAULT_TENANT
 from database.directory import is_mirror_tenant, is_tenant_active
+from services import page_access
+
+def _decode_access_token(token: str) -> dict:
+    """Jeton d'accès valide. Les autres jetons signés par le serveur (appareil de confiance…) n'ouvrent pas de session."""
+    payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    if payload.get("purpose") or not payload.get("sub") or not payload.get("role"):
+        raise jwt.InvalidTokenError("Ce jeton n'ouvre pas de session")
+    return payload
+
+
+def active_admin_from_token(token: str, method: str, path: str) -> dict:
+    """Contenu du jeton d'un administrateur encore en droit d'agir (session ouverte, commerce et compte actifs, rôle
+    et pages relus en base), sinon None. Utilisé avant de transmettre une action au serveur local."""
+    try:
+        payload = _decode_access_token(token)
+    except jwt.InvalidTokenError:
+        return None
+    slug, user_id = payload.get("tenant_id"), payload["sub"]
+    if not slug or payload["role"] == "super_admin" or is_revoked(payload.get("session_id"), slug, user_id, payload.get("iat")):
+        return None
+    if not is_tenant_active(slug):
+        return None
+    user = UserRepository(slug).get_by_id_str(user_id)
+    if not user or user.get("is_active") is False or user.get("role") != "admin":
+        return None
+    if not page_access.allowed(method, path, "admin", user.get("permissions")):
+        return None
+    return {**payload, "email": user.get("email"), "employee_code": user.get("employee_code") or payload.get("employee_code")}
+
 
 async def get_current_user(request: Request, credentials: HTTPAuthorizationCredentials = Depends(security)):
     """Get the current authenticated user from JWT token"""
     try:
         token = credentials.credentials
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = _decode_access_token(token)
         user_id: str = payload.get("sub")
         tenant_id: str = payload.get("tenant_id") or DEFAULT_TENANT
         role: str = payload.get("role")
@@ -210,11 +246,17 @@ async def get_current_user(request: Request, credentials: HTTPAuthorizationCrede
         if user.get("is_active") is False:
             raise HTTPException(status_code=401, detail="Ce compte est désactivé")
         
+        # Pages cochées dans « Configuration Accès » : contrôlées ici, pas seulement à l'écran
+        role = user.get("role") or role
+        route = request.scope.get("route") if request is not None else None
+        if route is not None and not page_access.allowed(request.method, route.path, role, user.get("permissions")):
+            raise HTTPException(status_code=403, detail=page_access.DENIED)
+
         # Rôle et code lus en base à chaque requête : un changement de rôle s'applique tout de suite
         return {
             "user_id": user_id, 
             "tenant_id": tenant_id, 
-            "role": user.get("role") or role,
+            "role": role,
             "employee_code": user.get("employee_code") or employee_code,
             "session_id": session_id,
             "name": user.get("name", user.get("email", "Unknown")),
@@ -226,10 +268,7 @@ async def get_current_user(request: Request, credentials: HTTPAuthorizationCrede
         raise HTTPException(status_code=401, detail="Invalid token")
 
 async def require_open_shift(current_user: dict = Depends(get_current_user)):
-    """Dependency to require an open shift for operations (Admins exempt : leurs ventes ne sont rattachées à aucun shift)."""
-    if current_user.get('role') == 'admin':
-        return current_user
-
+    """Dependency to require an open shift for operations (un admin peut vendre sans shift ; s'il en a un d'ouvert, ses ventes y comptent)."""
     from database.repositories_extended import ShiftRepository
     repo = ShiftRepository()
     
@@ -237,6 +276,8 @@ async def require_open_shift(current_user: dict = Depends(get_current_user)):
     open_shift = await run_in_threadpool(repo.get_active_by_user_str, user_id)
     
     if not open_shift:
+        if current_user.get('role') == 'admin':
+            return current_user
         raise HTTPException(
             status_code=403,
             detail="SHIFT_REQUIRED: Vous devez ouvrir un shift de caisse avant de pouvoir effectuer cette opération."

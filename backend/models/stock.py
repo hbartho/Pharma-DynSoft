@@ -20,9 +20,9 @@ class StockMovement(BaseModel):
     product_id: str
     product_name: Optional[str] = None  # Dénormalisé pour affichage
     movement_type: StockMovementType
-    movement_quantity: int  # Positif pour entrée, négatif pour sortie
-    stock_before: int  # Stock avant le mouvement
-    stock_after: int   # Stock après le mouvement
+    movement_quantity: float  # Positif pour entrée, négatif pour sortie
+    stock_before: float  # Stock avant le mouvement
+    stock_after: float   # Stock après le mouvement
     reference_type: Optional[str] = None  # supply, sale, return, adjustment
     reference_id: Optional[str] = None    # ID de la référence
     notes: Optional[str] = None
@@ -35,7 +35,7 @@ class StockMovement(BaseModel):
 class StockMovementCreate(BaseModel):
     product_id: str
     movement_type: StockMovementType
-    movement_quantity: int
+    movement_quantity: float
     reference_type: Optional[str] = None
     reference_id: Optional[str] = None
     notes: Optional[str] = None
@@ -44,8 +44,8 @@ class StockSummary(BaseModel):
     """Résumé du stock d'un produit"""
     product_id: str
     product_name: str
-    current_stock: int
-    total_entries: int  # Total des entrées
-    total_exits: int    # Total des sorties
+    current_stock: float
+    total_entries: float  # Total des entrées
+    total_exits: float    # Total des sorties
     last_movement_date: Optional[datetime] = None
     movements_count: int

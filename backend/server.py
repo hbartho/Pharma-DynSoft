@@ -12,6 +12,7 @@ import os
 import logging
 
 from config import CORS_ORIGINS
+from database.config import SchemaNotUpdated, db_manager
 
 # Import all routers
 from routes.auth import router as auth_router
@@ -25,14 +26,13 @@ from routes.stock import router as stock_router
 from routes.stock_lots import router as stock_lots_router
 from routes.settings import router as settings_router
 from routes.reports import router as reports_router
-from routes.sync import router as sync_router
 from routes.users import router as users_router
 from routes.returns import router as returns_router
 from routes.units import router as units_router
 from routes.supplies import router as supplies_router
 from routes.supplies_import import router as supplies_import_router
 from routes.prices import router as prices_router
-from routes.payment_methods import router as payment_methods_router, payments_router
+from routes.payment_methods import router as payment_methods_router
 from routes.debts import router as debts_router
 from routes.supplier_debts import router as supplier_debts_router
 from routes.shifts import router as shifts_router
@@ -74,13 +74,11 @@ async def relay_to_local_middleware(request, call_next):
         return await call_next(request)
     import auth as _auth
     from database.directory import is_mirror_tenant
-    try:
-        payload = _auth.jwt.decode(request.headers.get("authorization", "")[7:], _auth.SECRET_KEY, algorithms=[_auth.ALGORITHM])
-    except Exception:
+    # Session, compte, rôle et pages revérifiés avant toute transmission ; sinon la route répond elle-même par le refus
+    payload = await run_in_threadpool(_auth.active_admin_from_token, request.headers.get("authorization", "")[7:], request.method, path)
+    if not payload or not await run_in_threadpool(is_mirror_tenant, payload["tenant_id"]):
         return await call_next(request)
-    slug = payload.get("tenant_id")
-    if not slug or payload.get("role") != "admin" or not await run_in_threadpool(is_mirror_tenant, slug):
-        return await call_next(request)
+    slug = payload["tenant_id"]
     body = b"" if request.method == "DELETE" else await request.body()
     user = {k: payload.get(k) for k in ("sub", "tenant_id", "role", "employee_code", "email")}
     cmd_id = await run_in_threadpool(rc.enqueue, slug, request.method, path, request.url.query, body,
@@ -136,6 +134,12 @@ async def operational_error_handler(request, exc):
         return JSONResponse(status_code=409, content={"detail": "Opération simultanée sur les mêmes données, veuillez réessayer."})
     return JSONResponse(status_code=503, content={"detail": "Base de données momentanément indisponible, veuillez réessayer."})
 
+@app.exception_handler(SchemaNotUpdated)
+async def schema_not_updated_handler(request, exc):
+    return JSONResponse(status_code=503, headers={"Retry-After": "60"}, content={
+        "maintenance": True,
+        "detail": "La mise à jour de la base de données a échoué : l'accès est suspendu pour protéger les données. Contactez DynSoft."})
+
 # Include all routers with /api prefix
 app.include_router(auth_router, prefix="/api")
 app.include_router(products_router, prefix="/api")
@@ -148,7 +152,6 @@ app.include_router(stock_router, prefix="/api")
 app.include_router(stock_lots_router, prefix="/api")
 app.include_router(settings_router, prefix="/api")
 app.include_router(reports_router, prefix="/api")
-app.include_router(sync_router, prefix="/api")
 app.include_router(users_router, prefix="/api")
 app.include_router(returns_router, prefix="/api")
 app.include_router(units_router, prefix="/api")
@@ -156,7 +159,6 @@ app.include_router(supplies_import_router, prefix="/api")
 app.include_router(supplies_router, prefix="/api")
 app.include_router(prices_router, prefix="/api")
 app.include_router(payment_methods_router, prefix="/api")
-app.include_router(payments_router, prefix="/api")
 app.include_router(debts_router, prefix="/api")
 app.include_router(supplier_debts_router)
 app.include_router(shifts_router, prefix="/api")
@@ -179,15 +181,24 @@ app.include_router(setup_router, prefix="/api")
 async def startup_event():
     if os.environ.get("AUTO_MIGRATE", "true").lower() != "false":
         try:
-            from scripts.migrate_db import migrate_all
-            await run_in_threadpool(migrate_all)
+            from scripts.migrate_db import migrate_all, failures
+            db_manager.not_updated = set(failures(await run_in_threadpool(migrate_all)))
         except Exception as e:
-            logging.getLogger(__name__).error(f"Migrations BD au démarrage : {e}")
+            db_manager.not_updated = {"public"}
+            logging.getLogger(__name__).error(f"Mise à jour de la base au démarrage en échec : {e}")
+        if db_manager.not_updated:
+            logging.getLogger(__name__).critical(f"ACCÈS SUSPENDU, base non mise à jour : {', '.join(sorted(db_manager.not_updated))}")
+        if "public" in db_manager.not_updated:
+            return  # ni synchronisation, ni sauvegarde automatique, ni tâche de fond sur une base dans un état inconnu
     start_cloud_sync_scheduler()
     from services.remote_commands import start_worker as start_remote_commands
     start_remote_commands()
     from services.local_backup import start_scheduler as start_backup_scheduler
     start_backup_scheduler()
+    from services.local_https import start_renewal as start_https_renewal
+    start_https_renewal()
+    from services.two_factor import warn_admins_without_phone
+    await run_in_threadpool(warn_admins_without_phone)
 
 @app.on_event("shutdown")
 async def shutdown_event():

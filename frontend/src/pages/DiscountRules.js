@@ -265,7 +265,7 @@ const DiscountRules = () => {
     <Layout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Règles de Rabais</h1>
             <p className="text-slate-500">Configurez les rabais automatiques</p>
@@ -327,13 +327,13 @@ const DiscountRules = () => {
               return (
                 <Card key={rule.id} className={`transition-all ${rule.is_active ? '' : 'opacity-60'}`}>
                   <CardContent className="p-4">
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-start gap-4">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                      <div className="flex items-start gap-3 sm:gap-4 min-w-0">
                         <div className={`p-3 rounded-lg ${typeConfig.color.split(' ')[0]}`}>
                           <TypeIcon className={`w-6 h-6 ${typeConfig.color.split(' ')[1]}`} />
                         </div>
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-semibold text-slate-900">{rule.name}</h3>
                             {rule.is_active ? (
                               <Badge className="bg-emerald-100 text-emerald-700">Actif</Badge>
@@ -345,7 +345,7 @@ const DiscountRules = () => {
                             )}
                           </div>
                           <p className="text-sm text-slate-500 mt-1">{typeConfig.label}</p>
-                          <div className="flex items-center gap-4 mt-2">
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2">
                             <span className="font-semibold text-teal-600">
                               {rule.discount_type === 'percent' 
                                 ? `-${rule.discount_value}%`
@@ -364,7 +364,7 @@ const DiscountRules = () => {
                           )}
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center justify-end gap-2">
                         <Button 
                           variant="ghost" 
                           size="sm"

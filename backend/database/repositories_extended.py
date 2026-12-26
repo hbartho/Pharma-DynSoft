@@ -11,6 +11,7 @@ from datetime import datetime, timezone, date, timedelta
 import uuid
 
 from database.config import db_manager
+from services.quantities import to_qty
 from database.models_tenant import (
     Sale, SaleItem, Shift, ShiftSchedule, PendingSale, 
     Debt, Prescription, StockMovement, Supply, SupplyItem,
@@ -31,6 +32,7 @@ def _to_dict_shift(shift) -> Dict[str, Any]:
         "opening_amount": shift.opening_amount,
         "closing_amount": shift.closing_amount,
         "expected_amount": shift.expected_amount,
+        "closing_details": shift.closing_details,
         "started_at": shift.started_at.isoformat() if shift.started_at else None,
         "ended_at": shift.ended_at.isoformat() if shift.ended_at else None,
         "expires_at": shift.expires_at.isoformat() if shift.expires_at else None,
@@ -123,6 +125,7 @@ class ShiftRepository(BaseRepository):
             
             shift.closing_amount = float(closing_data.get('closing_amount', 0))
             shift.expected_amount = float(closing_data.get('expected_amount', 0))
+            shift.closing_details = closing_data.get('closing_details')
             shift.ended_at = datetime.now(timezone.utc)
             shift.is_active = False
             shift.closing_notes = closing_data.get('closing_notes')
@@ -467,7 +470,7 @@ class SaleRepository(BaseRepository):
             status = SaleStatus.COMPLETED
         
         sale = Sale(
-            id=uuid.uuid4(),
+            id=data.get('id') or uuid.uuid4(),
             sale_number=data.get('sale_number') or self.generate_sale_number(),
             subtotal=float(data.get('subtotal', data.get('total', 0))),
             discount=float(data.get('discount_amount', 0)),
@@ -494,8 +497,13 @@ class SaleRepository(BaseRepository):
                 product_id=uuid.UUID(item_data['product_id']) if isinstance(item_data['product_id'], str) else item_data['product_id'],
                 product_name=item_data.get('product_name', 'Produit inconnu'),
                 unit_price=float(item_data.get('unit_price', 0)),
-                quantity=int(item_data.get('quantity', 0)),
+                quantity=to_qty(item_data.get('quantity', 0)),
                 subtotal=float(item_data.get('subtotal', 0)),
+                discount_type=item_data.get('discount_type'),
+                discount_value=item_data.get('discount_value') or 0,
+                discount_amount=item_data.get('discount_amount') or 0,
+                discount_reason=item_data.get('discount_reason'),
+                final_subtotal=item_data.get('final_subtotal'),
             ))
         return sale
 
@@ -586,6 +594,8 @@ class SaleRepository(BaseRepository):
                     "unit_price": item.unit_price,
                     "quantity": item.quantity,
                     "subtotal": item.subtotal,
+                    "discount_amount": item.discount_amount or 0,
+                    "final_subtotal": item.final_subtotal if item.final_subtotal is not None else item.subtotal,
                 }
                 for item in sale.items
             ]
@@ -894,8 +904,8 @@ class StockMovementRepository(BaseRepository):
                 id=uuid.uuid4(),
                 product_id=uuid.UUID(data['product_id']) if isinstance(data['product_id'], str) else data['product_id'],
                 movement_type=movement_type,
-                quantity=int(data['quantity']),
-                stock_after=int(data['stock_after']),
+                quantity=to_qty(data['quantity']),
+                stock_after=to_qty(data['stock_after']),
                 reference_type=data.get('reference_type'),
                 reference_id=uuid.UUID(data['reference_id']) if data.get('reference_id') else None,
                 agent_code=data.get('agent_code'),

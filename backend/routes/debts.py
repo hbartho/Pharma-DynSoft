@@ -274,7 +274,7 @@ if DATABASE_TYPE == "postgresql":
                         if payment_type == 'write_off':
                             written_off_this_period += payment_amount
                             written_off_count += 1
-                        else:
+                        elif payment_type != 'return':
                             # C'est un paiement normal
                             collected_this_period += payment_amount
             
@@ -336,45 +336,27 @@ if DATABASE_TYPE == "postgresql":
         overdue_threshold_date = now - relativedelta(days=debt_overdue_days)
         
         with get_session() as session:
+            late = or_(
+                # Cas 1: due_date définie et dépassée
+                and_(DebtModel.due_date != None, DebtModel.due_date < today),
+                # Cas 2: pas de due_date mais créée il y a plus de X jours
+                and_(DebtModel.due_date == None, DebtModel.created_at < overdue_threshold_date)
+            )
+            # Une seule requête pour tous les clients
+            totals = {row[0]: row[1:] for row in session.query(
+                DebtModel.customer_id,
+                func.sum(DebtModel.remaining_amount),
+                func.count(DebtModel.id),
+                func.coalesce(func.sum(DebtModel.remaining_amount).filter(late), 0),
+                func.count(DebtModel.id).filter(late),
+            ).filter(
+                DebtModel.status.in_([DebtStatus.PENDING, DebtStatus.PARTIAL]),
+                DebtModel.remaining_amount >= 1
+            ).group_by(DebtModel.customer_id)}
+            
             result = []
             for customer in customers:
-                customer_uuid = uuid.UUID(customer['id'])
-                
-                # Calculer la dette totale
-                debt_total = session.query(func.sum(DebtModel.remaining_amount)).filter(
-                    DebtModel.customer_id == customer_uuid,
-                    DebtModel.status.in_([DebtStatus.PENDING, DebtStatus.PARTIAL]),
-                    DebtModel.remaining_amount >= 1
-                ).scalar() or 0
-                
-                debt_count = session.query(func.count(DebtModel.id)).filter(
-                    DebtModel.customer_id == customer_uuid,
-                    DebtModel.status.in_([DebtStatus.PENDING, DebtStatus.PARTIAL]),
-                    DebtModel.remaining_amount >= 1
-                ).scalar() or 0
-                
-                # Calculer les dettes en retard pour ce client
-                overdue_amount = session.query(func.sum(DebtModel.remaining_amount)).filter(
-                    DebtModel.customer_id == customer_uuid,
-                    DebtModel.status.in_([DebtStatus.PENDING, DebtStatus.PARTIAL]),
-                    DebtModel.remaining_amount >= 1,
-                    or_(
-                        # Cas 1: due_date définie et dépassée
-                        and_(DebtModel.due_date != None, DebtModel.due_date < today),
-                        # Cas 2: pas de due_date mais créée il y a plus de X jours
-                        and_(DebtModel.due_date == None, DebtModel.created_at < overdue_threshold_date)
-                    )
-                ).scalar() or 0
-                
-                overdue_count = session.query(func.count(DebtModel.id)).filter(
-                    DebtModel.customer_id == customer_uuid,
-                    DebtModel.status.in_([DebtStatus.PENDING, DebtStatus.PARTIAL]),
-                    DebtModel.remaining_amount >= 1,
-                    or_(
-                        and_(DebtModel.due_date != None, DebtModel.due_date < today),
-                        and_(DebtModel.due_date == None, DebtModel.created_at < overdue_threshold_date)
-                    )
-                ).scalar() or 0
+                debt_total, debt_count, overdue_amount, overdue_count = totals.get(uuid.UUID(customer['id']), (0, 0, 0, 0))
                 
                 # Filtrer les clients avec dette < 1 GNF (éviter les erreurs d'arrondi)
                 if only_with_debt and debt_total < 1:
@@ -510,7 +492,7 @@ if DATABASE_TYPE == "postgresql":
                 raise HTTPException(status_code=400, detail=f"Le montant ne peut pas dépasser {debt.remaining_amount}")
             
             # Ajouter le paiement à l'historique
-            payments = debt.payments or []
+            payments = list(debt.payments or [])  # nouvelle liste : sans elle, SQLAlchemy ne voit pas l'ajout et le paiement disparaît de l'historique
             new_payment = {
                 "id": str(uuid.uuid4()),
                 "amount": payment_data.amount,
@@ -523,7 +505,7 @@ if DATABASE_TYPE == "postgresql":
             payments.append(new_payment)
             
             # Mettre à jour la dette
-            new_remaining = debt.remaining_amount - payment_data.amount
+            new_remaining = round(debt.remaining_amount - payment_data.amount, 2)
             new_status = DebtStatus.PAID if new_remaining <= 0 else DebtStatus.PARTIAL
             
             debt.remaining_amount = max(0, new_remaining)
@@ -647,7 +629,7 @@ if DATABASE_TYPE == "postgresql":
                     "created_by": current_user.get("employee_code", "N/A")
                 })
                 
-                new_remaining = debt.remaining_amount - amount_to_apply
+                new_remaining = round(debt.remaining_amount - amount_to_apply, 2)
                 new_status = DebtStatus.PAID if new_remaining <= 0 else DebtStatus.PARTIAL
                 
                 debt.remaining_amount = max(0, new_remaining)
@@ -748,7 +730,7 @@ if DATABASE_TYPE == "postgresql":
                         'payment_details': payment.get('payment_details') or payment.get('details', {}),
                         'notes': payment.get('notes', ''),
                         'created_at': payment_date,
-                        'transaction_type': payment.get('transaction_type', 'payment'),
+                        'transaction_type': payment.get('transaction_type') or payment.get('type') or 'payment',
                     }
                     
                     # Chercher le nom de l'utilisateur qui a créé le paiement

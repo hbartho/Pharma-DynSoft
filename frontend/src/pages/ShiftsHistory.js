@@ -34,6 +34,7 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { useSettingsQuery } from '../hooks/useSettings';
 import { usePaymentMethods } from '../hooks/usePaymentMethods';
 import { printShiftReceipt } from '../lib/receipt';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const ShiftsHistory = () => {
   const confirm = useConfirm();
@@ -201,9 +202,9 @@ const ShiftsHistory = () => {
     <Layout>
       <div className="space-y-6" data-testid="shifts-history-page">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-4xl font-bold text-slate-900 mb-2" style={{ fontFamily: 'Manrope, sans-serif' }}>
+            <h1 className="text-2xl sm:text-4xl font-bold text-slate-900 mb-2" style={{ fontFamily: 'Manrope, sans-serif' }}>
               Historique des Shifts
             </h1>
             <p className="text-slate-600" style={{ fontFamily: 'Inter, sans-serif' }}>
@@ -446,7 +447,7 @@ const ShiftsHistory = () => {
             <SkeletonTable rows={8} columns={8} />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <ResponsiveTable className="w-full">
                 <thead className="bg-slate-50 border-b border-slate-200">
                   <tr>
                     <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Date</th>
@@ -569,7 +570,7 @@ const ShiftsHistory = () => {
                     </tr>
                   )}
                 </tbody>
-              </table>
+              </ResponsiveTable>
             </div>
           )}
           
@@ -687,13 +688,25 @@ const ShiftsHistory = () => {
                   </div>
                 )}
                 <div className="flex justify-between items-center p-3 bg-slate-100 rounded-lg border-2 border-slate-300">
-                  <span className="font-medium text-slate-700">Montant attendu</span>
+                  <span className="font-medium text-slate-700">{shiftDetails.expected_by_method ? 'Espèces attendues' : 'Montant attendu (tous moyens confondus)'}</span>
                   <span className="font-bold text-lg">{formatAmount(shiftDetails.expected_closing_amount)}</span>
                 </div>
                 <div className="flex justify-between items-center p-3 bg-slate-100 rounded-lg">
-                  <span className="text-slate-600">Montant compté</span>
+                  <span className="text-slate-600">{shiftDetails.expected_by_method ? 'Espèces comptées' : 'Montant compté'}</span>
                   <span className="font-semibold">{formatAmount(shiftDetails.actual_closing_amount)}</span>
                 </div>
+                {(shiftDetails.expected_by_method || []).filter((e) => e.method !== 'cash').map((e) => {
+                  const gap = e.counted != null ? e.counted - e.expected : 0;
+                  return (
+                    <div key={e.method} className="flex justify-between items-center px-3 py-2 text-sm bg-slate-50 rounded-lg" data-testid={`shift-method-${e.method}`}>
+                      <span className="text-slate-600">{paymentLabel(e.method) || e.method}</span>
+                      <span className="text-right">
+                        attendu {formatAmount(e.expected)}
+                        {e.counted != null && <span className={Math.abs(gap) > 0.01 ? 'font-semibold text-red-700' : 'text-slate-500'}> · relevé {formatAmount(e.counted)}</span>}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
               
               {/* Écart */}

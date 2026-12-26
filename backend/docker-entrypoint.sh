@@ -40,8 +40,21 @@ if [ "$LOCAL_SERVER" = "1" ] || [ -n "$TENANT_SCHEMA" ]; then
   fi
 fi
 
+# Certificat HTTPS du réseau local (créé si LAN_HOSTS est renseigné, renouvelé avant expiration)
+if [ "$LOCAL_SERVER" = "1" ]; then
+  python scripts/certificat_local.py || true
+fi
+
+# Base non mise à jour : l'application ne travaille pas dessus. Un message clair est affiché à la place, les données ne bougent pas.
+preparer_base() {
+  CODE=0
+  python scripts/init_local_db.py || CODE=$?
+  if [ "$CODE" = "3" ]; then exec python scripts/arret_mise_a_jour.py; fi
+  [ "$CODE" = "0" ] || exit "$CODE"
+}
+
 # Tables du schéma public (dont local_settings)
-python scripts/init_local_db.py
+preparer_base
 
 # Paramètres de démarrage lus en base (TENANT_SCHEMA, UVICORN_WORKERS). Jeton validé sur le cloud : les valeurs non vides du .env remplacent la base.
 eval "$(python scripts/local_install.py env)"
@@ -57,7 +70,7 @@ fi
 
 if [ "$DYNPHARMA_INSTALLED" = "1" ] || [ "$LOCAL_SERVER" != "1" ]; then
   if [ -n "$TENANT_SCHEMA" ]; then
-    python scripts/init_local_db.py   # schéma du commerce (migrations) maintenant que TENANT_SCHEMA est connu
+    preparer_base   # schéma du commerce (migrations) maintenant que TENANT_SCHEMA est connu
   fi
   python scripts/local_install.py finalize
   if [ "$CLOUD_IMPORT_ON_START" = "1" ]; then

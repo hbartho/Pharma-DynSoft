@@ -10,6 +10,7 @@ import { Textarea } from '../ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { apiError, formatGNF, CLAIM_STATUS, StatusBadge } from './common';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString('fr-FR') : '—');
 
@@ -67,7 +68,7 @@ export const ClaimsTab = ({ insurers }) => {
         </Select>
       </div>
       <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
-        <table className="w-full text-sm">
+        <ResponsiveTable className="w-full text-sm">
           <thead className="bg-slate-50 text-slate-600">
             <tr>
               <th className="text-left px-4 py-3 font-medium">Date</th>
@@ -102,7 +103,7 @@ export const ClaimsTab = ({ insurers }) => {
                 </tr>
               ))}
           </tbody>
-        </table>
+        </ResponsiveTable>
       </div>
       {data?.pages > 1 && (
         <div className="flex justify-end items-center gap-2 text-sm">

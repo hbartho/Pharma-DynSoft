@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import api from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
@@ -12,6 +13,7 @@ import { KeyRound, Loader2 } from 'lucide-react';
 export const ChangePasswordDialog = ({ open, onOpenChange }) => {
   const [form, setForm] = useState({ current: '', next: '', confirm: '' });
   const [saving, setSaving] = useState(false);
+  const { replaceToken } = useAuth();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -19,17 +21,18 @@ export const ChangePasswordDialog = ({ open, onOpenChange }) => {
       toast.error('Les deux nouveaux mots de passe ne correspondent pas');
       return;
     }
-    if (form.next.length < 6) {
-      toast.error('Le nouveau mot de passe doit contenir au moins 6 caractères');
+    if (form.next.length < 8) {
+      toast.error('Le nouveau mot de passe doit contenir au moins 8 caractères');
       return;
     }
     setSaving(true);
     try {
-      await api.put('/auth/change-password', {
+      const { data } = await api.put('/auth/change-password', {
         current_password: form.current,
         new_password: form.next,
       });
-      toast.success('Mot de passe mis à jour avec succès');
+      await replaceToken(data.access_token);
+      toast.success(data.message);
       setForm({ current: '', next: '', confirm: '' });
       onOpenChange(false);
     } catch (err) {
@@ -57,12 +60,12 @@ export const ChangePasswordDialog = ({ open, onOpenChange }) => {
             <Input id="cp-current" type="password" value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} required data-testid="cp-current-input" />
           </div>
           <div>
-            <Label htmlFor="cp-new">Nouveau mot de passe (min. 6 caractères)</Label>
-            <Input id="cp-new" type="password" value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} required minLength={6} data-testid="cp-new-input" />
+            <Label htmlFor="cp-new">Nouveau mot de passe (min. 8 caractères)</Label>
+            <Input id="cp-new" type="password" value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} required minLength={8} data-testid="cp-new-input" />
           </div>
           <div>
             <Label htmlFor="cp-confirm">Confirmer le nouveau mot de passe</Label>
-            <Input id="cp-confirm" type="password" value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} required minLength={6} data-testid="cp-confirm-input" />
+            <Input id="cp-confirm" type="password" value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} required minLength={8} data-testid="cp-confirm-input" />
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>

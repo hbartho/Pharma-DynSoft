@@ -67,7 +67,7 @@ export function useCloseShift() {
       queryClient.invalidateQueries({ queryKey: ['shiftsHistory'] });
       
       if (data.has_shortage) {
-        toast.warning('Shift clôturé avec un manque de caisse', {
+        toast.warning('Shift clôturé avec un manque', {
           description: 'Le manque et votre explication ont été enregistrés'
         });
       } else {

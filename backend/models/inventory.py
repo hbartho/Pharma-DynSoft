@@ -10,9 +10,9 @@ class InventoryItem(BaseModel):
     product_name: str
     barcode: Optional[str] = None
     category_name: Optional[str] = None
-    theoretical_quantity: int = 0  # Stock théorique (système)
-    actual_quantity: Optional[int] = None  # Stock réel (compté)
-    discrepancy: Optional[int] = None  # Écart (réel - théorique)
+    theoretical_quantity: float = 0  # Stock théorique (système)
+    actual_quantity: Optional[float] = None  # Stock réel (compté)
+    discrepancy: Optional[float] = None  # Écart (réel - théorique)
     discrepancy_value: Optional[float] = None  # Valeur de l'écart en GNF
     unit_cost: float = 0  # Prix unitaire pour calcul valeur
     note: Optional[str] = None  # Note explicative pour l'écart
@@ -30,7 +30,7 @@ class InventorySessionCreate(BaseModel):
 
 class InventoryItemUpdate(BaseModel):
     """Mise à jour d'un article d'inventaire"""
-    actual_quantity: int = Field(..., ge=0)
+    actual_quantity: Optional[float] = Field(None, ge=0, allow_inf_nan=False)  # absent : seule la note change, le comptage est conservé
     note: Optional[str] = None
 
 
@@ -47,8 +47,8 @@ class InventorySession(BaseModel):
     total_products: int = 0
     counted_products: int = 0
     products_with_discrepancy: int = 0
-    total_positive_discrepancy: int = 0  # Excédents
-    total_negative_discrepancy: int = 0  # Manques
+    total_positive_discrepancy: float = 0  # Excédents
+    total_negative_discrepancy: float = 0  # Manques
     total_discrepancy_value: float = 0  # Valeur totale des écarts
     
     # Articles

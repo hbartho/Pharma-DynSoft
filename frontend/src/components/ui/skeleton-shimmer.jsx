@@ -68,7 +68,7 @@ function SkeletonTableRow({ columns = 5, className, ...props }) {
   return (
     <tr className={cn("border-b border-slate-100", className)} {...props}>
       {Array.from({ length: columns }).map((_, index) => (
-        <td key={index} className="px-6 py-4">
+        <td key={index} className="px-2 sm:px-6 py-4">
           <SkeletonShimmer className="h-4 w-full max-w-[120px]" />
         </td>
       ))}
@@ -84,7 +84,7 @@ function SkeletonTable({ rows = 5, columns = 5, className, ...props }) {
     <div className={cn("bg-white rounded-2xl border border-slate-200 overflow-hidden", className)} {...props}>
       {/* Header */}
       <div className="bg-slate-50 border-b border-slate-200 px-6 py-4">
-        <div className="flex gap-6">
+        <div className="flex gap-6 overflow-hidden">
           {Array.from({ length: columns }).map((_, index) => (
             <SkeletonShimmer key={index} className="h-4 w-24" />
           ))}
@@ -208,20 +208,20 @@ function SkeletonSalesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <SkeletonShimmer className="h-10 w-32 mb-2" />
           <SkeletonShimmer className="h-4 w-48" />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <SkeletonShimmer className="h-10 w-28 rounded-full" />
           <SkeletonShimmer className="h-10 w-36 rounded-full" />
         </div>
       </div>
       
       {/* Search */}
-      <div className="flex gap-3">
-        <SkeletonShimmer className="h-10 flex-1 rounded-lg" />
+      <div className="flex flex-wrap gap-3">
+        <SkeletonShimmer className="h-10 flex-1 basis-full sm:basis-0 rounded-lg" />
         <SkeletonShimmer className="h-10 w-48 rounded-lg" />
       </div>
       
@@ -238,7 +238,7 @@ function SkeletonSuppliesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <SkeletonShimmer className="h-10 w-56 mb-2" />
           <SkeletonShimmer className="h-4 w-64" />
@@ -247,8 +247,8 @@ function SkeletonSuppliesPage() {
       </div>
       
       {/* Filters */}
-      <div className="flex gap-3">
-        <SkeletonShimmer className="h-10 flex-1 rounded-lg" />
+      <div className="flex flex-wrap gap-3">
+        <SkeletonShimmer className="h-10 flex-1 basis-full sm:basis-0 rounded-lg" />
         <SkeletonShimmer className="h-10 w-40 rounded-lg" />
       </div>
       
@@ -265,12 +265,12 @@ function SkeletonProductsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <SkeletonShimmer className="h-10 w-36 mb-2" />
           <SkeletonShimmer className="h-4 w-56" />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <SkeletonShimmer className="h-10 w-32 rounded-full" />
           <SkeletonShimmer className="h-10 w-28 rounded-full" />
           <SkeletonShimmer className="h-10 w-36 rounded-full" />
@@ -278,8 +278,8 @@ function SkeletonProductsPage() {
       </div>
       
       {/* Filters */}
-      <div className="flex gap-3">
-        <SkeletonShimmer className="h-10 flex-1 rounded-lg" />
+      <div className="flex flex-wrap gap-3">
+        <SkeletonShimmer className="h-10 flex-1 basis-full sm:basis-0 rounded-lg" />
         <SkeletonShimmer className="h-10 w-44 rounded-lg" />
         <SkeletonShimmer className="h-10 w-36 rounded-lg" />
       </div>

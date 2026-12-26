@@ -230,8 +230,8 @@ const Users = () => {
   const handleResetPasswordConfirm = () => {
     if (!userToResetPassword || !newPassword) return;
     
-    if (newPassword.length < 6) {
-      toast.error('Le mot de passe doit contenir au moins 6 caractères');
+    if (newPassword.length < 8) {
+      toast.error('Le mot de passe doit contenir au moins 8 caractères');
       return;
     }
     
@@ -394,13 +394,13 @@ const Users = () => {
                   className={`p-5 rounded-xl bg-white border ${isCurrentUser ? 'border-teal-300 ring-2 ring-teal-100' : 'border-slate-100'} ${!isActive ? 'opacity-60 bg-slate-50' : ''} hover:border-teal-200 hover:shadow-sm transition-all`}
                 >
                   {/* Header */}
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="flex items-start gap-3">
+                  <div className="flex items-start justify-between gap-2 mb-4">
+                    <div className="flex items-start gap-3 min-w-0">
                       <div className={`p-2.5 rounded-xl ${roleInfo.color}`}>
                         <Icon className="w-5 h-5" strokeWidth={1.5} />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <h3 className="font-semibold text-lg text-slate-900 truncate" style={{ fontFamily: 'Manrope, sans-serif' }}>
+                        <h3 className="font-semibold text-lg leading-snug text-slate-900 break-words" style={{ fontFamily: 'Manrope, sans-serif' }}>
                           {fullName}
                           {isCurrentUser && (
                             <span className="ml-2 text-xs font-normal text-teal-600 bg-teal-50 px-2 py-0.5 rounded-full">(Vous)</span>
@@ -412,7 +412,7 @@ const Users = () => {
                         </div>
                       </div>
                     </div>
-                    <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
+                    <div className={`flex shrink-0 items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
                       {isActive ? <UserCheck className="w-3.5 h-3.5" /> : <UserX className="w-3.5 h-3.5" />}
                       {isActive ? 'Actif' : 'Inactif'}
                     </div>
@@ -445,7 +445,7 @@ const Users = () => {
                   </div>
 
                   {/* Actions */}
-                  <div className="flex gap-2 pt-3 border-t border-slate-100">
+                  <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
                     <Button
                       variant="outline"
                       size="sm"
@@ -637,7 +637,7 @@ const Users = () => {
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-                <p className="text-xs text-slate-500 mt-1">Minimum 6 caractères</p>
+                <p className="text-xs text-slate-500 mt-1">Minimum 8 caractères</p>
               </div>
             )}
             </>)}
@@ -782,7 +782,7 @@ const Users = () => {
                   {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-              <p className="text-xs text-slate-500 mt-1">Minimum 6 caractères</p>
+              <p className="text-xs text-slate-500 mt-1">Minimum 8 caractères</p>
             </div>
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
               <Button 
@@ -798,7 +798,7 @@ const Users = () => {
               </Button>
               <Button 
                 onClick={handleResetPasswordConfirm}
-                disabled={!newPassword || newPassword.length < 6 || resetPassword.isPending}
+                disabled={!newPassword || newPassword.length < 8 || resetPassword.isPending}
                 className="bg-amber-600 hover:bg-amber-700"
               >
                 {resetPassword.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}

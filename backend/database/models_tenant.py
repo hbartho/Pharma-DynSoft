@@ -423,7 +423,8 @@ class Shift(Base, UUIDMixin, TimestampMixin):
     # Montants
     opening_amount = Column(Float, nullable=False)
     closing_amount = Column(Float, nullable=True)
-    expected_amount = Column(Float, nullable=True)
+    expected_amount = Column(Float, nullable=True)  # espèces attendues (tous moyens confondus si closing_details est vide)
+    closing_details = Column(JSON, nullable=True)  # clôture : [{method, expected, counted}], counted vide si non relevé
     
     # Dates
     started_at = Column(DateTime(timezone=True), nullable=False)

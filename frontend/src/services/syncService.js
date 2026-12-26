@@ -1,9 +1,7 @@
 import api from './api';
+import { flushOfflineQueue, ENDPOINTS as API_ENDPOINTS } from './offlineQueue';
 import {
-  getLocalChanges,
   getPendingChanges,
-  updateChangeStatus,
-  clearSyncedChanges,
   addItem,
   bulkAddItems,
   clearStore,
@@ -19,9 +17,11 @@ import {
 
 // Sync configuration
 const SYNC_INTERVAL = 15 * 60 * 1000; // 15 minutes
-const MAX_RETRY_COUNT = 3;
+const QUEUE_INTERVAL = 60 * 1000; // file hors ligne : nouvel essai chaque minute, même si le navigateur se croit resté en ligne
 
 let syncIntervalId = null;
+let queueIntervalId = null;
+let firstSyncTimeoutId = null;
 let syncInProgress = false;
 let syncListeners = [];
 
@@ -38,104 +38,6 @@ export const addSyncListener = (callback) => {
 
 const notifyListeners = (event) => {
   syncListeners.forEach(cb => cb(event));
-};
-
-// ============================================
-// API Endpoint Mapping
-// ============================================
-
-const API_ENDPOINTS = {
-  products: '/products',
-  categories: '/categories',
-  customers: '/customers',
-  suppliers: '/suppliers',
-  prescriptions: '/prescriptions',
-  sales: '/sales',
-  supplies: '/supplies',
-  returns: '/returns',
-  units: '/units',
-  settings: '/settings'
-};
-
-// ============================================
-// Push Local Changes to Server
-// ============================================
-
-const pushChange = async (change) => {
-  const { type, action, payload } = change;
-  const endpoint = API_ENDPOINTS[type];
-  
-  if (!endpoint) {
-    console.warn(`No endpoint configured for type: ${type}`);
-    return { success: false, error: 'Unknown type' };
-  }
-  
-  try {
-    let response;
-    
-    switch (action) {
-      case 'create':
-        response = await api.post(endpoint, payload);
-        break;
-      case 'update':
-        response = await api.put(`${endpoint}/${payload.id}`, payload);
-        break;
-      case 'delete':
-        response = await api.delete(`${endpoint}/${payload.id}`);
-        break;
-      default:
-        return { success: false, error: `Unknown action: ${action}` };
-    }
-    
-    return { success: true, data: response.data };
-  } catch (error) {
-    const errorMessage = error.response?.data?.detail || error.message;
-    console.error(`Failed to push ${action} ${type}:`, errorMessage);
-    return { success: false, error: errorMessage };
-  }
-};
-
-const pushAllChanges = async (onProgress = null) => {
-  const pendingChanges = await getPendingChanges();
-  
-  if (pendingChanges.length === 0) {
-    return { pushed: 0, failed: 0, errors: [] };
-  }
-  
-  let pushed = 0;
-  let failed = 0;
-  const errors = [];
-  
-  for (let i = 0; i < pendingChanges.length; i++) {
-    const change = pendingChanges[i];
-    
-    // Skip if max retries exceeded
-    if (change.retryCount >= MAX_RETRY_COUNT) {
-      continue;
-    }
-    
-    await updateChangeStatus(change.id, 'syncing');
-    
-    if (onProgress) {
-      onProgress({ current: i + 1, total: pendingChanges.length, change });
-    }
-    
-    const result = await pushChange(change);
-    
-    if (result.success) {
-      await updateChangeStatus(change.id, 'synced');
-      pushed++;
-    } else {
-      await updateChangeStatus(change.id, 'error', result.error);
-      failed++;
-      errors.push({ change, error: result.error });
-    }
-  }
-  
-  // Clean up synced changes
-  await clearSyncedChanges();
-  
-  return { pushed, failed, errors };
 };
 
 // ============================================
@@ -168,6 +70,12 @@ const pullCollection = async (storeName, forceFullSync = false) => {
     
     return { success: true, count: 0 };
   } catch (error) {
+    if (error.response?.status === 403 && String(error.response.data?.detail || '').startsWith('Accès refusé')) {
+      // Page non accordée à ce compte : on retire aussi ce qu'un autre compte aurait laissé sur ce poste
+      const unsynced = await getUnsyncedItems(storeName);
+      if (!unsynced.length) await clearStore(storeName);
+      return { success: true, count: 0, forbidden: true };
+    }
     console.error(`Failed to pull ${storeName}:`, error.message);
     return { success: false, count: 0, error: error.message };
   }
@@ -237,9 +145,12 @@ export const syncData = async (options = {}) => {
       notifyListeners({ type: 'push_start' });
     }
     
-    const pushResults = await pushAllChanges((progress) => {
-      notifyListeners({ type: 'push_progress', ...progress });
-      if (onProgress) onProgress({ phase: 'push', ...progress });
+    const pushResults = await flushOfflineQueue({
+      retryErrors: true,
+      onProgress: (progress) => {
+        notifyListeners({ type: 'push_progress', ...progress });
+        if (onProgress) onProgress({ phase: 'push', ...progress });
+      },
     });
     
     if (!silent) {
@@ -271,6 +182,7 @@ export const syncData = async (options = {}) => {
       duration,
       pushed: pushResults.pushed,
       pushFailed: pushResults.failed,
+      pushWaiting: pushResults.waiting,
       pulled: pullResults.totalPulled,
       timestamp: new Date().toISOString()
     };
@@ -301,6 +213,12 @@ export const syncData = async (options = {}) => {
 // Auto Sync (every 15 minutes)
 // ============================================
 
+const sendQueueIfNeeded = async () => {
+  if (!navigator.onLine || syncInProgress || (await getPendingChanges()).length === 0) return;
+  const { pushed } = await flushOfflineQueue();
+  if (pushed > 0) notifyListeners({ type: 'queue_sent', pushed });
+};
+
 export const startAutoSync = () => {
   if (syncIntervalId) {
     console.log('Auto sync already running');
@@ -310,7 +228,7 @@ export const startAutoSync = () => {
   console.log(`Starting auto sync every ${SYNC_INTERVAL / 60000} minutes`);
   
   // Initial sync after 30 seconds
-  setTimeout(async () => {
+  firstSyncTimeoutId = setTimeout(async () => {
     if (navigator.onLine) {
       await syncData({ silent: true });
     }
@@ -323,6 +241,8 @@ export const startAutoSync = () => {
       await syncData({ silent: true });
     }
   }, SYNC_INTERVAL);
+
+  queueIntervalId = setInterval(sendQueueIfNeeded, QUEUE_INTERVAL);
   
   return syncIntervalId;
 };
@@ -330,7 +250,11 @@ export const startAutoSync = () => {
 export const stopAutoSync = () => {
   if (syncIntervalId) {
     clearInterval(syncIntervalId);
+    clearInterval(queueIntervalId);
+    clearTimeout(firstSyncTimeoutId);
     syncIntervalId = null;
+    queueIntervalId = null;
+    firstSyncTimeoutId = null;
     console.log('Auto sync stopped');
   }
 };

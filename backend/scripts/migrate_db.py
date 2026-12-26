@@ -24,6 +24,9 @@ logger = logging.getLogger(__name__)
 MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "migrations")
 
 
+MIGRATION_LOCK_KEY = 72402  # les processus du serveur démarrent ensemble : un seul met la base à jour à la fois
+
+
 def _config(kind: str, connection, schema: str) -> Config:
     cfg = Config()
     cfg.set_main_option("script_location", os.path.join(MIGRATIONS_DIR, kind))
@@ -64,14 +67,22 @@ def ensure_tenant_schema(schema: str):
 
 
 def migrate_all(include_tenants: bool = True) -> dict:
-    """Met à jour public (maître + tenant) et tous les schémas de pharmacies. Idempotent."""
-    from database.models_master import Tenant
+    """Met à jour public (maître + tenant) et tous les schémas de pharmacies. Idempotent.
+
+    Une erreur sur public remonte à l'appelant ; celle d'une pharmacie est rendue dans le résultat (« error: … »)."""
+    with _base_engine().connect() as lock:
+        lock.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": MIGRATION_LOCK_KEY})  # rendu à la fermeture de la connexion
+        return _migrate_all(include_tenants)
+
+
+def _migrate_all(include_tenants: bool) -> dict:
     engine = _base_engine()
     results = {}
     Base.metadata.create_all(engine, checkfirst=True)  # tables maîtres + tenant dans public
     results["public/master"] = migrate_schema("master", "public")
     results["public/tenant"] = migrate_schema("tenant", "public")
     if include_tenants:
+        from database.models_master import Tenant
         with db_manager.get_master_session() as session:
             schemas = sorted({t.database_name for t in session.query(Tenant).all() if t.database_name and t.database_name != "public"})
         for schema in schemas:
@@ -84,10 +95,15 @@ def migrate_all(include_tenants: bool = True) -> dict:
     return results
 
 
+def failures(results: dict) -> dict:
+    return {schema: r[len("error: "):] for schema, r in results.items() if str(r).startswith("error: ")}
+
+
 if __name__ == "__main__":
     import sys
     from dotenv import load_dotenv
     load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))
-    for k, v in migrate_all().items():
+    outcome = migrate_all()
+    for k, v in outcome.items():
         print(f"{k:28} {v}")
-    sys.exit(0)
+    sys.exit(1 if failures(outcome) else 0)

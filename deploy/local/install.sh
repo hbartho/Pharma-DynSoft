@@ -82,12 +82,18 @@ for c in $(docker ps --format '{{.ID}} {{.Ports}}' | grep ":${PORT}->" | awk '{p
   fi
 done
 echo "Remplacement de l'ancienne version et démarrage (import du commerce compris)..."
+./activer-https.sh preparer || true
 docker compose up -d --force-recreate --remove-orphans
 
 echo
 echo "Attente du démarrage du backend..."
 for i in $(seq 1 120); do
   docker compose exec -T backend curl -fsS http://localhost:8001/health >/dev/null 2>&1 && break
+  if docker compose exec -T backend curl -s http://localhost:8001/health 2>/dev/null | grep -q '"maintenance"'; then
+    docker compose logs --no-color --tail 40 backend
+    echo "MISE À JOUR DE LA BASE EN ÉCHEC : le serveur est arrêté pour protéger les données, qui n'ont pas été modifiées. Envoyez les lignes ci-dessus à DynSoft."
+    exit 1
+  fi
   sleep 5
 done
 
@@ -97,6 +103,7 @@ if [ "$(curl -fsS "http://localhost:${PORT}/version.txt" 2>/dev/null)" != "$APP_
 fi
 echo "Nouvelle version en service (construction $APP_BUILD)."
 
+./activer-https.sh apres-install || true
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo
 if [ -n "$(installed)" ]; then
@@ -111,6 +118,6 @@ else
   echo "  → Corrigez le .env puis relancez ./install.sh."
 fi
 echo "  Sur ce PC        : http://localhost:${PORT}"
-[ -n "$IP" ] && echo "  Depuis un autre poste du réseau : http://${IP}:${PORT}"
+[ -n "$IP" ] && echo "  Depuis un autre poste, sans certificat (mots de passe en clair) : http://${IP}:${PORT}"
 echo
 echo "Journal backend : docker compose logs -f backend"

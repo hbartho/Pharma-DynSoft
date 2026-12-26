@@ -16,6 +16,7 @@ router = APIRouter(prefix="/stock", tags=["Stock"])
 DATABASE_TYPE = os.environ.get("DB_TYPE", "postgresql")
 from database.tenant_context import get_current_tenant
 from services.pricing import estimate_purchase_price
+from services.quantities import num_qty, to_qty
 
 
 if DATABASE_TYPE == "postgresql":
@@ -66,7 +67,7 @@ if DATABASE_TYPE == "postgresql":
     def create_stock_movement(
         product_id: str,
         movement_type: str,
-        movement_quantity: int,
+        movement_quantity: float,
         agent_code: str,
         reference_type: str = None,
         reference_id: str = None,
@@ -85,12 +86,17 @@ if DATABASE_TYPE == "postgresql":
                 raise HTTPException(status_code=404, detail="Produit non trouvé")
             
             # Calculer le nouveau stock (ligne produit verrouillée)
-            old_stock = product.stock or 0
+            movement_quantity = to_qty(movement_quantity)
+            if movement_quantity == 0:
+                raise HTTPException(status_code=400, detail="Quantité invalide")
+            if not product.sold_by_weight and movement_quantity != int(movement_quantity):
+                raise HTTPException(status_code=400, detail=f"{product.name} se vend à l'unité : la quantité doit être un nombre entier")
+            old_stock = to_qty(product.stock or 0)
             
             if movement_type.upper() in ["IN", "RETURN"]:
-                new_stock = old_stock + abs(movement_quantity)
+                new_stock = to_qty(old_stock + abs(movement_quantity))
             else:
-                new_stock = old_stock - abs(movement_quantity)
+                new_stock = to_qty(old_stock - abs(movement_quantity))
             
             if new_stock < 0:
                 raise HTTPException(status_code=400, detail="Stock insuffisant")
@@ -175,9 +181,9 @@ if DATABASE_TYPE == "postgresql":
             offset = (page - 1) * limit
             movements_orm = query.offset(offset).limit(limit).all()
             
-            # Récupérer les noms des produits
-            product_repo = ProductRepository()
-            products = {str(p['id']): p['name'] for p in product_repo.get_all()}
+            # Récupérer les noms des produits de la page
+            products = {str(pid): name for pid, name in session.query(Product.id, Product.name).filter(
+                Product.id.in_({m.product_id for m in movements_orm}))}
             
             # Mapping des types de référence vers labels
             reference_labels = {
@@ -220,9 +226,12 @@ if DATABASE_TYPE == "postgresql":
             ]
             
             # Calculer les stats globales
-            all_movements = session.query(StockMovementModel).all()
-            total_in = sum(m.quantity for m in all_movements if m.quantity > 0)
-            total_out = sum(abs(m.quantity) for m in all_movements if m.quantity < 0)
+            quantity = StockMovementModel.quantity
+            total_movements, total_in, total_out = session.query(
+                func.count(StockMovementModel.id),
+                func.coalesce(func.sum(quantity).filter(quantity > 0), 0),
+                func.coalesce(-func.sum(quantity).filter(quantity < 0), 0),
+            ).one()
             
             pages = (total + limit - 1) // limit if total > 0 else 1
             
@@ -235,10 +244,10 @@ if DATABASE_TYPE == "postgresql":
                 "has_next": page < pages,
                 "has_prev": page > 1,
                 "stats": {
-                    "total_movements": len(all_movements),
-                    "total_in": total_in,
-                    "total_out": total_out,
-                    "net_balance": total_in - total_out
+                    "total_movements": total_movements,
+                    "total_in": num_qty(total_in),
+                    "total_out": num_qty(total_out),
+                    "net_balance": num_qty(total_in - total_out)
                 }
             }
     
@@ -622,7 +631,7 @@ if DATABASE_TYPE == "postgresql":
     @router.post("/losses")
     def declare_loss(
         product_id: str = Query(...),
-        quantity: int = Query(..., ge=1),
+        quantity: float = Query(..., gt=0, allow_inf_nan=False),
         reason: str = Query(...),
         reason_details: Optional[str] = Query(default=None),
         lot_number: Optional[str] = Query(default=None),

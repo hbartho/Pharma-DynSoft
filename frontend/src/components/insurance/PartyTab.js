@@ -10,6 +10,7 @@ import { Textarea } from '../ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { apiError, formatGNF } from './common';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const EMPTY = { name: '', code: '', phone: '', email: '', address: '', contact_name: '', notes: '', insurer_id: '' };
 
@@ -56,8 +57,8 @@ export const PartyTab = ({ kind, canEdit, canDelete }) => {
           </Button>
         )}
       </div>
-      <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
-        <table className="w-full text-sm">
+      <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
+        <ResponsiveTable className="w-full text-sm">
           <thead className="bg-slate-50 text-slate-600">
             <tr>
               <th className="text-left px-4 py-3 font-medium">Nom</th>
@@ -93,7 +94,7 @@ export const PartyTab = ({ kind, canEdit, canDelete }) => {
               </tr>
             ))}
           </tbody>
-        </table>
+        </ResponsiveTable>
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>

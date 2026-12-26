@@ -101,3 +101,6 @@ deploy/local/backups/
 /auth_testing.md
 .ruff_cache/
 deploy/local/secrets/
+deploy/local/secretss/
+deploy/local/certificat/
+deploy/local/copie-sauvegardes.cfg

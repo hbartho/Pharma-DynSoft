@@ -327,19 +327,31 @@ const Login = () => {
       return;
     }
     
-    if (passwordChangeData.newPassword.length < 6) {
-      toast.error('Le nouveau mot de passe doit contenir au moins 6 caractères');
+    if (passwordChangeData.newPassword.length < 8) {
+      toast.error('Le nouveau mot de passe doit contenir au moins 8 caractères');
       return;
     }
     
     setChangingPassword(true);
     
     try {
-      await api.post('/auth/change-password', {
+      // Le changement demande une session : on l'ouvre avec le mot de passe actuel, puis on la referme
+      const { data: session } = await api.post('/auth/login', {
         email: passwordChangeData.email,
-        current_password: passwordChangeData.currentPassword,
-        new_password: passwordChangeData.newPassword,
+        password: passwordChangeData.currentPassword,
       });
+      if (session.two_factor_required) {
+        toast.info('Connectez-vous avec le code reçu par SMS, puis changez le mot de passe depuis le menu.');
+        return;
+      }
+      const isPlatform = session.user?.role === 'super_admin';
+      const { data: changed } = await api.request({
+        url: isPlatform ? '/platform/change-password' : '/auth/change-password',
+        method: isPlatform ? 'post' : 'put',
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        data: { current_password: passwordChangeData.currentPassword, new_password: passwordChangeData.newPassword },
+      });
+      await api.post('/auth/logout', null, { headers: { Authorization: `Bearer ${changed.access_token}` } }).catch(() => {});
       
       toast.success('Mot de passe changé avec succès');
       setShowPasswordDialog(false);
@@ -393,7 +405,7 @@ const Login = () => {
       </div>
 
       {/* Panneau droit : connexion */}
-      <div className="flex-1 flex items-start lg:items-center justify-center px-6 sm:px-10 py-10 bg-slate-50 lg:rounded-l-[2.5rem] lg:-ml-10 relative z-20 shadow-2xl">
+      <div className="flex-1 min-w-0 flex items-start lg:items-center justify-center px-4 sm:px-10 py-6 sm:py-10 bg-slate-50 lg:rounded-l-[2.5rem] lg:-ml-10 relative z-20 shadow-2xl">
         <div className="w-full max-w-lg">
           {/* Switch mobile */}
           <div className="lg:hidden flex justify-center mb-6 [&_[data-testid=mode-switch]]:bg-slate-800">
@@ -410,7 +422,7 @@ const Login = () => {
           </div>
 
 
-          <div className="bg-white rounded-3xl shadow-sm border border-slate-100 p-7 sm:p-9">
+          <div className="bg-white rounded-3xl shadow-sm border border-slate-100 p-5 sm:p-9">
             {twoFactor ? (
               <TwoFactorStep
                 challenge={twoFactor}
@@ -421,10 +433,15 @@ const Login = () => {
             ) : (
             <>
             <div className="mb-8">
-              <h2 className="text-4xl font-extrabold text-slate-900 mb-2 tracking-tight" style={{ fontFamily: 'Manrope, sans-serif' }}>
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 mb-2 tracking-tight" style={{ fontFamily: 'Manrope, sans-serif' }}>
                 Connexion
               </h2>
               <p className="text-base md:text-lg text-slate-600">{theme.loginTagline}</p>
+              {window.location.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(window.location.hostname) && (
+                <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="http-warning">
+                  Connexion non protégée : le mot de passe circule en clair sur le réseau. Utilisez l'adresse https de ce serveur, à demander à l'administrateur.
+                </p>
+              )}
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-6" data-testid="login-form">
@@ -584,7 +601,7 @@ const Login = () => {
                   onChange={(e) => setPasswordChangeData({ ...passwordChangeData, newPassword: e.target.value })}
                   required
                   className="mt-1 pr-10"
-                  minLength={6}
+                  minLength={8}
                 />
                 <button
                   type="button"
@@ -604,7 +621,7 @@ const Login = () => {
                 onChange={(e) => setPasswordChangeData({ ...passwordChangeData, confirmPassword: e.target.value })}
                 required
                 className="mt-1"
-                minLength={6}
+                minLength={8}
               />
             </div>
             <DialogFooter className="pt-4">

@@ -534,7 +534,7 @@ class ProductRepository(BaseRepository):
             session.commit()
             return result
     
-    def update_stock(self, product_id: uuid.UUID, quantity_change: int) -> Optional[Dict[str, Any]]:
+    def update_stock(self, product_id: uuid.UUID, quantity_change: float) -> Optional[Dict[str, Any]]:
         """Met à jour le stock d'un produit."""
         with self.get_session() as session:
             product = session.query(Product).filter(Product.id == product_id).first()
@@ -593,7 +593,7 @@ class ProductRepository(BaseRepository):
         except (ValueError, AttributeError):
             return None
     
-    def update_stock_by_id_str(self, product_id: str, quantity_change: int) -> Optional[Dict[str, Any]]:
+    def update_stock_by_id_str(self, product_id: str, quantity_change: float) -> Optional[Dict[str, Any]]:
         """Met à jour le stock par ID string."""
         try:
             return self.update_stock(uuid.UUID(product_id), quantity_change)

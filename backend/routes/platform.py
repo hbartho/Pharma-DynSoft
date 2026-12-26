@@ -13,7 +13,8 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from typing import Optional
 
-from auth import get_current_user, hash_password
+from auth import check_new_password, create_access_token, generate_session_id, get_current_user, hash_password, revoke
+from services import two_factor
 from database.config import db_manager
 from database.models_master import Tenant, UserDirectory, SyncState
 from database.tenant_context import tenant_schema_name, is_valid_slug, DEFAULT_TENANT, FORCED_SCHEMA
@@ -52,6 +53,7 @@ class PharmacyCreate(BaseModel):
     admin_last_name: str
     admin_email: str
     admin_password: str
+    admin_phone: Optional[str] = None  # code SMS de connexion (obligatoire si la 2FA est activée)
     import_products: bool = False
     source_slug: Optional[str] = None  # pharmacie source du catalogue (défaut: pharmacie centrale)
     opening_hours: Optional[dict] = None  # {"enabled": bool, "days": {"mon": {"open","close","closed"}, ...}}
@@ -72,6 +74,7 @@ class PharmacyUpdate(BaseModel):
 class AdminPasswordReset(BaseModel):
     email: str
     new_password: str
+    phone: Optional[str] = None  # numéro pour le code SMS ; vide = inchangé
 
 
 class ChangeOwnPassword(BaseModel):
@@ -83,8 +86,7 @@ class ChangeOwnPassword(BaseModel):
 def change_own_password(payload: ChangeOwnPassword, current_user: dict = Depends(require_super_admin)):
     """Le super admin change son propre mot de passe (stocké haché en BD)."""
     from auth import verify_password
-    if len(payload.new_password) < 8:
-        raise HTTPException(status_code=400, detail="Le nouveau mot de passe doit contenir au moins 8 caractères")
+    check_new_password(payload.new_password)
     
     email = (current_user.get("email") or "").strip().lower()
     entry = get_directory_entry(email)
@@ -97,7 +99,14 @@ def change_own_password(payload: ChangeOwnPassword, current_user: dict = Depends
         email, tenant_slug=None, is_super_admin=True,
         password_hash=hash_password(payload.new_password), name=entry.get("name"),
     )
-    return {"message": "Mot de passe modifié avec succès"}
+    # Les autres sessions de ce compte sont fermées ; celle-ci continue avec un nouveau jeton
+    revoke(f"u:{DEFAULT_TENANT}:{current_user['user_id']}")
+    if current_user.get("session_id"):
+        revoke(f"s:{current_user['session_id']}")
+    access_token = create_access_token(
+        {"sub": current_user["user_id"], "tenant_id": None, "role": "super_admin", "employee_code": "SUPER",
+         "name": current_user.get("name"), "email": email}, session_id=generate_session_id())
+    return {"message": "Mot de passe modifié. Les autres appareils sont déconnectés.", "access_token": access_token}
 
 
 def _clean_hours(raw: dict) -> dict:
@@ -323,8 +332,8 @@ def create_pharmacy(payload: PharmacyCreate, current_user: dict = Depends(requir
         raise HTTPException(status_code=400, detail="Slug invalide (lettres minuscules, chiffres, _ ; 2-50 caractères)")
     if slug in RESERVED_SLUGS:
         raise HTTPException(status_code=400, detail=f"Le slug '{slug}' est réservé")
-    if len(payload.admin_password) < 6:
-        raise HTTPException(status_code=400, detail="Le mot de passe admin doit contenir au moins 6 caractères")
+    check_new_password(payload.admin_password)
+    two_factor.check_phone("admin", payload.admin_phone)
     
     # Valider le type de commerce
     business_type = (payload.business_type or "pharmacy").lower().strip()
@@ -383,6 +392,7 @@ def create_pharmacy(payload: PharmacyCreate, current_user: dict = Depends(requir
         "name": f"{payload.admin_first_name} {payload.admin_last_name}".strip(),
         "employee_code": "ADM-001",
         "role": "admin",
+        "phone": payload.admin_phone or None,
     })
     
     # 4. Enregistrer le tenant + annuaire
@@ -524,8 +534,7 @@ def delete_pharmacy(
 @router.post("/pharmacies/{slug}/reset-admin-password")
 def reset_pharmacy_user_password(slug: str, payload: AdminPasswordReset, current_user: dict = Depends(require_super_admin)):
     """Réinitialise le mot de passe d'un utilisateur d'une pharmacie."""
-    if len(payload.new_password) < 6:
-        raise HTTPException(status_code=400, detail="Le mot de passe doit contenir au moins 6 caractères")
+    check_new_password(payload.new_password)
     
     from database.repositories import UserRepository
     repo = UserRepository(slug)
@@ -533,7 +542,12 @@ def reset_pharmacy_user_password(slug: str, payload: AdminPasswordReset, current
     if not user:
         raise HTTPException(status_code=404, detail="Utilisateur non trouvé dans cette pharmacie")
     
-    repo.update(uuid.UUID(user["id"]), {"password": hash_password(payload.new_password)})
+    changes = {"password": hash_password(payload.new_password)}
+    if (payload.phone or "").strip():
+        two_factor.check_phone(user.get("role"), payload.phone)
+        changes["phone"] = payload.phone.strip()
+    repo.update(uuid.UUID(user["id"]), changes)
+    revoke(f"u:{slug}:{user['id']}")   # ses sessions ouvertes avec l'ancien mot de passe sont fermées
     return {"message": f"Mot de passe de {payload.email} réinitialisé"}
 
 

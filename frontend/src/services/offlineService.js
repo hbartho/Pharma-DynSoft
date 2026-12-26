@@ -6,25 +6,20 @@
 import { v4 as uuidv4 } from 'uuid';
 import { 
   addLocalChange, 
-  getLocalChanges, 
-  updateChangeStatus,
   addItemLocal,
   getItem,
   updateItem,
   getAllItems
 } from './indexedDB';
-import api from './api';
-
-// Clé pour les données temporaires en attente
-const OFFLINE_SALES_KEY = 'offline_sales';
-const OFFLINE_RETURNS_KEY = 'offline_returns';
+import { flushOfflineQueue } from './offlineQueue';
 
 /**
  * Créer une vente hors-ligne
  * La vente est sauvegardée localement et sera synchronisée au retour en ligne
  */
 export const createOfflineSale = async (saleData, products) => {
-  const saleId = `offline-sale-${uuidv4()}`;
+  const clientId = saleData.client_id || uuidv4();
+  const saleId = `offline-sale-${clientId}`;
   const saleNumber = `VNT-OFF-${Date.now().toString(36).toUpperCase()}`;
   
   // Enrichir les items avec les infos produits
@@ -53,15 +48,14 @@ export const createOfflineSale = async (saleData, products) => {
     _pendingSync: true
   };
 
-  // Sauvegarder dans IndexedDB
-  await addItemLocal('sales', offlineSale);
-
-  // Ajouter à la queue de synchronisation
+  // La file d'envoi d'abord : une vente affichée est forcément une vente qui partira
   await addLocalChange('sales', 'create', {
     ...saleData,
+    client_id: clientId,
     items: enrichedItems,
     _offlineId: saleId
   });
+  await addItemLocal('sales', offlineSale);
 
   // Mettre à jour le stock local
   for (const item of saleData.items) {
@@ -249,151 +243,11 @@ export const deleteOfflineItem = async (storeName, itemId) => {
 export const isOffline = () => !navigator.onLine;
 
 /**
- * Obtenir les opérations en attente de synchronisation
- */
-export const getPendingOperations = async () => {
-  const changes = await getLocalChanges('pending');
-  return {
-    total: changes.length,
-    sales: changes.filter(c => c.type === 'sales').length,
-    returns: changes.filter(c => c.type === 'returns').length,
-    products: changes.filter(c => c.type === 'products').length,
-    customers: changes.filter(c => c.type === 'customers').length,
-    suppliers: changes.filter(c => c.type === 'suppliers').length,
-    changes
-  };
-};
-
-/**
- * Synchroniser une opération spécifique
- */
-export const syncOperation = async (change) => {
-  const { type, action, payload } = change;
-  
-  const endpoints = {
-    sales: '/sales',
-    returns: '/returns',
-    products: '/products',
-    customers: '/customers',
-    suppliers: '/suppliers',
-    categories: '/categories',
-    units: '/units',
-    supplies: '/supplies',
-    prescriptions: '/prescriptions',
-  };
-
-  const endpoint = endpoints[type];
-  if (!endpoint) {
-    throw new Error(`Type d'opération non supporté: ${type}`);
-  }
-
-  try {
-    let response;
-    
-    // Nettoyer le payload des champs offline
-    const cleanPayload = { ...payload };
-    delete cleanPayload._offlineId;
-    delete cleanPayload._offline;
-    delete cleanPayload._synced;
-    delete cleanPayload._pendingSync;
-
-    switch (action) {
-      case 'create':
-        response = await api.post(endpoint, cleanPayload);
-        break;
-      case 'update':
-        response = await api.put(`${endpoint}/${payload.id}`, cleanPayload);
-        break;
-      case 'delete':
-        response = await api.delete(`${endpoint}/${payload.id}`);
-        break;
-      default:
-        throw new Error(`Action non supportée: ${action}`);
-    }
-
-    // Mettre à jour le statut
-    await updateChangeStatus(change.id, 'synced');
-
-    // Si c'était une création offline, mettre à jour l'ID local avec l'ID serveur
-    if (action === 'create' && payload._offlineId && response.data?.id) {
-      // Supprimer l'ancien enregistrement offline et le remplacer par le nouveau
-      const store = type === 'sales' ? 'sales' : type;
-      const oldItem = await getItem(store, payload._offlineId);
-      if (oldItem) {
-        await updateItem(store, {
-          ...oldItem,
-          ...response.data,
-          _synced: true,
-          _pendingSync: false,
-          _offline: false
-        });
-      }
-    }
-
-    return { success: true, data: response.data };
-  } catch (error) {
-    await updateChangeStatus(change.id, 'error', error.message);
-    return { success: false, error: error.message };
-  }
-};
-
-/**
  * Synchroniser toutes les opérations en attente
  */
 export const syncAllPendingOperations = async (onProgress) => {
-  const pending = await getLocalChanges('pending');
-  
-  if (pending.length === 0) {
-    return { synced: 0, failed: 0, errors: [] };
-  }
-
-  let synced = 0;
-  let failed = 0;
-  const errors = [];
-
-  for (let i = 0; i < pending.length; i++) {
-    const change = pending[i];
-    
-    if (onProgress) {
-      onProgress({
-        current: i + 1,
-        total: pending.length,
-        type: change.type,
-        action: change.action
-      });
-    }
-
-    const result = await syncOperation(change);
-    
-    if (result.success) {
-      synced++;
-    } else {
-      failed++;
-      errors.push({ change, error: result.error });
-    }
-  }
-
-  return { synced, failed, errors };
-};
-
-/**
- * Écouter les messages du Service Worker
- */
-export const initOfflineListener = (onQueuedRequest) => {
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.addEventListener('message', (event) => {
-      const { type, request } = event.data || {};
-      
-      if (type === 'OFFLINE_REQUEST_QUEUED' && onQueuedRequest) {
-        onQueuedRequest(request);
-      }
-      
-      if (type === 'BACKGROUND_SYNC_TRIGGERED') {
-        // Déclencher la synchronisation
-        syncAllPendingOperations();
-      }
-    });
-  }
+  const { pushed, failed, errors } = await flushOfflineQueue({ retryErrors: true, onProgress });
+  return { synced: pushed, failed, errors };
 };
 
 /**
@@ -422,9 +276,6 @@ export default {
   updateOfflineItem,
   deleteOfflineItem,
   isOffline,
-  getPendingOperations,
-  syncOperation,
   syncAllPendingOperations,
-  initOfflineListener,
   requestBackgroundSync
 };

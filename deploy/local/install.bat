@@ -105,9 +105,10 @@ for /f "tokens=1" %%c in ('docker ps --format "{{.ID}} {{.Ports}}" ^| findstr /C
   )
 )
 echo Remplacement de l'ancienne version et demarrage (import du commerce compris)...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0preparer-https.ps1"
 docker compose up -d --force-recreate --remove-orphans
 if errorlevel 1 (
-  echo Echec du demarrage ^(port %APP_PORT% occupe par un autre logiciel ?^). Voir : docker compose logs
+  echo Echec du demarrage ^(port %APP_PORT% ou HTTPS_PORT du .env occupe par un autre logiciel ?^). Voir : docker compose logs
   pause
   exit /b 1
 )
@@ -117,10 +118,19 @@ echo Attente du demarrage du backend...
 set /a N=0
 :waitapi
 curl -fsS http://localhost:%APP_PORT%/api/health >nul 2>&1 && goto apiok
+curl -s http://localhost:%APP_PORT%/api/health 2>nul | findstr /C:"maintenance" >nul && goto basefail
 set /a N+=1
 if %N% GEQ 120 goto apiok
 timeout /t 5 /nobreak >nul
 goto waitapi
+:basefail
+echo.
+echo MISE A JOUR DE LA BASE EN ECHEC : le serveur est arrete pour proteger les donnees, qui n'ont pas ete modifiees.
+docker compose logs --no-color --tail 40 backend
+echo.
+echo Envoyez les lignes ci-dessus a DynSoft. Les caisses deja ouvertes gardent leurs ventes hors ligne.
+pause
+exit /b 1
 :apiok
 
 set SERVED=
@@ -145,8 +155,10 @@ if not "%INSTALLED%"=="" (
   echo   ^> .env incomplet ou refuse par le cloud ^(voir : docker compose logs backend^).
   echo   ^> Corrigez le .env puis relancez install.bat.
 )
+call activer-https.bat apres-install
+echo.
 echo   Sur ce PC : http://localhost:%APP_PORT%
-echo   Depuis un autre poste du reseau : http://ADRESSE_IP_DE_CE_PC:%APP_PORT%   (voir ipconfig)
+echo   Depuis un autre poste du reseau : adresses https ci-dessus, apres avoir lance installer-certificat.bat sur ce poste
 echo.
 echo Journal backend : docker compose logs -f backend
 pause

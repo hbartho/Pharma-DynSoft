@@ -224,7 +224,7 @@ const PromoCodes = () => {
     <Layout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Codes Promo</h1>
             <p className="text-slate-500">Gérez vos codes promotionnels</p>
@@ -279,7 +279,7 @@ const PromoCodes = () => {
         </div>
 
         {/* Filters */}
-        <div className="flex gap-4">
+        <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <Input
@@ -290,7 +290,7 @@ const PromoCodes = () => {
             />
           </div>
           <Select value={statusFilter || 'all'} onValueChange={(v) => setStatusFilter(v === 'all' ? '' : v)}>
-            <SelectTrigger className="w-40">
+            <SelectTrigger className="w-full sm:w-40">
               <SelectValue placeholder="Tous les statuts" />
             </SelectTrigger>
             <SelectContent>
@@ -303,7 +303,7 @@ const PromoCodes = () => {
         </div>
 
         {/* Promo Codes List */}
-        <div className="grid gap-4">
+        <div className="grid grid-cols-1 gap-4">
           {isLoading ? (
             <div className="text-center py-8 text-slate-500">Chargement...</div>
           ) : promoCodes.length === 0 ? (
@@ -320,17 +320,17 @@ const PromoCodes = () => {
             promoCodes.map((code) => (
               <Card key={code.id} className="hover:shadow-md transition-shadow">
                 <CardContent className="p-4">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-start gap-4">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                    <div className="flex items-start gap-3 sm:gap-4 min-w-0">
                       <div className={`p-3 rounded-lg ${code.discount_type === 'percent' ? 'bg-purple-100' : 'bg-green-100'}`}>
                         {code.discount_type === 'percent' 
                           ? <Percent className="w-6 h-6 text-purple-600" />
                           : <DollarSign className="w-6 h-6 text-green-600" />
                         }
                       </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-lg font-bold text-slate-900">{code.code}</span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-lg font-bold text-slate-900 break-all">{code.code}</span>
                           <button 
                             onClick={() => copyCode(code.code)}
                             className="p-1 hover:bg-slate-100 rounded"
@@ -340,7 +340,7 @@ const PromoCodes = () => {
                           {getStatusBadge(code.status)}
                         </div>
                         <p className="text-sm text-slate-600 mt-1">{code.name}</p>
-                        <div className="flex items-center gap-4 mt-2 text-sm text-slate-500">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-sm text-slate-500">
                           <span className="font-semibold text-teal-600">
                             {code.discount_type === 'percent' 
                               ? `-${code.discount_value}%`
@@ -367,7 +367,7 @@ const PromoCodes = () => {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-end gap-2">
                       {code.status !== 'expired' && (
                         <Button
                           variant="ghost"
@@ -488,7 +488,7 @@ const PromoCodes = () => {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Date de début</Label>
                   <Input

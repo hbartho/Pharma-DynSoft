@@ -1,12 +1,13 @@
 /**
  * Service Worker amélioré pour DynPharma PWA
- * Supporte: Cache des ressources statiques, API GET, et queue des mutations offline
+ * Supporte : cache des ressources statiques et des lectures (API GET).
+ * Les écritures (POST/PUT/DELETE) ne sont pas interceptées : une coupure doit être vue par l'application,
+ * qui garde elle-même les ventes dans sa file (src/services/offlineQueue.js).
  */
 
-const CACHE_VERSION = 3;
+const CACHE_VERSION = 4;
 const CACHE_NAME = `dynsoft-pharma-v${CACHE_VERSION}`;
 const API_CACHE_NAME = `dynsoft-pharma-api-v${CACHE_VERSION}`;
-const OFFLINE_QUEUE_NAME = 'offline-queue';
 
 // Ressources à mettre en cache immédiatement (App Shell)
 const STATIC_ASSETS = [
@@ -14,8 +15,8 @@ const STATIC_ASSETS = [
   '/index.html',
   '/manifest.json',
   '/favicon.ico',
-  '/logo192.png',
-  '/logo512.png',
+  '/icon-192x192.png',
+  '/icon-512x512.png',
 ];
 
 // Patterns d'URL API à mettre en cache (GET)
@@ -30,14 +31,6 @@ const CACHEABLE_API_PATTERNS = [
   '/api/supplies',
   '/api/returns',
   '/api/prescriptions',
-];
-
-// API endpoints qui peuvent être mis en queue pour offline
-const QUEUEABLE_API_PATTERNS = [
-  { pattern: '/api/sales', methods: ['POST'] },
-  { pattern: '/api/customers', methods: ['POST', 'PUT'] },
-  { pattern: '/api/products', methods: ['POST', 'PUT'] },
-  { pattern: '/api/returns', methods: ['POST'] },
 ];
 
 // Installation du service worker
@@ -84,9 +77,6 @@ self.addEventListener('fetch', (event) => {
     if (request.method === 'GET') {
       // GET: Network first avec cache fallback
       event.respondWith(networkFirstWithCache(request));
-    } else if (['POST', 'PUT', 'DELETE'].includes(request.method)) {
-      // Mutations: Essayer network, sinon queue
-      event.respondWith(handleMutation(request));
     }
     return;
   }
@@ -168,76 +158,6 @@ async function networkFirstWithCache(request) {
 }
 
 /**
- * Gestion des mutations (POST/PUT/DELETE)
- */
-async function handleMutation(request) {
-  try {
-    // Essayer d'abord le réseau
-    const networkResponse = await fetch(request.clone());
-    return networkResponse;
-  } catch (error) {
-    // Offline: vérifier si cette requête peut être mise en queue
-    const url = new URL(request.url);
-    const canQueue = QUEUEABLE_API_PATTERNS.some(
-      p => url.pathname.startsWith(p.pattern) && p.methods.includes(request.method)
-    );
-
-    if (canQueue) {
-      // Lire le body de la requête
-      const body = await request.clone().text();
-      
-      // Sauvegarder dans IndexedDB via message
-      const queuedRequest = {
-        id: `offline-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-        url: request.url,
-        method: request.method,
-        headers: Object.fromEntries(request.headers.entries()),
-        body: body,
-        timestamp: new Date().toISOString(),
-        status: 'pending'
-      };
-
-      // Notifier l'application
-      const clients = await self.clients.matchAll();
-      clients.forEach(client => {
-        client.postMessage({
-          type: 'OFFLINE_REQUEST_QUEUED',
-          request: queuedRequest
-        });
-      });
-
-      // Retourner une réponse simulée
-      return new Response(
-        JSON.stringify({
-          success: true,
-          offline: true,
-          queued: true,
-          message: 'Opération enregistrée localement. Elle sera synchronisée au retour en ligne.',
-          tempId: queuedRequest.id
-        }),
-        { 
-          status: 202, // Accepted
-          headers: { 
-            'Content-Type': 'application/json',
-            'X-Offline-Queued': 'true'
-          } 
-        }
-      );
-    }
-
-    // Non queueable: retourner erreur
-    return new Response(
-      JSON.stringify({
-        error: 'Offline',
-        message: 'Cette opération nécessite une connexion internet',
-        offline: true
-      }),
-      { status: 503, headers: { 'Content-Type': 'application/json' } }
-    );
-  }
-}
-
-/**
  * Mise à jour du cache en arrière-plan
  */
 async function updateCacheInBackground(request, cache) {
@@ -271,9 +191,6 @@ self.addEventListener('message', async (event) => {
       event.ports[0]?.postMessage(status);
       break;
 
-    case 'RETRY_QUEUED_REQUESTS':
-      // Sera géré par l'application principale
-      break;
   }
 });
 

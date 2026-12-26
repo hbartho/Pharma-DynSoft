@@ -155,6 +155,13 @@ export const useCreateReturn = () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.stockLots });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
       queryClient.invalidateQueries({ queryKey: ['operationsHistory'] });
+      // Vente à crédit : le retour diminue la dette du client
+      queryClient.invalidateQueries({ queryKey: ['debts'] });
+      queryClient.invalidateQueries({ queryKey: ['customers-debt-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['debt-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['customer-debts'] });
+      queryClient.invalidateQueries({ queryKey: ['customer-credit'] });
+      queryClient.invalidateQueries({ queryKey: ['payments-history'] });
       toast.success('Retour effectué avec succès');
     },
     onError: (error) => {

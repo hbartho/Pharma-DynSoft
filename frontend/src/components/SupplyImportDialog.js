@@ -8,6 +8,7 @@ import { FileSpreadsheet, Download, Upload, CheckCircle2, AlertCircle, AlertTria
 import { toast } from 'sonner';
 import api from '../services/api';
 import { useSettings } from '../contexts/SettingsContext';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const fmt = (n) => new Intl.NumberFormat('fr-FR').format(Math.round(n || 0));
 
@@ -150,7 +151,7 @@ export const SupplyImportDialog = ({ open, onOpenChange, suppliers = [], onCreat
             )}
 
             <div className="border rounded-lg overflow-auto max-h-[45vh]">
-              <table className="w-full text-xs">
+              <ResponsiveTable className="w-full text-xs">
                 <thead className="bg-slate-50 sticky top-0">
                   <tr className="text-left text-slate-500">
                     <th className="px-2 py-2">Ligne</th><th className="px-2 py-2">{isShop ? 'Article' : 'Produit'}</th><th className="px-2 py-2 text-right">Qté</th>
@@ -184,7 +185,7 @@ export const SupplyImportDialog = ({ open, onOpenChange, suppliers = [], onCreat
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ResponsiveTable>
             </div>
 
             <DialogFooter className="gap-2">

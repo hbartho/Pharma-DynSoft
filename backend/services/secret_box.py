@@ -27,13 +27,22 @@ def _key_material() -> str:
         return ""
 
 
+def _fernet_for(material: str) -> Fernet:
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(material.encode()).digest()))
+
+
 def _get() -> Optional[Fernet]:
     global _fernet, _loaded
     if not _loaded:
         material = _key_material()
-        _fernet = Fernet(base64.urlsafe_b64encode(hashlib.sha256(material.encode()).digest())) if material else None
+        _fernet = _fernet_for(material) if material else None
         _loaded = True
     return _fernet
+
+
+def master_key() -> str:
+    """Clé maître du serveur (vide sur le cloud)."""
+    return _key_material()
 
 
 def available() -> bool:
@@ -61,3 +70,11 @@ def decrypt(value: str) -> str:
         return f.decrypt(value[len(PREFIX):].encode()).decode()
     except InvalidToken:
         raise RuntimeError("clé de chiffrement locale invalide : les paramètres chiffrés en base sont illisibles")
+
+
+def rewrap(value: str, former_master_key: str) -> Optional[str]:
+    """Valeur chiffrée par un autre serveur, rechiffrée avec la clé de celui-ci. None si l'ancienne clé ne l'ouvre pas."""
+    try:
+        return encrypt(_fernet_for(former_master_key).decrypt(value[len(PREFIX):].encode()).decode())
+    except InvalidToken:
+        return None

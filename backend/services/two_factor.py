@@ -18,6 +18,9 @@ logger = logging.getLogger(__name__)
 TTL_SECONDS = 300
 MAX_ATTEMPTS = 5
 RESEND_COOLDOWN = 45
+MAX_RESENDS = 3            # nouveaux codes par connexion, sans remise à zéro des essais
+MAX_ERRORS_PER_PHONE = 10  # codes faux par numéro sur 15 min, toutes connexions confondues
+MAX_SMS_PER_PHONE = 8      # SMS envoyés par numéro sur 15 min
 ROLES_WITH_2FA = {"admin", "super_admin"}
 
 from datetime import datetime, timedelta, timezone
@@ -38,6 +41,44 @@ def provider() -> str:
 
 def required_for(role: str) -> bool:
     return is_enabled() and role in ROLES_WITH_2FA
+
+
+def check_phone(role: str, phone: Optional[str]):
+    """Refuse (400) un administrateur sans numéro valide quand la connexion par SMS est activée : il ne pourrait plus entrer."""
+    if not required_for(role):
+        return
+    from fastapi import HTTPException
+    try:
+        sms_orange.normalize_phone(phone or "")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="La connexion par code SMS est activée : un administrateur doit avoir un numéro de téléphone valide")
+
+
+def warn_admins_without_phone():
+    """Au démarrage d'un serveur local : signale dans le journal les administrateurs qui ne pourront pas se connecter."""
+    from database.tenant_context import DEFAULT_TENANT, FORCED_SCHEMA
+    if not is_enabled() or not FORCED_SCHEMA:
+        return
+    try:
+        from database.repositories import UserRepository
+        for u in UserRepository(DEFAULT_TENANT).get_all():
+            if u.get("role") == "admin" and not (u.get("phone") or "").strip():
+                logger.warning(f"2FA : {u['email']} n'a pas de numéro de téléphone et ne pourra pas se connecter "
+                               "(dépannage : scripts/telephone_admin.py)")
+    except Exception as e:
+        logger.warning(f"2FA : contrôle des téléphones impossible ({e.__class__.__name__})")
+
+
+def _check_limits(phone: str, sending: bool = True):
+    """PermissionError si ce numéro a reçu trop de codes ou essuyé trop de codes faux récemment."""
+    from fastapi import HTTPException
+    from auth import check_login_lockout
+    try:
+        check_login_lockout("2fa-code", phone, MAX_ERRORS_PER_PHONE)
+        if sending:
+            check_login_lockout("2fa-sms", phone, MAX_SMS_PER_PHONE)
+    except HTTPException as e:
+        raise PermissionError(e.detail)
 
 
 def _pepper() -> bytes:
@@ -69,7 +110,9 @@ def phone_hint(phone: str) -> str:
 def start_challenge(payload: Dict[str, Any], phone_raw: str) -> Dict[str, Any]:
     """Crée un défi (payload = données à restituer après vérification) et envoie le code. ValueError / SmsError possibles."""
     from database.models_master import TwoFactorChallenge
+    from auth import record_failed_login
     phone = sms_orange.normalize_phone(phone_raw)
+    _check_limits(phone)
     code = f"{secrets.randbelow(1_000_000):06d}"
     challenge_id = secrets.token_urlsafe(24)
     now = datetime.now(timezone.utc)
@@ -85,11 +128,13 @@ def start_challenge(payload: Dict[str, Any], phone_raw: str) -> Dict[str, Any]:
         with _session() as session:
             session.query(TwoFactorChallenge).filter(TwoFactorChallenge.id == challenge_id).delete(synchronize_session=False)
         raise
+    record_failed_login("2fa-sms", phone)
     return {"challenge_id": challenge_id, "phone_hint": phone_hint(phone), "expires_in": TTL_SECONDS}
 
 
 def resend(challenge_id: str) -> Dict[str, Any]:
     from database.models_master import TwoFactorChallenge
+    from auth import record_failed_login
     now = datetime.now(timezone.utc)
     with _session() as session:
         _purge(session)
@@ -99,10 +144,17 @@ def resend(challenge_id: str) -> Dict[str, Any]:
         elapsed = (now - ch.sent_at).total_seconds()
         if elapsed < RESEND_COOLDOWN:
             raise PermissionError(f"Patientez {int(RESEND_COOLDOWN - elapsed)} s avant un nouvel envoi")
+        resends = int((ch.payload or {}).get("resends", 0))
+        if resends >= MAX_RESENDS or ch.attempts >= MAX_ATTEMPTS:
+            raise PermissionError("Trop de tentatives, reconnectez-vous")
+        _check_limits(ch.phone)
         code = f"{secrets.randbelow(1_000_000):06d}"
-        ch.digest, ch.attempts, ch.sent_at, ch.expires_at = _digest(challenge_id, code), 0, now, now + timedelta(seconds=TTL_SECONDS)
+        # Les essais déjà faits restent comptés : redemander un code ne donne pas cinq essais de plus
+        ch.digest, ch.sent_at, ch.expires_at = _digest(challenge_id, code), now, now + timedelta(seconds=TTL_SECONDS)
+        ch.payload = {**(ch.payload or {}), "resends": resends + 1}
         phone = ch.phone
     _deliver(phone, code)
+    record_failed_login("2fa-sms", phone)
     return {"challenge_id": challenge_id, "phone_hint": phone_hint(phone), "expires_in": TTL_SECONDS}
 
 
@@ -146,19 +198,28 @@ def device_trusted(token: Optional[str], user_id: str, phone: str) -> bool:
 def verify(challenge_id: str, code: str) -> Optional[Dict[str, Any]]:
     """Retourne le payload si le code est bon ; LookupError (expiré), PermissionError (trop d'essais), ValueError (code faux)."""
     from database.models_master import TwoFactorChallenge
+    from auth import clear_login_attempts, record_failed_login
+    wrong_for = None
     with _session() as session:
         _purge(session)
         ch = session.query(TwoFactorChallenge).filter(TwoFactorChallenge.id == challenge_id).with_for_update().first()
         if not ch:
             raise LookupError("Code expiré, reconnectez-vous")
+        _check_limits(ch.phone, sending=False)
         if ch.attempts >= MAX_ATTEMPTS:
             session.delete(ch)
             session.commit()
             raise PermissionError("Trop de tentatives, reconnectez-vous")
         ch.attempts += 1
         if not hmac.compare_digest(ch.digest, _digest(challenge_id, code.strip())):
-            session.commit()  # l'essai raté est compté même si l'appel lève une erreur
-            raise ValueError("Code incorrect")
-        payload, phone = dict(ch.payload or {}), ch.phone
-        session.delete(ch)
-        return {**payload, "phone": phone}
+            wrong_for = ch.phone  # l'essai raté est enregistré à la fin du bloc, puis l'appel est refusé
+        else:
+            payload, phone = dict(ch.payload or {}), ch.phone
+            payload.pop("resends", None)
+            session.delete(ch)
+    if wrong_for:
+        record_failed_login("2fa-code", wrong_for)
+        raise ValueError("Code incorrect")
+    clear_login_attempts("2fa-code", phone)
+    clear_login_attempts("2fa-sms", phone)
+    return {**payload, "phone": phone}

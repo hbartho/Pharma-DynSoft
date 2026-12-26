@@ -24,12 +24,13 @@ import {
   ChevronsRight
 } from 'lucide-react';
 import { useStockLotsPaginated, useBulkUpdateStockLots, useUpdateStockLot } from '../hooks/useStockLots';
-import { useSupplies } from '../hooks/useSupplies';
+import { useValidatedSupplyList } from '../hooks/useSupplies';
 import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { toast } from 'sonner';
 import { Navigate } from 'react-router-dom';
 import { markupOf } from '../lib/pricing';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const PriceManagement = () => {
   const { user } = useAuth();
@@ -62,12 +63,9 @@ const PriceManagementContent = () => {
   });
   const stockLots = lotsPage?.items || [];
   const totalLots = lotsPage?.total || 0;
-  const { data: supplies = [] } = useSupplies();
+  const { data: validatedSupplies = [] } = useValidatedSupplyList();
   const bulkUpdate = useBulkUpdateStockLots();
   const updateLot = useUpdateStockLot();
-
-  // Filter validated supplies for the dropdown
-  const validatedSupplies = supplies.filter(s => s.status === 'validated');
 
   // Pagination côté serveur
   const filteredLots = stockLots;
@@ -189,9 +187,9 @@ const PriceManagementContent = () => {
 
   return (
     <Layout>
-      <div className="p-6" data-testid="price-management-page">
+      <div className="sm:p-6" data-testid="price-management-page">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-teal-100 rounded-lg">
               <DollarSign className="w-6 h-6 text-teal-700" strokeWidth={1.5} />
@@ -200,7 +198,7 @@ const PriceManagementContent = () => {
               <h1 className="text-2xl font-bold text-slate-900" style={{ fontFamily: 'Manrope, sans-serif' }}>
                 Gestion des Prix
               </h1>
-              <p className="text-sm text-slate-500 flex items-center gap-2">
+              <p className="text-sm text-slate-500 flex flex-wrap items-center gap-2">
                 Modifier les prix des lots de stock par approvisionnement
                 <span className="inline-flex items-center gap-1 text-xs text-teal-600 bg-teal-50 px-2 py-0.5 rounded-full">
                   <RefreshCw className="w-3 h-3" />
@@ -295,7 +293,7 @@ const PriceManagementContent = () => {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <ResponsiveTable className="w-full">
                 <thead className="bg-slate-50 border-b border-slate-200">
                   <tr>
                     <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Produit</th>
@@ -417,7 +415,7 @@ const PriceManagementContent = () => {
                     );
                   })}
                 </tbody>
-              </table>
+              </ResponsiveTable>
             </div>
           )}
 

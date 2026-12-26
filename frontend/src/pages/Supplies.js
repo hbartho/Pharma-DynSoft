@@ -35,7 +35,7 @@ import BarcodeScanner from '../components/BarcodeScanner';
 import { SupplyImportDialog } from '../components/SupplyImportDialog';
 import { FileSpreadsheet } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useSupplies, useCreateSupply, useUpdateSupply, useDeleteSupply, useValidateSupply, useCorrectSupply } from '../hooks/useSupplies';
+import { useCreateSupply, useUpdateSupply, useDeleteSupply, useValidateSupply, useCorrectSupply } from '../hooks/useSupplies';
 import api from '../services/api';
 import { useSuppliesInfinite } from '../hooks/useInfiniteScroll';
 import { useSuppliers, useCreateSupplier } from '../hooks/useSuppliers';
@@ -49,6 +49,7 @@ import { useShiftEligibility } from '../hooks/useShiftSchedules';
 import { markupOf } from '../lib/pricing';
 import { searchProducts } from '../lib/productSearch';
 import { uuid } from '../lib/utils';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const Supplies = () => {
   const { user } = useAuth();
@@ -107,8 +108,6 @@ const Supplies = () => {
   const supplies = suppliesData?.pages?.flatMap(page => page.items) || [];
   const totalSupplies = suppliesData?.pages?.[0]?.total || 0;
   
-  // Garder useSupplies pour les formulaires si nécessaire
-  const { data: allSupplies = [] } = useSupplies();
   
   // Intersection Observer pour infinite scroll
   useEffect(() => {
@@ -294,7 +293,11 @@ const Supplies = () => {
     const coefficient = markupOf(category?.markup_coefficient);
     const purchasePrice = parseFloat(itemForm.unit_price);  // Prix Cession
     const tvaRate = parseFloat(itemForm.tva_rate) || 0;
-    const quantity = parseInt(itemForm.quantity);
+    const quantity = Math.round(parseFloat(itemForm.quantity) * 1000) / 1000;
+    if (!(quantity > 0) || (!product.sold_by_weight && !Number.isInteger(quantity))) {
+      toast.error(product.sold_by_weight ? 'Quantité invalide' : `${product.name} se vend à l'unité : la quantité doit être un nombre entier`);
+      return;
+    }
     
     // Prix Public Base = Prix Cession × Coefficient (calculé automatiquement)
     const prixPublicBase = Math.round(purchasePrice * coefficient);
@@ -828,7 +831,7 @@ const Supplies = () => {
               Gestion des entrées de stock • {supplies.length} appro{supplies.length > 1 ? 's' : ''}
             </p>
           </div>
-          <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 w-full sm:w-auto">
           <Button
             variant="outline"
             size="sm"
@@ -892,7 +895,7 @@ const Supplies = () => {
                   </div>
                 )}
                 {/* Info générale */}
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 gap-4">
                   <div>
                     <Label htmlFor="supply_date">Date d'approvisionnement *</Label>
                     <Input
@@ -945,7 +948,7 @@ const Supplies = () => {
                   </div>
                 </div>
                 
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 gap-4">
                   <div>
                     <Label htmlFor="delivery_note_number">N° Bon de livraison</Label>
                     <Input
@@ -992,7 +995,7 @@ const Supplies = () => {
 
                 {/* Section Produits */}
                 <div className="border-t pt-4">
-                  <div className="flex items-center justify-between mb-4">
+                  <div className="flex flex-wrap gap-2 items-center justify-between mb-4">
                     <h3 className="font-medium text-slate-900 flex items-center gap-2">
                       <Package className="w-5 h-5 text-teal-600" />
                       {isShopBiz ? 'Articles' : 'Produits'} à approvisionner
@@ -1064,7 +1067,7 @@ const Supplies = () => {
                     </div>
                     
                     {/* Champs lot: Périme le, N° Lot, Rayon, TVA */}
-                    <div className="grid grid-cols-4 gap-3 mb-4">
+                    <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-4 gap-3 mb-4">
                       <div>
                         <Label className="text-sm">Périme le <span className="text-red-500">*</span></Label>
                         <Input
@@ -1112,12 +1115,13 @@ const Supplies = () => {
                     </div>
                     
                     {/* Quantité et Prix */}
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 gap-3 items-end md:items-start">
                       <div>
                         <Label className="text-sm">Quantité <span className="text-red-500">*</span></Label>
                         <Input
                           type="number"
-                          min="1"
+                          min="0"
+                          step="any"
                           value={itemForm.quantity}
                           onChange={(e) => setItemForm({ ...itemForm, quantity: e.target.value })}
                           placeholder="0"
@@ -1211,7 +1215,7 @@ const Supplies = () => {
                             <span className="text-slate-500">Total:</span>
                             <span className="ml-1 font-bold text-teal-700">
                               {(() => {
-                                const qty = parseInt(itemForm.quantity) || 0;
+                                const qty = parseFloat(itemForm.quantity) || 0;
                                 const unitPrice = parseFloat(itemForm.unit_price) || 0;
                                 const tva = parseFloat(itemForm.tva_rate) || 0;
                                 // Total = Prix Cession × Quantité × (1 + TVA/100)
@@ -1291,7 +1295,7 @@ const Supplies = () => {
                     </div>
                   ) : (
                     <div className="border border-slate-200 rounded-lg overflow-hidden">
-                      <table className="w-full text-sm">
+                      <ResponsiveTable className="w-full text-sm">
                         <thead className="bg-slate-50">
                           <tr>
                             <th className="text-left px-3 py-2 font-medium text-slate-600">{Lbl}</th>
@@ -1374,7 +1378,7 @@ const Supplies = () => {
                             <td></td>
                           </tr>
                         </tfoot>
-                      </table>
+                      </ResponsiveTable>
                     </div>
                   )}
                 </div>
@@ -1394,44 +1398,44 @@ const Supplies = () => {
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-white p-4 rounded-xl border border-slate-100">
-            <div className="flex items-center gap-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+          <div className="bg-white p-3 sm:p-4 rounded-xl border border-slate-100">
+            <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-1 sm:gap-3">
               <div className="p-2 bg-amber-100 rounded-lg">
                 <Clock className="w-5 h-5 text-amber-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold text-slate-900">{pendingCount}</p>
-                <p className="text-sm text-slate-500">En attente</p>
+                <p className="text-xl sm:text-2xl font-bold text-slate-900">{pendingCount}</p>
+                <p className="text-xs sm:text-sm text-slate-500">En attente</p>
               </div>
             </div>
           </div>
-          <div className="bg-white p-4 rounded-xl border border-slate-100">
-            <div className="flex items-center gap-3">
+          <div className="bg-white p-3 sm:p-4 rounded-xl border border-slate-100">
+            <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-1 sm:gap-3">
               <div className="p-2 bg-emerald-100 rounded-lg">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold text-slate-900">{validatedCount}</p>
-                <p className="text-sm text-slate-500">Validés</p>
+                <p className="text-xl sm:text-2xl font-bold text-slate-900">{validatedCount}</p>
+                <p className="text-xs sm:text-sm text-slate-500">Validés</p>
               </div>
             </div>
           </div>
-          <div className="bg-white p-4 rounded-xl border border-slate-100">
-            <div className="flex items-center gap-3">
+          <div className="bg-white p-3 sm:p-4 rounded-xl border border-slate-100">
+            <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-1 sm:gap-3">
               <div className="p-2 bg-teal-100 rounded-lg">
                 <ShoppingCart className="w-5 h-5 text-teal-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold text-slate-900">{supplies.length}</p>
-                <p className="text-sm text-slate-500">Total</p>
+                <p className="text-xl sm:text-2xl font-bold text-slate-900">{supplies.length}</p>
+                <p className="text-xs sm:text-sm text-slate-500">Total</p>
               </div>
             </div>
           </div>
         </div>
 
         {/* Search and Filter */}
-        <div className="flex gap-4">
+        <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400 w-5 h-5" />
             <Input
@@ -1443,7 +1447,7 @@ const Supplies = () => {
             />
           </div>
           <Select value={filterStatus} onValueChange={setFilterStatus} disabled={!isWithinScheduledHours}>
-            <SelectTrigger className="w-[200px]">
+            <SelectTrigger className="w-full sm:w-[200px]">
               <SelectValue placeholder="Filtrer par statut" />
             </SelectTrigger>
             <SelectContent>
@@ -1513,8 +1517,8 @@ const Supplies = () => {
                     : 'border-amber-200 bg-amber-50/30'
                 }`}
               >
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                  <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-3 mb-2">
                       <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium ${
                         supply.is_validated 
@@ -1580,7 +1584,7 @@ const Supplies = () => {
                     </div>
                     
                     <div className="mt-2 text-xs text-slate-500">
-                      <span className="flex items-center gap-1">
+                      <span className="flex flex-wrap items-center gap-1">
                         <User className="w-3 h-3" />
                         Saisi par <span className="font-mono font-medium text-slate-700">{supply.created_by_name || supply.created_by || 'N/A'}</span> le {formatDate(supply.created_at)}
                         {supply.updated_by_name && (
@@ -1597,7 +1601,7 @@ const Supplies = () => {
                     </div>
                   </div>
                   
-                  <div className="flex gap-2 ml-4">
+                  <div className="flex gap-2 justify-end sm:ml-4">
                     <Button
                       variant="outline"
                       size="sm"
@@ -1728,7 +1732,7 @@ const Supplies = () => {
                 </span>
               </div>
               
-              <div className="grid grid-cols-3 gap-4 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 text-sm">
                 <div>
                   <p className="text-slate-500">Date d'approvisionnement</p>
                   <p className="font-medium">{formatDate(viewingSupply.supply_date)}</p>
@@ -1778,7 +1782,7 @@ const Supplies = () => {
                 <h4 className="font-medium text-slate-900 mb-3">{Lbl}s ({viewingSupply.items?.length || 0})</h4>
                 <div className="border border-slate-200 rounded-lg overflow-hidden">
                   <div className="max-h-[320px] overflow-auto">
-                    <table className="w-full text-sm">
+                    <ResponsiveTable className="w-full text-sm">
                       <thead className="bg-slate-50 sticky top-0">
                         <tr>
                           <th className="text-left px-3 py-2 font-medium text-slate-600 whitespace-nowrap">{Lbl}</th>
@@ -1839,7 +1843,7 @@ const Supplies = () => {
                         );
                       })}
                       </tbody>
-                    </table>
+                    </ResponsiveTable>
                   </div>
                   <div className="bg-teal-50 border-t border-slate-200">
                     <div className="flex justify-between px-4 py-3">
@@ -2115,7 +2119,7 @@ const Supplies = () => {
           {supplyToValidate && (
             <div className="space-y-4">
               {/* Informations générales - 3 colonnes */}
-              <div className="grid grid-cols-3 gap-4 p-4 bg-slate-50 rounded-lg text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 p-4 bg-slate-50 rounded-lg text-sm">
                 <div>
                   <span className="text-xs text-slate-500">Date d'appro</span>
                   <p className="font-semibold text-slate-900">{formatDate(supplyToValidate.supply_date)}</p>
@@ -2162,7 +2166,7 @@ const Supplies = () => {
                   </h4>
                 </div>
                 <div className="max-h-64 overflow-y-auto">
-                  <table className="w-full text-sm">
+                  <ResponsiveTable className="w-full text-sm">
                     <thead className="bg-slate-50 sticky top-0">
                       <tr>
                         <th className="text-left px-3 py-2 font-medium text-slate-600">{Lbl}</th>
@@ -2211,7 +2215,7 @@ const Supplies = () => {
                         </td>
                       </tr>
                     </tfoot>
-                  </table>
+                  </ResponsiveTable>
                 </div>
               </div>
               

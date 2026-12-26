@@ -69,6 +69,10 @@ def get_tenant_db_name(tenant_slug: str) -> str:
     return f"tenant_{clean_slug}"
 
 
+class SchemaNotUpdated(Exception):
+    """La base (ou celle de ce commerce) n'a pas pu être mise à jour au démarrage : aucune opération n'y est permise."""
+
+
 class DatabaseManager:
     """Gestionnaire de connexions multi-tenant PostgreSQL."""
     
@@ -78,6 +82,7 @@ class DatabaseManager:
         self._session_factories: dict = {}
         self._async_session_factories: dict = {}
         self._schema_session_factories: dict = {}
+        self.not_updated: set = set()  # schémas dont la mise à jour a échoué ; « public » arrête toute l'application
         
         # Initialiser la connexion (master pour local, postgres pour Supabase)
         self._init_connection()
@@ -154,9 +159,14 @@ class DatabaseManager:
         
         return self._async_engines[db_name]
     
+    def _check_updated(self, schema: str):
+        if self.not_updated and (schema in self.not_updated or "public" in self.not_updated):
+            raise SchemaNotUpdated(schema)
+
     @contextmanager
     def get_master_session(self) -> Generator[Session, None, None]:
         """Context manager pour une session master synchrone."""
+        self._check_updated("public")
         key = "supabase" if USE_SUPABASE else "master"
         session = self._session_factories[key]()
         try:
@@ -196,6 +206,7 @@ class DatabaseManager:
     def get_tenant_session(self, tenant_slug: str) -> Generator[Session, None, None]:
         """Context manager pour une session tenant synchrone (schéma par pharmacie)."""
         schema = tenant_schema_name(tenant_slug)
+        self._check_updated(schema)
         if schema == "public":
             key = "supabase" if USE_SUPABASE else "master"
             session = self._session_factories[key]()
@@ -279,6 +290,8 @@ class DatabaseManager:
         base_engine = self._engines["supabase"] if USE_SUPABASE else self._engines["master"]
         with base_engine.connect() as conn:
             conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+            for suffix in ("__staging", "__prev"):  # copies de travail de la synchro cloud
+                conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}{suffix}" CASCADE'))
             conn.commit()
         self._schema_session_factories.pop(schema, None)
         logger.info(f"Schéma tenant supprimé: {schema}")

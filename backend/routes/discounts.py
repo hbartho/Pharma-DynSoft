@@ -8,7 +8,7 @@ Routes API pour la gestion des rabais.
 
 from fastapi import APIRouter, HTTPException, Depends
 from typing import Optional, List
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel
 import logging
 
@@ -227,6 +227,34 @@ def delete_promo_code(
         return {"message": "Code promo supprimé"}
 
 
+def promo_discount_for(session, promo: PromoCode, subtotal: float, customer_id: Optional[str]) -> float:
+    """Rabais accordé par ce code pour ce panier et ce client ; HTTPException si le code n'est pas utilisable.
+    Appelé à la saisie du code, puis de nouveau à l'enregistrement de la vente."""
+    if promo.status != PromoCodeStatus.ACTIVE:
+        raise HTTPException(status_code=400, detail="Ce code promo n'est plus actif")
+    now = datetime.now(timezone.utc)
+    if promo.start_date and now < promo.start_date:
+        raise HTTPException(status_code=400, detail="Ce code promo n'est pas encore valide")
+    if promo.end_date and now > promo.end_date:
+        raise HTTPException(status_code=400, detail="Ce code promo a expiré")
+    if promo.max_uses and (promo.current_uses or 0) >= promo.max_uses:
+        raise HTTPException(status_code=400, detail="Ce code promo a atteint son nombre maximum d'utilisations")
+    if subtotal < (promo.min_purchase_amount or 0):
+        raise HTTPException(status_code=400, detail=f"Montant minimum requis: {promo.min_purchase_amount} GNF")
+    if customer_id and promo.max_uses_per_customer:
+        used = session.query(PromoCodeUsage).filter(
+            PromoCodeUsage.promo_code_id == promo.id, PromoCodeUsage.customer_id == customer_id).count()
+        if used >= promo.max_uses_per_customer:
+            raise HTTPException(status_code=400, detail="Ce client a déjà utilisé ce code promo")
+    if promo.first_purchase_only and customer_id:
+        if session.query(Sale).filter(Sale.customer_id == customer_id).count() > 0:
+            raise HTTPException(status_code=400, detail="Ce code est réservé aux nouveaux clients")
+    if promo.discount_type == "percent":
+        discount = round(subtotal * promo.discount_value / 100)
+        return min(discount, promo.max_discount_amount) if promo.max_discount_amount else discount
+    return min(promo.discount_value, subtotal)
+
+
 @router.post("/promo-codes/validate")
 def validate_promo_code(
     data: ValidatePromoCodeRequest,
@@ -240,50 +268,7 @@ def validate_promo_code(
         if not promo:
             raise HTTPException(status_code=404, detail="Code promo invalide")
         
-        # Vérifier le statut
-        if promo.status != PromoCodeStatus.ACTIVE:
-            raise HTTPException(status_code=400, detail="Ce code promo n'est plus actif")
-        
-        # Vérifier les dates
-        now = datetime.utcnow()
-        if promo.start_date and now < promo.start_date:
-            raise HTTPException(status_code=400, detail="Ce code promo n'est pas encore valide")
-        if promo.end_date and now > promo.end_date:
-            raise HTTPException(status_code=400, detail="Ce code promo a expiré")
-        
-        # Vérifier le nombre max d'utilisations
-        if promo.max_uses and promo.current_uses >= promo.max_uses:
-            raise HTTPException(status_code=400, detail="Ce code promo a atteint son nombre maximum d'utilisations")
-        
-        # Vérifier le montant minimum
-        if data.cart_subtotal < promo.min_purchase_amount:
-            raise HTTPException(
-                status_code=400, 
-                detail=f"Montant minimum requis: {promo.min_purchase_amount} GNF"
-            )
-        
-        # Vérifier l'utilisation par client
-        if data.customer_id and promo.max_uses_per_customer:
-            usage_count = session.query(PromoCodeUsage).filter(
-                PromoCodeUsage.promo_code_id == promo.id,
-                PromoCodeUsage.customer_id == data.customer_id
-            ).count()
-            if usage_count >= promo.max_uses_per_customer:
-                raise HTTPException(status_code=400, detail="Vous avez déjà utilisé ce code promo")
-        
-        # Vérifier première commande uniquement
-        if promo.first_purchase_only and data.customer_id:
-            previous_sales = session.query(Sale).filter(Sale.customer_id == data.customer_id).count()
-            if previous_sales > 0:
-                raise HTTPException(status_code=400, detail="Ce code est réservé aux nouveaux clients")
-        
-        # Calculer le rabais
-        if promo.discount_type == "percent":
-            discount_amount = round(data.cart_subtotal * promo.discount_value / 100)
-            if promo.max_discount_amount:
-                discount_amount = min(discount_amount, promo.max_discount_amount)
-        else:
-            discount_amount = min(promo.discount_value, data.cart_subtotal)
+        discount_amount = promo_discount_for(session, promo, data.cart_subtotal, data.customer_id)
         
         return {
             "valid": True,
@@ -416,7 +401,7 @@ def calculate_applicable_discounts(
             customer = session.query(Customer).filter(Customer.id == data.customer_id).first()
         
         # 1. Vérifier les règles automatiques
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         active_rules = session.query(DiscountRule).filter(
             DiscountRule.is_active == True,
             or_(DiscountRule.start_date == None, DiscountRule.start_date <= now),
@@ -505,7 +490,7 @@ def _check_rule_applicability(rule: DiscountRule, data: CalculateDiscountsReques
     
     elif rule.rule_type == DiscountRuleType.EXPIRATION:
         days_threshold = conditions.get("days_before_expiry", 30)
-        threshold_date = datetime.utcnow() + timedelta(days=days_threshold)
+        threshold_date = datetime.now(timezone.utc) + timedelta(days=days_threshold)
         
         expiring_subtotal = 0
         for item in data.cart_items:
@@ -516,6 +501,8 @@ def _check_rule_applicability(rule: DiscountRule, data: CalculateDiscountsReques
                         expiry_date = datetime.fromisoformat(expiry_date.replace("Z", "+00:00"))
                     except Exception:
                         continue
+                if isinstance(expiry_date, datetime) and expiry_date.tzinfo is None:
+                    expiry_date = expiry_date.replace(tzinfo=timezone.utc)
                 if expiry_date <= threshold_date:
                     expiring_subtotal += item.get("subtotal", 0)
         

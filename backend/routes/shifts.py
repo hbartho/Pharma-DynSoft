@@ -21,13 +21,40 @@ if DATABASE_TYPE == "postgresql":
     from database.repositories import SettingsRepository, UserRepository
     from database.config import db_manager
     from database.models_tenant import Shift as ShiftModel
-    from sqlalchemy import desc
+    from sqlalchemy import and_, desc, or_
     
     def get_session():
         return db_manager.get_tenant_session(get_current_tenant())
 
-    def compute_shift_totals(session, shift: dict) -> dict:
-        """Mouvements de caisse d'un shift : ventes encaissées (hors part crédit), remboursements de dettes, retours."""
+    CASH = "cash"
+
+    def load_debt_payments(session) -> list:
+        """Remboursements de dettes reçus : [(date, code de l'employé, moyen, montant)]. À charger une fois pour plusieurs shifts."""
+        from database.models_tenant import Debt as DebtModel
+        found = []
+        for (payments,) in session.query(DebtModel.payments).filter(DebtModel.payments != None).all():
+            for p in payments or []:
+                if p.get('type') in ('write_off', 'return') or not p.get('created_at'):
+                    continue  # abandon ou retour : la dette baisse sans argent reçu
+                try:
+                    at = datetime.fromisoformat(str(p['created_at']).replace('Z', '+00:00'))
+                except ValueError:
+                    continue
+                if at.tzinfo is None:
+                    at = at.replace(tzinfo=timezone.utc)
+                found.append((at, p.get('created_by'), str(p.get('payment_method') or CASH).lower(), float(p.get('amount') or 0)))
+        return found
+
+    def unattached_sales(started_at, agent_code):
+        """Ventes de l'agent depuis l'ouverture, rattachées à aucun shift (celles d'un admin ne l'étaient pas avant)."""
+        from database.models_tenant import Sale as SaleModel
+        return and_(SaleModel.shift_id.is_(None), SaleModel.agent_code == agent_code, SaleModel.created_at >= started_at)
+
+    def compute_shift_totals(session, shift: dict, debt_history: Optional[list] = None) -> dict:
+        """Mouvements de caisse d'un shift : ventes encaissées (hors part crédit), remboursements de dettes, retours.
+
+        Seules les espèces sont dans la caisse : expected_closing_amount = fond + espèces reçues - retours (rendus en espèces).
+        Les autres moyens ont chacun leur total attendu dans expected_by_method."""
         from database.models_tenant import Sale as SaleModel, SaleStatus, SaleReturn, Debt as DebtModel
         started_at = shift.get('started_at')
         ended_at = shift.get('ended_at')
@@ -39,8 +66,11 @@ if DATABASE_TYPE == "postgresql":
         shift_uuid = uuid.UUID(str(shift['id']))
         agent_code = shift.get('employee_code')
 
+        in_shift = SaleModel.shift_id == shift_uuid
+        if agent_code and started_at and not ended_at:
+            in_shift = or_(in_shift, unattached_sales(started_at, agent_code))
         sales = session.query(SaleModel).filter(
-            SaleModel.shift_id == shift_uuid, SaleModel.status != SaleStatus.CANCELLED
+            in_shift, SaleModel.status != SaleStatus.CANCELLED
         ).all()
         total_sales = sum(float(s.total or 0) for s in sales)
         sale_ids = [s.id for s in sales]
@@ -70,22 +100,11 @@ if DATABASE_TYPE == "postgresql":
         debt_payments_count = 0
         debt_by_method: dict = {}
         if agent_code and started_at:
-            for (payments,) in session.query(DebtModel.payments).filter(DebtModel.payments != None).all():
-                for p in payments or []:
-                    if p.get('created_by') != agent_code or not p.get('created_at'):
-                        continue
-                    try:
-                        at = datetime.fromisoformat(str(p['created_at']).replace('Z', '+00:00'))
-                    except ValueError:
-                        continue
-                    if at.tzinfo is None:
-                        at = at.replace(tzinfo=timezone.utc)
-                    if started_at <= at <= end:
-                        amt = float(p.get('amount') or 0)
-                        debt_payments += amt
-                        debt_payments_count += 1
-                        m = str(p.get('payment_method') or 'cash').lower()
-                        debt_by_method[m] = debt_by_method.get(m, 0.0) + amt
+            for at, created_by, m, amt in (load_debt_payments(session) if debt_history is None else debt_history):
+                if created_by == agent_code and started_at <= at <= end:
+                    debt_payments += amt
+                    debt_payments_count += 1
+                    debt_by_method[m] = debt_by_method.get(m, 0.0) + amt
 
         returns_q = session.query(SaleReturn).filter(SaleReturn.status == "completed")
         if started_at:
@@ -96,6 +115,12 @@ if DATABASE_TYPE == "postgresql":
         returns_refunds = sum(float(r.total_refund or 0) for r in returns)
 
         opening = float(shift.get('opening_amount') or 0)
+        # Part encaissée sans moyen précis (acompte d'une vente à crédit) : reçue en espèces
+        unassigned = round(cash_in_sales - sum(by_method.values()), 2)
+        if abs(unassigned) > 0.01:
+            by_method[CASH] = by_method.get(CASH, 0.0) + unassigned
+        expected = {m: round(by_method.get(m, 0.0) + debt_by_method.get(m, 0.0), 2) for m in {**by_method, **debt_by_method}}
+        expected[CASH] = round(opening + expected.get(CASH, 0.0) - returns_refunds, 2)
         return {
             "total_sales_count": len(sales),
             "total_sales_amount": total_sales,
@@ -108,7 +133,9 @@ if DATABASE_TYPE == "postgresql":
             "debt_payments_count": debt_payments_count,
             "returns_refunds_amount": returns_refunds,
             "returns_count": len(returns),
-            "expected_closing_amount": opening + cash_in_sales + debt_payments - returns_refunds,
+            "expected_closing_amount": expected[CASH],
+            "expected_by_method": [{"method": m, "expected": expected[m], "counted": None}
+                                   for m in sorted(expected, key=lambda m: (m != CASH, -expected[m]))],
         }
     
     @router.get("/paginated")
@@ -177,12 +204,13 @@ if DATABASE_TYPE == "postgresql":
             
             shifts = []
             with get_session() as sess:
+                debt_history = load_debt_payments(sess) if shifts_orm else []
                 for s in shifts_orm:
                     user = users.get(str(s.user_id), {})
                     totals = compute_shift_totals(sess, {
                         "id": s.id, "started_at": s.started_at, "ended_at": s.ended_at,
                         "opening_amount": s.opening_amount, "employee_code": user.get('employee_code'),
-                    })
+                    }, debt_history)
                     # Calculer la différence si le shift est fermé
                     difference = None
                     if s.closing_amount is not None and s.expected_amount is not None:
@@ -197,6 +225,7 @@ if DATABASE_TYPE == "postgresql":
                     
                     shifts.append({
                         **totals,
+                        "expected_by_method": s.closing_details or (totals["expected_by_method"] if s.is_active else None),
                         "expected_closing_amount": float(s.expected_amount) if s.expected_amount is not None else totals["expected_closing_amount"],
                         "actual_closing_amount": float(s.closing_amount) if s.closing_amount is not None else None,
                         "has_discrepancy": difference is not None and abs(difference) > 0.01,
@@ -205,8 +234,8 @@ if DATABASE_TYPE == "postgresql":
                         "user_name": user.get('name', 'Utilisateur inconnu'),
                         "employee_code": user.get('employee_code', 'N/A'),
                         "opening_amount": float(s.opening_amount or 0),
-                        "closing_amount": float(s.closing_amount or 0) if s.closing_amount else None,
-                        "expected_amount": float(s.expected_amount or 0) if s.expected_amount else None,
+                        "closing_amount": float(s.closing_amount) if s.closing_amount is not None else None,
+                        "expected_amount": float(s.expected_amount) if s.expected_amount is not None else None,
                         "difference": difference,
                         "started_at": s.started_at.isoformat() if s.started_at else None,
                         "ended_at": s.ended_at.isoformat() if s.ended_at else None,
@@ -316,21 +345,35 @@ if DATABASE_TYPE == "postgresql":
         if not shift:
             raise HTTPException(status_code=404, detail="Aucun shift ouvert trouvé")
         
-        # Montant attendu = fond de caisse + ventes encaissées (hors crédit) + remboursements dettes - retours
+        # Espèces attendues = fond de caisse + ventes et dettes réglées en espèces - retours ; un total à part pour chaque autre moyen
         shift_for_totals = {**shift, "employee_code": current_user.get('employee_code')}
         with get_session() as session:
             totals = compute_shift_totals(session, shift_for_totals)
         expected_amount = totals["expected_closing_amount"]
+        counted = {**{k.lower(): v for k, v in data.counted_by_method.items()}, CASH: data.actual_closing_amount}
+        details = [{**e, "counted": counted.pop(e["method"], None)} for e in totals["expected_by_method"]]
+        details += [{"method": m, "expected": 0.0, "counted": v} for m, v in counted.items() if v]
+        totals["expected_by_method"] = details
         
         closing_data = {
             "closing_amount": data.actual_closing_amount,
             "expected_amount": expected_amount,
+            "closing_details": details,
             "closing_notes": data.closing_notes,
         }
         
         result = repo.close_by_id_str(shift['id'], closing_data)
         if not result:
             raise HTTPException(status_code=409, detail="Ce shift est déjà clôturé")
+        
+        # Le détail du shift clôturé garde les ventes comptées ci-dessus
+        from database.models_tenant import Sale as SaleModel
+        shift_uuid = uuid.UUID(str(shift['id']))
+        with get_session() as session:
+            session.query(SaleModel).filter(
+                unattached_sales(datetime.fromisoformat(shift['started_at']), current_user.get('employee_code'))
+            ).update({"shift_id": shift_uuid}, synchronize_session=False)
+            session.commit()
         
         # Calculer la différence
         difference = data.actual_closing_amount - expected_amount
@@ -345,7 +388,7 @@ if DATABASE_TYPE == "postgresql":
             "expected_amount": expected_amount,
             "difference": difference,
             "has_discrepancy": abs(difference) > 0.01,
-            "has_shortage": difference < -0.01,
+            "has_shortage": any(e["counted"] is not None and e["counted"] - e["expected"] < -0.01 for e in details),
             "difference_percentage": round((difference / expected_amount * 100), 2) if expected_amount else 0,
         }
     
@@ -454,10 +497,12 @@ if DATABASE_TYPE == "postgresql":
         
         # Calculer les montants
         opening_amount = float(shift.get('opening_amount', 0))
-        closing_amount = float(shift.get('closing_amount') or 0) if shift.get('closing_amount') else None
-        expected_amount = float(shift.get('expected_amount') or 0) if shift.get('expected_amount') else None
+        closing_amount = float(shift['closing_amount']) if shift.get('closing_amount') is not None else None
+        expected_amount = float(shift['expected_amount']) if shift.get('expected_amount') is not None else None
         
-        expected_closing_amount = totals["expected_closing_amount"]
+        # Shift clôturé : chiffres figés à la clôture. Avant l'attendu par moyen de paiement, il mélangeait tous les moyens (détail absent)
+        expected_closing_amount = totals["expected_closing_amount"] if expected_amount is None else expected_amount
+        totals["expected_by_method"] = shift.get('closing_details') or (None if expected_amount is not None else totals["expected_by_method"])
         actual_closing_amount = closing_amount
         
         # Calculer l'écart

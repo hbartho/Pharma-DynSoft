@@ -2,7 +2,7 @@ import JsBarcode from 'jsbarcode';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const PAYMENT_LABELS = {
+export const PAYMENT_LABELS = {
   cash: 'Espèces', card: 'Carte', orange_money: 'Orange Money', mtn_money: 'MTN Money',
   mobile_money: 'Mobile Money', check: 'Chèque', debt: 'Crédit', credit: 'Crédit', transfer: 'Virement',
 };
@@ -192,6 +192,11 @@ export const buildShiftReceiptHtml = ({ shift, settings = {}, formatAmount, paym
   const counted = shift.actual_closing_amount ?? shift.closing_amount ?? 0;
   const diff = shift.difference ?? (counted - expected);
   const rows = (list) => (list || []).map((e) => `<tr><td class="q">${esc(label(e.method))}</td><td></td><td class="r">${fmt(e.amount)}</td></tr>`).join('');
+  // Absent sur les clôtures plus anciennes : leur attendu mélangeait tous les moyens de paiement
+  const byMethod = shift.expected_by_method;
+  const others = (byMethod || []).filter((e) => e.method !== 'cash' && (!hideExpected || e.counted != null));
+  const othersHtml = others.length ? `<tr class="tot"><td>AUTRES PAIEMENTS</td><td></td><td></td></tr>${others.map((e) => `<tr><td class="q">${esc(label(e.method))}</td><td></td><td class="r">${
+    [hideExpected ? '' : `attendu ${fmt(e.expected)}`, e.counted != null ? `relevé ${fmt(e.counted)}` : ''].filter(Boolean).join('<br/>')}</td></tr>`).join('')}` : '';
   const ref = String(shift.id || '').substring(0, 8).toUpperCase();
   return `<!doctype html><html><head><meta charset="utf-8"><title>Clôture ${esc(ref)}</title>
 <style>${RECEIPT_CSS}</style></head><body>
@@ -217,9 +222,10 @@ ${duplicate ? '<div class="c b">*** DUPLICATA ***</div>' : ''}
 </table>
 <hr/>
 <table>
-  ${hideExpected ? '' : `<tr class="tot"><td>ATTENDU EN CAISSE</td><td></td><td class="r">${fmt(expected)}</td></tr>`}
-  <tr class="tot"><td>COMPTÉ</td><td></td><td class="r">${fmt(counted)}</td></tr>
+  ${hideExpected ? '' : `<tr class="tot"><td>${byMethod ? 'ESPÈCES ATTENDUES' : 'ATTENDU EN CAISSE'}</td><td></td><td class="r">${fmt(expected)}</td></tr>`}
+  <tr class="tot"><td>${byMethod ? 'ESPÈCES COMPTÉES' : 'COMPTÉ'}</td><td></td><td class="r">${fmt(counted)}</td></tr>
   ${hideExpected ? (diff < -0.01 ? '<tr class="tot"><td>MANQUE DE CAISSE</td><td></td><td class="r">signalé</td></tr>' : '') : `<tr class="tot"><td>ÉCART</td><td></td><td class="r">${diff > 0 ? '+' : ''}${fmt(diff)}</td></tr>`}
+  ${othersHtml}
 </table>
 ${shift.closing_notes ? `<div class="muted">Note : ${esc(shift.closing_notes)}</div>` : ''}
 <hr/>

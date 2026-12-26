@@ -8,6 +8,7 @@ import api from '../services/api';
 import { queryKeys } from '../lib/queryClient';
 import { toast } from 'sonner';
 import { getAllItems, bulkAddItems } from '../services/indexedDB';
+import { isServerUnreachable } from '../services/offlineQueue';
 
 // ============================================
 // Helper pour le fallback offline
@@ -278,7 +279,7 @@ export const useCreateSale = () => {
 
   return useMutation({
     mutationFn: async (saleData) => {
-      const response = await api.post('/sales', saleData);
+      const response = await api.post('/sales', saleData, { timeout: 30000 });
       return response.data;
     },
     onSuccess: (newSale) => {
@@ -295,12 +296,14 @@ export const useCreateSale = () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.debts });
       queryClient.invalidateQueries({ queryKey: ['customers-debt-summary'] });
       queryClient.invalidateQueries({ queryKey: ['debt-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['customer-credit'] });
       
       toast.success('Vente enregistrée avec succès', {
         description: `N° ${newSale.sale_number}`,
       });
     },
     onError: (error) => {
+      if (isServerUnreachable(error)) return; // la page garde la vente dans la file hors ligne
       toast.error('Erreur lors de l\'enregistrement de la vente', {
         description: error.response?.data?.detail || error.message,
       });

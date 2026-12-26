@@ -262,7 +262,7 @@ const Settings = () => {
     <Layout>
       <div className="space-y-6" data-testid="settings-page">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-slate-900" style={{ fontFamily: 'Manrope, sans-serif' }}>
               Paramètres
@@ -303,7 +303,7 @@ const Settings = () => {
           <Button
             onClick={downloadManual}
             disabled={manualLoading}
-            className="bg-teal-600 hover:bg-teal-700 w-full sm:w-auto"
+            className="bg-teal-600 hover:bg-teal-700 w-full sm:w-auto h-auto min-h-9 whitespace-normal lg:whitespace-nowrap lg:shrink-0"
             data-testid="download-manual-button"
           >
             {manualLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" strokeWidth={1.5} />}
@@ -330,7 +330,7 @@ const Settings = () => {
             <RemoteOperationsCard />
           <div className="lg:columns-2 gap-6 [&>div]:break-inside-avoid [&>div]:mb-6" data-testid="settings-cards-general">
             {/* Paramètres généraux */}
-            <div className="p-6 rounded-xl bg-white border border-slate-100">
+            <div className="p-4 sm:p-6 rounded-xl bg-white border border-slate-100">
               <div className="flex items-center gap-3 mb-6">
                 <div className="p-2 bg-teal-50 rounded-lg">
                   <Building2 className="w-5 h-5 text-teal-600" strokeWidth={1.5} />
@@ -356,8 +356,8 @@ const Settings = () => {
                   <Label>Logo du reçu (haut à gauche du ticket)</Label>
                   <div className="mt-1 flex items-center gap-3">
                     <img src={localSettings.receipt_logo || (isShop ? '/images/receipt-logo-shop.svg' : '/images/receipt-logo.png')} alt="Logo reçu" className="h-14 w-14 rounded border border-slate-200 object-contain bg-white" data-testid="settings-receipt-logo-preview" />
-                    <div className="flex flex-col gap-1">
-                      <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleLogoChange} className="text-xs" data-testid="settings-receipt-logo-input" />
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleLogoChange} className="w-full text-xs" data-testid="settings-receipt-logo-input" />
                       {localSettings.receipt_logo ? (
                         <button type="button" className="text-left text-xs text-red-600 hover:underline" onClick={() => setLocalSettings({ ...localSettings, receipt_logo: '' })} data-testid="settings-receipt-logo-reset">Revenir au logo par défaut</button>
                       ) : (
@@ -383,7 +383,7 @@ const Settings = () => {
                     <Label htmlFor="receipt_print_prompt">Proposer l'impression du reçu après chaque vente</Label>
                     <p className="text-xs text-slate-500">Désactivé : le ticket part directement à l'imprimante</p>
                   </div>
-                  <input id="receipt_print_prompt" type="checkbox" className="h-4 w-4 accent-teal-700" checked={localSettings.receipt_print_prompt} onChange={(e) => setLocalSettings({ ...localSettings, receipt_print_prompt: e.target.checked })} data-testid="settings-receipt-prompt" />
+                  <input id="receipt_print_prompt" type="checkbox" className="h-4 w-4 ml-3 shrink-0 accent-teal-700" checked={localSettings.receipt_print_prompt} onChange={(e) => setLocalSettings({ ...localSettings, receipt_print_prompt: e.target.checked })} data-testid="settings-receipt-prompt" />
                 </div>
 
                 <div>
@@ -438,7 +438,7 @@ const Settings = () => {
             </div>
 
             {/* Fiche publique : horaires + pharmacie de garde */}
-            <div className="p-6 rounded-xl bg-white border border-slate-100" data-testid="settings-public-profile">
+            <div className="p-4 sm:p-6 rounded-xl bg-white border border-slate-100" data-testid="settings-public-profile">
               <h3 className="text-lg font-semibold text-slate-900 mb-1 flex items-center gap-2" style={{ fontFamily: 'Manrope, sans-serif' }}>
                 <Clock className="w-5 h-5 text-teal-700" />
                 {isShop ? 'Fiche publique : horaires' : 'Fiche publique : horaires et garde'}
@@ -458,7 +458,7 @@ const Settings = () => {
 
           <TabsContent value="offline" className="mt-6" data-testid="settings-panel-offline">
           {/* Section PWA / Mode Hors Ligne */}
-          <div className="p-6 rounded-xl bg-white border border-slate-100">
+          <div className="p-4 sm:p-6 rounded-xl bg-white border border-slate-100">
             <div className="flex items-center gap-3 mb-6">
               <div className="p-2 bg-blue-50 rounded-lg">
                 {isOnline ? (
@@ -644,7 +644,7 @@ const Settings = () => {
           <TabsContent value="other" className="mt-6" data-testid="settings-panel-other">
           <div className="lg:columns-2 gap-6 [&>div]:break-inside-avoid [&>div]:mb-6" data-testid="settings-cards-other">
             {/* Politique de retours */}
-            <div className="p-6 rounded-xl bg-white border border-slate-100">
+            <div className="p-4 sm:p-6 rounded-xl bg-white border border-slate-100">
               <div className="flex items-center gap-3 mb-6">
                 <div className="p-2 bg-amber-50 rounded-lg">
                   <RotateCcw className="w-5 h-5 text-amber-600" strokeWidth={1.5} />
@@ -693,7 +693,7 @@ const Settings = () => {
             </div>
 
             {/* Alertes de péremption */}
-            <div className="p-6 rounded-xl bg-white border border-slate-100">
+            <div className="p-4 sm:p-6 rounded-xl bg-white border border-slate-100">
               <div className="flex items-center gap-3 mb-6">
                 <div className="p-2 bg-red-50 rounded-lg">
                   <Calendar className="w-5 h-5 text-red-600" strokeWidth={1.5} />
@@ -737,7 +737,7 @@ const Settings = () => {
             </div>
 
             {/* Paramètres de gestion des dettes */}
-            <div className="p-6 rounded-xl bg-white border border-slate-100">
+            <div className="p-4 sm:p-6 rounded-xl bg-white border border-slate-100">
               <div className="flex items-center gap-3 mb-6">
                 <div className="p-2 bg-red-50 rounded-lg">
                   <Users className="w-5 h-5 text-red-600" strokeWidth={1.5} />
@@ -805,7 +805,7 @@ const Settings = () => {
             </div>
 
             {/* Paramètres Gestion des Shifts */}
-            <div className="p-6 rounded-xl bg-white border border-slate-100">
+            <div className="p-4 sm:p-6 rounded-xl bg-white border border-slate-100">
               <div className="flex items-center gap-3 mb-6">
                 <div className="p-2 bg-teal-50 rounded-lg">
                   <Clock className="w-5 h-5 text-teal-600" strokeWidth={1.5} />
@@ -887,7 +887,7 @@ const Settings = () => {
             </div>
 
             {/* Méthode de valorisation du stock */}
-            <div className="p-6 rounded-xl bg-white border border-slate-100">
+            <div className="p-4 sm:p-6 rounded-xl bg-white border border-slate-100">
               <div className="flex items-center gap-3 mb-6">
                 <div className="p-2 bg-amber-50 rounded-lg">
                   <Calculator className="w-5 h-5 text-amber-600" strokeWidth={1.5} />

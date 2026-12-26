@@ -9,7 +9,6 @@ from routes.stock import router as stock_router
 from routes.stock_lots import router as stock_lots_router
 from routes.settings import router as settings_router
 from routes.reports import router as reports_router
-from routes.sync import router as sync_router
 from routes.users import router as users_router
 
 __all__ = [
@@ -24,6 +23,5 @@ __all__ = [
     'stock_lots_router',
     'settings_router',
     'reports_router',
-    'sync_router',
     'users_router'
 ]

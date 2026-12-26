@@ -54,6 +54,7 @@ class FinishPayload(BaseModel):
     session_id: str
     cursor: Optional[str] = None
     stats: Dict[str, Any] = {}
+    allow_shrink: bool = False  # accord explicite de l'administrateur local (baisse anormale)
 
 
 # ---------- côté local (pharmacie) ----------
@@ -78,14 +79,17 @@ def local_status(current_user: dict = Depends(require_admin)):
 
 
 @router.post("/local/run")
-def local_run(full: bool = False, current_user: dict = Depends(require_admin)):
+def local_run(full: bool = False, allow_shrink: bool = False, current_user: dict = Depends(require_admin)):
     if not cloud_sync.LOCAL_ENABLED:
         raise HTTPException(status_code=400, detail="Synchronisation cloud non configurée sur ce serveur")
     if cloud_sync._lock.locked():
         return {"started": False, "message": "Une synchronisation est déjà en cours"}
-    if full:
+    problem = cloud_sync.install_problem()
+    if problem:
+        raise HTTPException(status_code=409, detail=problem)
+    if full or allow_shrink:
         cloud_sync.update_state(cloud_sync.CLOUD_SYNC_SLUG, needs_full=True)
-    cloud_sync.trigger_sync()
+    cloud_sync.trigger_sync(allow_shrink=allow_shrink)
     return {"started": True}
 
 
@@ -230,6 +234,6 @@ def cloud_sync_once(slug: str, payload: SyncOncePayload, tenant: Tenant = Depend
 @router.post("/{slug}/finish")
 def cloud_finish(slug: str, payload: FinishPayload, tenant: Tenant = Depends(verify_sync_token)):
     try:
-        return cloud_sync.cloud_finish(slug, tenant_schema_name(slug), payload.session_id, payload.cursor, payload.stats)
+        return cloud_sync.cloud_finish(slug, tenant_schema_name(slug), payload.session_id, payload.cursor, payload.stats, payload.allow_shrink)
     except (ValueError, RuntimeError) as e:
         raise HTTPException(status_code=409, detail=str(e))

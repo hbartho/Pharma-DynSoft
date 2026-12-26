@@ -6,7 +6,8 @@ import os
 import uuid
 
 from pydantic import BaseModel
-from auth import hash_password, require_admin, revoke
+from services import two_factor
+from auth import check_new_password, hash_password, require_admin, revoke
 from models.user import UserCreate, UserUpdate
 
 DATABASE_TYPE = os.environ.get("DATABASE_TYPE", "postgresql")
@@ -76,6 +77,7 @@ if DATABASE_TYPE == "postgresql":
     @router.post("")
     def create_user_admin(user_data: UserCreate, current_user: dict = Depends(require_admin)):
         """Create a new user (Admin only)"""
+        check_new_password(user_data.password)
         repo = UserRepository()
         email = user_data.email.strip().lower()
         
@@ -92,6 +94,7 @@ if DATABASE_TYPE == "postgresql":
         
         if user_data.role not in ["admin", "pharmacien", "caissier"]:
             raise HTTPException(status_code=400, detail="Invalid role. Must be: admin, pharmacien, or caissier")
+        two_factor.check_phone(user_data.role, user_data.phone)
         
         user_dict = user_data.model_dump()
         password = user_dict.pop("password")
@@ -138,6 +141,8 @@ if DATABASE_TYPE == "postgresql":
                 raise HTTPException(status_code=400, detail="Ce code employé est déjà utilisé")
         
         update_data = {k: v for k, v in user_update.model_dump().items() if v is not None}
+        if "phone" in update_data or "role" in update_data:
+            two_factor.check_phone(update_data.get("role") or existing.get("role"), update_data.get("phone", existing.get("phone")))
         
         if update_data:
             repo.update(uuid.UUID(user_id), update_data)
@@ -195,8 +200,7 @@ if DATABASE_TYPE == "postgresql":
         existing = repo.get_by_id_str(user_id)
         if not existing:
             raise HTTPException(status_code=404, detail="Utilisateur non trouvé")
-        if len(data.new_password) < 6:
-            raise HTTPException(status_code=400, detail="Le mot de passe doit contenir au moins 6 caractères")
+        check_new_password(data.new_password)
         
         repo.update(uuid.UUID(user_id), {"password_hash": hash_password(data.new_password)})
         if user_id != current_user['user_id']:

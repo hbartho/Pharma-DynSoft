@@ -43,6 +43,7 @@ class Sale(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class SaleCreate(BaseModel):
+    client_id: Optional[str] = None  # UUID généré par la caisse : un second envoi de la même vente ne l'enregistre pas deux fois
     customer_id: Optional[str] = None
     items: List[Dict[str, Any]]
     subtotal: Optional[float] = None

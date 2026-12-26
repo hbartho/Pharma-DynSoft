@@ -14,6 +14,7 @@ import { useSettings } from '../contexts/SettingsContext';
 import { useProducts } from '../hooks/useProducts';
 import { useAuth } from '../contexts/AuthContext';
 import { useShiftEligibility } from '../hooks/useShiftSchedules';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 // Types de mouvements avec leurs configurations (alignés avec le backend)
 const MOVEMENT_TYPES = {
@@ -243,7 +244,7 @@ const StockMovements = () => {
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-3">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-800 flex items-center gap-3">
               <History className="w-7 h-7 text-teal-600" />
               Historique des Mouvements
             </h1>
@@ -291,50 +292,50 @@ const StockMovements = () => {
         ) : (
         <>
         {/* Statistics Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <div className="flex items-center gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-sm">
+            <div className="flex items-center gap-2 sm:gap-3">
               <div className="p-2 bg-slate-100 rounded-lg">
                 <ArrowRightLeft className="w-5 h-5 text-slate-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold text-slate-800">{totalMovements}</p>
+                <p className="text-xl sm:text-2xl font-bold text-slate-800">{totalMovements}</p>
                 <p className="text-xs text-slate-500">Mouvements</p>
               </div>
             </div>
           </div>
           
-          <div className="bg-white rounded-xl border border-green-200 p-4 shadow-sm">
-            <div className="flex items-center gap-3">
+          <div className="bg-white rounded-xl border border-green-200 p-3 sm:p-4 shadow-sm">
+            <div className="flex items-center gap-2 sm:gap-3">
               <div className="p-2 bg-green-100 rounded-lg">
                 <TrendingUp className="w-5 h-5 text-green-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold text-green-600">+{apiStats?.total_in ?? stats.totalIn}</p>
+                <p className="text-xl sm:text-2xl font-bold text-green-600">+{apiStats?.total_in ?? stats.totalIn}</p>
                 <p className="text-xs text-slate-500">Entrées</p>
               </div>
             </div>
           </div>
           
-          <div className="bg-white rounded-xl border border-red-200 p-4 shadow-sm">
-            <div className="flex items-center gap-3">
+          <div className="bg-white rounded-xl border border-red-200 p-3 sm:p-4 shadow-sm">
+            <div className="flex items-center gap-2 sm:gap-3">
               <div className="p-2 bg-red-100 rounded-lg">
                 <TrendingDown className="w-5 h-5 text-red-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold text-red-600">-{apiStats?.total_out ?? stats.totalOut}</p>
+                <p className="text-xl sm:text-2xl font-bold text-red-600">-{apiStats?.total_out ?? stats.totalOut}</p>
                 <p className="text-xs text-slate-500">Sorties</p>
               </div>
             </div>
           </div>
           
-          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <div className="flex items-center gap-3">
+          <div className="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-sm">
+            <div className="flex items-center gap-2 sm:gap-3">
               <div className="p-2 bg-teal-100 rounded-lg">
                 <Package className="w-5 h-5 text-teal-600" />
               </div>
               <div>
-                <p className={`text-2xl font-bold ${(apiStats?.net_balance ?? (stats.totalIn - stats.totalOut)) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                <p className={`text-xl sm:text-2xl font-bold ${(apiStats?.net_balance ?? (stats.totalIn - stats.totalOut)) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                   {(apiStats?.net_balance ?? (stats.totalIn - stats.totalOut)) >= 0 ? '+' : ''}{apiStats?.net_balance ?? (stats.totalIn - stats.totalOut)}
                 </p>
                 <p className="text-xs text-slate-500">Solde net</p>
@@ -347,7 +348,7 @@ const StockMovements = () => {
         <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
           <div className="flex flex-wrap gap-4">
             {/* Search */}
-            <div className="relative flex-1 min-w-[200px]">
+            <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[200px]">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-slate-400" />
               <Input
                 placeholder="Rechercher produit, référence..."
@@ -361,7 +362,7 @@ const StockMovements = () => {
             <select
               value={selectedProduct}
               onChange={(e) => setSelectedProduct(e.target.value)}
-              className="px-3 py-2 border border-slate-200 rounded-lg text-sm min-w-[180px]"
+              className="px-3 py-2 border border-slate-200 rounded-lg text-sm w-full sm:w-auto sm:min-w-[180px]"
             >
               <option value="">Tous les produits</option>
               {products.map(p => (
@@ -373,7 +374,7 @@ const StockMovements = () => {
             <select
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
-              className="px-3 py-2 border border-slate-200 rounded-lg text-sm min-w-[180px]"
+              className="px-3 py-2 border border-slate-200 rounded-lg text-sm w-full sm:w-auto sm:min-w-[180px]"
             >
               <option value="">Tous les types</option>
               {Object.entries(MOVEMENT_TYPES).map(([key, config]) => (
@@ -382,13 +383,13 @@ const StockMovements = () => {
             </select>
             
             {/* Date filters */}
-            <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-slate-400" />
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <Calendar className="w-4 h-4 text-slate-400 shrink-0 hidden sm:block" />
               <Input
                 type="date"
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
-                className="w-36"
+                className="flex-1 min-w-0 px-2 sm:px-3 sm:flex-none sm:w-36"
                 placeholder="Du"
               />
               <span className="text-slate-400">→</span>
@@ -396,7 +397,7 @@ const StockMovements = () => {
                 type="date"
                 value={dateTo}
                 onChange={(e) => setDateTo(e.target.value)}
-                className="w-36"
+                className="flex-1 min-w-0 px-2 sm:px-3 sm:flex-none sm:w-36"
                 placeholder="Au"
               />
             </div>
@@ -428,7 +429,7 @@ const StockMovements = () => {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <ResponsiveTable className="w-full">
                 <thead className="bg-slate-50 border-b border-slate-200">
                   <tr>
                     <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">Date</th>
@@ -478,7 +479,7 @@ const StockMovements = () => {
                     );
                   })}
                 </tbody>
-              </table>
+              </ResponsiveTable>
             </div>
           )}
           

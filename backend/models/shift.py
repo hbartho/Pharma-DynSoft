@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List, Dict, Any
+from typing import Annotated, Optional, List, Dict, Any
 from datetime import datetime, timezone
 import uuid
 
@@ -47,7 +47,9 @@ class ShiftOpen(BaseModel):
 
 class ShiftClose(BaseModel):
     """Données pour clôturer un shift"""
-    actual_closing_amount: float = Field(..., ge=0, description="Montant compté en caisse")
+    actual_closing_amount: float = Field(..., ge=0, allow_inf_nan=False, description="Espèces comptées en caisse")
+    # Montants relevés pour les autres moyens de paiement (compte Orange Money, terminal carte...), facultatifs
+    counted_by_method: Dict[str, Annotated[float, Field(ge=0, allow_inf_nan=False)]] = Field(default_factory=dict, max_length=30)
     closing_notes: Optional[str] = None  # Notes explicatives si écart
 
 

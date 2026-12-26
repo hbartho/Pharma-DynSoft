@@ -33,6 +33,8 @@ import { SkeletonTable, SkeletonStatsCard } from '../components/ui/skeleton-shim
 import { useAuth } from '../contexts/AuthContext';
 import { printDebtPaymentReceipt } from '../lib/receipt';
 import api from '../services/api';
+import { PaymentDetailFields } from '../components/sales/PaymentDetailFields';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const Debts = () => {
   const { formatAmount } = useSettings();
@@ -582,12 +584,12 @@ const Debts = () => {
               <div className="flex flex-wrap items-center gap-2">
                 <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400" />
                 <span className="text-xs sm:text-sm font-medium text-slate-700">Période :</span>
-                <div className="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-full">
+                <div className="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-2xl sm:rounded-full">
                   {periodOptions.map((option) => (
                     <button
                       key={option.value}
                       onClick={() => setSelectedPeriod(option.value)}
-                      className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all duration-200 ${
+                      className={`px-3 sm:px-4 py-1.5 rounded-full text-sm font-medium transition-all duration-200 ${
                         selectedPeriod === option.value
                           ? 'bg-white text-teal-700 shadow-sm'
                           : 'text-slate-600 hover:text-slate-900'
@@ -683,8 +685,8 @@ const Debts = () => {
             
             {/* Top 5 Clients avec Dettes */}
             <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-              <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-                <div className="flex items-center gap-2">
+              <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-semibold text-slate-900">Top Clients Endettés</h3>
                   <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full">
                     {topDebtCustomers.length} clients
@@ -708,7 +710,7 @@ const Debts = () => {
                     return (
                       <div 
                         key={customer.customer_id} 
-                        className="px-6 py-4 flex items-center justify-between hover:bg-slate-50 transition-colors"
+                        className="px-4 sm:px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-slate-50 transition-colors"
                       >
                         {/* Rang */}
                         <div className="flex items-center gap-4">
@@ -740,8 +742,8 @@ const Debts = () => {
                             </div>
                           </div>
                         </div>
-                        <div className="flex items-center gap-6">
-                          <div className="text-right">
+                        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                          <div className="lg:text-right">
                             <p className="font-semibold text-red-600">{formatAmount(customer.total_debt)}</p>
                             <div className="flex items-center gap-2 mt-1">
                               <Progress value={usagePercent} className="w-20 h-2" />
@@ -810,7 +812,7 @@ const Debts = () => {
               <SkeletonTable rows={8} columns={6} />
             ) : (
               <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                <table className="w-full">
+                <ResponsiveTable className="w-full">
                   <thead className="bg-slate-50 border-b border-slate-200">
                     <tr>
                       <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">Client</th>
@@ -903,7 +905,7 @@ const Debts = () => {
                       );
                     })}
                   </tbody>
-                </table>
+                </ResponsiveTable>
                 
                 {/* Infinite Scroll Info pour les clients */}
                 {filteredCustomers.length > 0 && (
@@ -1044,7 +1046,7 @@ const Debts = () => {
                 <div className="px-6 py-4 border-b border-slate-200">
                   <h3 className="font-semibold text-slate-900">Derniers Remboursements</h3>
                 </div>
-                <table className="w-full">
+                <ResponsiveTable className="w-full">
                   <thead className="bg-slate-50 border-b border-slate-200">
                     <tr>
                       <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">Date</th>
@@ -1056,6 +1058,7 @@ const Debts = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {paymentsHistory.map((payment) => {
+                      const isReturn = payment.transaction_type === 'return'; // article rendu : la dette baisse sans argent reçu
                       const isWriteOff = payment.payment_method === 'write_off' || payment.transaction_type === 'write_off';
                       return (
                         <tr 
@@ -1069,8 +1072,8 @@ const Debts = () => {
                             {payment.customer_name}
                           </td>
                           <td className="px-6 py-4 text-right">
-                            <span className={`font-semibold ${isWriteOff ? 'text-red-600' : 'text-green-600'}`}>
-                              {isWriteOff ? '-' : '+'}{formatAmount(payment.amount)}
+                            <span className={`font-semibold ${isWriteOff ? 'text-red-600' : isReturn ? 'text-slate-600' : 'text-green-600'}`}>
+                              {isWriteOff || isReturn ? '-' : '+'}{formatAmount(payment.amount)}
                             </span>
                           </td>
                           <td className="px-6 py-4">
@@ -1080,13 +1083,13 @@ const Debts = () => {
                                 <span className={`text-sm font-medium ${isWriteOff ? 'text-red-700' : 'text-slate-700'}`}>
                                   {isWriteOff 
                                     ? 'Passage en perte' 
-                                    : (availablePaymentMethods.find(m => m.code === payment.payment_method)?.name || payment.payment_method)
+                                    : isReturn ? 'Retour d\'articles' : (availablePaymentMethods.find(m => m.code === payment.payment_method)?.name || payment.payment_method)
                                   }
                                 </span>
                               </div>
                               {/* Affichage de la raison d'abandon ou des détails de paiement */}
-                              {isWriteOff && payment.notes && (
-                                <div className="text-xs text-red-600 italic">
+                              {(isWriteOff || isReturn) && payment.notes && (
+                                <div className={`text-xs italic ${isReturn ? 'text-slate-500' : 'text-red-600'}`}>
                                   {payment.notes}
                                 </div>
                               )}
@@ -1111,7 +1114,7 @@ const Debts = () => {
                       );
                     })}
                   </tbody>
-                </table>
+                </ResponsiveTable>
                 
                 {paymentsHistory.length === 0 && (
                   <div className="text-center py-12">
@@ -1207,61 +1210,8 @@ const Debts = () => {
                 </Select>
               </div>
               
-              {/* Champs conditionnels selon le mode de paiement - RENDU DYNAMIQUE */}
-              {(() => {
-                const selectedMethod = availablePaymentMethods.find(m => m.code === paymentForm.paymentMethod);
-                if (!selectedMethod || !selectedMethod.required_fields || selectedMethod.required_fields.length === 0) {
-                  return null;
-                }
-                
-                const colorSchemes = {
-                  orange: { bg: 'bg-orange-50', border: 'border-orange-200', text: 'text-orange-700', label: 'text-orange-800' },
-                  blue: { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700', label: 'text-blue-800' },
-                  purple: { bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-700', label: 'text-purple-800' },
-                  green: { bg: 'bg-green-50', border: 'border-green-200', text: 'text-green-700', label: 'text-green-800' },
-                  yellow: { bg: 'bg-yellow-50', border: 'border-yellow-200', text: 'text-yellow-700', label: 'text-yellow-800' },
-                  red: { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-700', label: 'text-red-800' },
-                  default: { bg: 'bg-slate-50', border: 'border-slate-200', text: 'text-slate-700', label: 'text-slate-800' },
-                };
-                
-                const colors = colorSchemes[selectedMethod.color] || colorSchemes.default;
-                
-                return (
-                  <div className={`p-3 ${colors.bg} rounded-lg border ${colors.border} space-y-2`}>
-                    <div className={`flex items-center gap-2 ${colors.text} text-sm font-medium`}>
-                      {getPaymentIcon(selectedMethod.code)}
-                      Détails {selectedMethod.name}
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      {selectedMethod.required_fields.map((field) => (
-                        <div key={field.name}>
-                          <Label className={`text-xs ${colors.label}`}>
-                            {field.label} {field.required && <span className="text-red-500">*</span>}
-                          </Label>
-                          <Input
-                            type={field.type || 'text'}
-                            maxLength={field.type === 'tel' ? undefined : field.maxLength}
-                            value={paymentDetails[`${paymentForm.paymentMethod}_${field.name}`] || ''}
-                            onChange={(e) => {
-                              let value = e.target.value;
-                              if (field.maxLength && field.type !== 'tel') {
-                                value = value.replace(/\D/g, '').slice(0, field.maxLength);
-                              }
-                              setPaymentDetails({
-                                ...paymentDetails,
-                                [`${paymentForm.paymentMethod}_${field.name}`]: value
-                              });
-                            }}
-                            placeholder={field.placeholder || ''}
-                            className="mt-1 bg-white h-9 text-sm"
-                            data-testid={`debt-payment-field-${field.name}`}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })()}
+              <PaymentDetailFields method={availablePaymentMethods.find(m => m.code === paymentForm.paymentMethod)} values={paymentDetails}
+                onChange={setPaymentDetails} icon={getPaymentIcon(paymentForm.paymentMethod)} testPrefix="debt-payment-field-" compact />
               
               {/* Notes */}
               <div>
@@ -1306,7 +1256,7 @@ const Debts = () => {
           {selectedCustomer && (
             <div className="space-y-4">
               {/* Résumé */}
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                 <div className="p-4 bg-red-50 rounded-lg text-center">
                   <p className="text-sm text-red-600">Dette Totale</p>
                   <p className="text-xl font-bold text-red-700">{formatAmount(selectedCustomer.total_debt)}</p>
@@ -1328,7 +1278,7 @@ const Debts = () => {
                   <SkeletonTable rows={3} columns={4} />
                 ) : (
                   <div className="border border-slate-200 rounded-lg overflow-hidden">
-                    <table className="w-full text-sm">
+                    <ResponsiveTable className="w-full text-sm">
                       <thead className="bg-slate-50">
                         <tr>
                           <th className="px-4 py-2 text-left">Date</th>
@@ -1361,7 +1311,7 @@ const Debts = () => {
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </ResponsiveTable>
                     {selectedCustomerDebts.length === 0 && (
                       <div className="text-center py-8">
                         <p className="text-slate-500">Aucune dette</p>

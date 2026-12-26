@@ -41,6 +41,18 @@ if DATABASE_TYPE == "postgresql":
             return db_manager.get_tenant_session(get_current_tenant())
         return db_manager.get_tenant_session(get_current_tenant())
     
+    def returned_debt(r) -> float:
+        """Part d'un retour déduite de la dette du client : elle réduit le chiffre d'affaires sans sortir de la caisse."""
+        return sum(float(i.get("debt_refund") or 0) for i in (r.items or []))
+
+    def returned_insurer(r) -> float:
+        """Part d'un retour déduite de la créance de l'assureur (ou due en avoir) : elle non plus ne sort pas de la caisse."""
+        return sum(float(i.get("insurer_refund") or 0) for i in (r.items or []))
+
+    def returned_value(r) -> float:
+        """Valeur entière des articles rendus, comme la vente l'avait comptée : part du client et part de l'assureur."""
+        return float(r.total_refund or 0) + returned_debt(r) + returned_insurer(r)
+
     @router.get("/dashboard")
     def get_dashboard_stats(current_user: dict = Depends(get_current_user)):
         """Get dashboard statistics"""
@@ -60,7 +72,7 @@ if DATABASE_TYPE == "postgresql":
                 SaleReturn.created_at < day_end,
                 SaleReturn.status == "completed",
             ).all()
-            today_returns_total = sum(r.total_refund or 0 for r in today_returns)
+            today_returns_total = sum(returned_value(r) for r in today_returns)
             today_revenue = today_gross - today_returns_total
             from database.models_tenant import Debt as CustomerDebt
             today_write_offs_total = 0.0
@@ -198,7 +210,7 @@ if DATABASE_TYPE == "postgresql":
                 SaleReturn.created_at < day_end,
                 SaleReturn.status == "completed",
             ).all()
-            returns_total = sum(r.total_refund or 0 for r in day_returns)
+            returns_total = sum(returned_value(r) for r in day_returns)
             
             return {
                 "date": local_date.isoformat(),
@@ -432,12 +444,14 @@ if DATABASE_TYPE == "postgresql":
                 by_source[src]["count"] += 1
                 by_source[src]["amount"] += d.discount_amount or 0
             
-            # Retours remboursés
+            # Retours : somme rendue, part déduite d'une dette et part de l'assureur
             returns = session.query(SaleReturn).filter(
                 SaleReturn.created_at >= start,
                 SaleReturn.created_at < end,
             ).all()
-            returns_total = sum(r.total_refund or 0 for r in returns)
+            returns_total = sum(returned_value(r) for r in returns)
+            returns_on_debt = sum(returned_debt(r) for r in returns)
+            ins_returns_total = sum(returned_insurer(r) for r in returns)
             
             # Casses / pertes validées, valorisées au coût d'achat
             losses = session.query(SM).filter(
@@ -497,13 +511,14 @@ if DATABASE_TYPE == "postgresql":
                 credit_part = float(session.query(func.coalesce(func.sum(CustomerDebt.original_amount), 0)).filter(
                     CustomerDebt.sale_id.in_(sale_ids)
                 ).scalar() or 0)
+            credit_part -= returns_on_debt  # articles rendus et déduits de la dette : ni encaissés, ni encore dus
             insurance_part = sum(float(getattr(s, 'insurance_amount', 0) or 0) for s in sales)
             debt_payments_total = 0.0
             debt_payments_count = 0
             debt_payments_by_method = {}
             for debt, _name in wo_rows:
                 for p in (debt.payments or []):
-                    if p.get("type") == "write_off":
+                    if p.get("type") in ("write_off", "return"):
                         continue
                     try:
                         at = datetime.fromisoformat(str(p.get("created_at", "")).replace("Z", "+00:00"))
@@ -587,9 +602,8 @@ if DATABASE_TYPE == "postgresql":
             ins_rejected_total = sum(float(c.rejected_amount or 0) for c in ins_rejected_rows)
             ins_claims_period = session.query(func.count(InsuranceClaim.id)).filter(
                 InsuranceClaim.created_at >= start, InsuranceClaim.created_at < end).scalar() or 0
-            # Retours sur ventes assurées : part assureur déduite des créances / avoirs dus aux assureurs
+            # Avoirs dus aux assureurs pour des retours sur ventes assurées
             from database.models_tenant import InsuranceCredit
-            ins_returns_total = sum(float(it.get("insurer_refund") or 0) for r in returns for it in (r.items or []))
             ins_credits_period = session.query(InsuranceCredit).filter(InsuranceCredit.created_at >= start, InsuranceCredit.created_at < end).all()
             ins_credits_total = sum(float(c.amount or 0) for c in ins_credits_period)
             ins_credits_pending = float(session.query(func.coalesce(func.sum(InsuranceCredit.amount), 0)).filter(InsuranceCredit.status == "pending").scalar() or 0)
@@ -635,7 +649,7 @@ if DATABASE_TYPE == "postgresql":
                     "by_method": {k: round(v, 2) for k, v in debt_payments_by_method.items()},
                 },
                 "net_collected": round(net_sales - returns_total, 2),
-                "cash_collected": round(net_sales - credit_part - insurance_part + debt_payments_total + ins_payments_total - returns_total, 2),
+                "cash_collected": round(net_sales - credit_part - insurance_part + ins_returns_total + debt_payments_total + ins_payments_total - returns_total, 2),
                 "net_result": round(net_sales - returns_total - write_offs_total, 2),
                 "losses": {
                     "validated_count": len(losses),
@@ -655,7 +669,7 @@ if DATABASE_TYPE == "postgresql":
                     "write_offs_count": len(sup_write_offs_items),
                     "write_offs_items": sup_write_offs_items,
                 },
-                "net_cash_flow": round(net_sales - credit_part - insurance_part + debt_payments_total + ins_payments_total - returns_total - sup_payments_total - ins_credit_refunds_total, 2),
+                "net_cash_flow": round(net_sales - credit_part - insurance_part + ins_returns_total + debt_payments_total + ins_payments_total - returns_total - sup_payments_total - ins_credit_refunds_total, 2),
             }
 
     @router.get("/accounting-summary")
@@ -686,7 +700,7 @@ if DATABASE_TYPE == "postgresql":
         rows.append(("", f"Rabais accordés ({total_rabais_count})", f"- {fmt(data['sales']['total_discounts'])}"))
         for src, v in data['discounts_by_source'].items():
             rows.append(("", f"    {SOURCE_LABELS.get(src, src)} ({v['count']})", f"- {fmt(v['amount'])}"))
-        rows.append(("", f"Retours remboursés ({data['returns']['count']})", f"- {fmt(data['returns']['total_refunded'])}"))
+        rows.append(("", f"Retours clients ({data['returns']['count']})", f"- {fmt(data['returns']['total_refunded'])}"))
         rows.append(("", "CA NET ENCAISSÉ", fmt(data['net_collected'])))
         rows.append(("", f"Créances clients abandonnées ({data['write_offs']['count']})", f"- {fmt(data['write_offs']['total'])}"))
         rows.append(("", "RÉSULTAT NET (après créances abandonnées)", fmt(data['net_result'])))
@@ -698,6 +712,8 @@ if DATABASE_TYPE == "postgresql":
             rows.append(("", f"    {PAYMENT_LABELS.get(m, m)}", fmt(v)))
         ins = data.get('insurance') or {}
         rows.append(("", f"Part assurance des ventes de la période (créances assureurs, non encaissée) ({ins.get('sales_count', 0)})", f"- {fmt(data['insurance_sales'])}"))
+        if ins.get('returns_insurer_part'):
+            rows.append(("", "Part assurance des retours (déduite des créances, non sortie de caisse)", f"+ {fmt(ins['returns_insurer_part'])}"))
         rows.append(("", f"Règlements assureurs encaissés ({ins.get('payments_count', 0)})", f"+ {fmt(ins.get('payments_period', 0))}"))
         for m, v in (ins.get('payments_by_method') or {}).items():
             rows.append(("", f"    {PAYMENT_LABELS.get(m, m)}", fmt(v)))

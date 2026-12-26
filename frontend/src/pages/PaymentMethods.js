@@ -20,6 +20,7 @@ import {
   useDeletePaymentMethod 
 } from '../hooks/usePaymentMethods';
 import { SkeletonTable } from '../components/ui/skeleton-shimmer';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 // Mapping des icônes disponibles
 const ICON_OPTIONS = [
@@ -276,13 +277,16 @@ const PaymentMethods = () => {
     <Layout>
       <div className="space-y-6" data-testid="payment-methods-page">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-4xl font-bold text-slate-900 mb-2" style={{ fontFamily: 'Manrope, sans-serif' }}>
+            <h1 className="text-2xl sm:text-4xl font-bold text-slate-900 mb-2" style={{ fontFamily: 'Manrope, sans-serif' }}>
               Modes de paiement
             </h1>
             <p className="text-slate-600" style={{ fontFamily: 'Inter, sans-serif' }}>
               Gérez les modes de paiement disponibles pour les ventes
+            </p>
+            <p className="text-sm text-slate-500 mt-1" data-testid="payment-methods-notice">
+              Orange Money, MTN Money, cartes et chèques : le logiciel note la référence, il n&apos;est relié ni aux opérateurs ni aux banques. Le caissier contrôle la réception du paiement.
             </p>
           </div>
           <Button 
@@ -299,8 +303,8 @@ const PaymentMethods = () => {
         {isLoading ? (
           <SkeletonTable rows={5} columns={6} />
         ) : (
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-            <table className="w-full">
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+            <ResponsiveTable className="w-full">
               <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>
                   <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">Ordre</th>
@@ -405,7 +409,7 @@ const PaymentMethods = () => {
                   );
                 })}
               </tbody>
-            </table>
+            </ResponsiveTable>
             
             {sortedMethods.length === 0 && (
               <div className="text-center py-12">
@@ -611,7 +615,7 @@ const PaymentMethods = () => {
                     />
                   </div>
                 </div>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <div>
                     <Label className="text-xs">Type</Label>
                     <Select value={newField.type} onValueChange={(v) => setNewField({ ...newField, type: v })}>

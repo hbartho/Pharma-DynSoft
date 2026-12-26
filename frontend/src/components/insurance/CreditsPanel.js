@@ -9,6 +9,7 @@ import { Label } from '../ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { apiError, formatGNF } from './common';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const METHODS = [['transfer', 'Virement'], ['check', 'Chèque'], ['cash', 'Espèces'], ['orange_money', 'Orange Money'], ['mtn_money', 'MTN Money']];
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('fr-FR') : '—');
@@ -72,7 +73,7 @@ export const CreditsPanel = ({ insurers = [] }) => {
         {pending.length > 0 && <span className="text-sm text-amber-800">{pending.length} à solder · <b>{formatGNF(pending.reduce((s, c) => s + c.amount, 0))}</b></span>}
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <ResponsiveTable className="w-full text-sm">
           <thead className="text-xs text-slate-500 uppercase text-left"><tr><th className="py-1 pr-3">Date</th><th className="pr-3">Assureur</th><th className="pr-3">Retour / Vente</th><th className="pr-3">Bénéficiaire</th><th className="pr-3 text-right">Montant</th><th className="pr-3">Statut</th><th></th></tr></thead>
           <tbody className="divide-y">
             {credits.map((c) => (
@@ -96,7 +97,7 @@ export const CreditsPanel = ({ insurers = [] }) => {
               </tr>
             ))}
           </tbody>
-        </table>
+        </ResponsiveTable>
       </div>
       {refunding && <RefundDialog credit={refunding} insurerName={nameOf(refunding.insurer_id)} onClose={() => setRefunding(null)} />}
     </div>

@@ -4,6 +4,7 @@ import { CloudUpload, Loader2, RefreshCw, CheckCircle, AlertTriangle } from 'luc
 import { Button } from './ui/button';
 import api from '../services/api';
 import { toast } from 'sonner';
+import { useConfirm } from './ConfirmDialog';
 
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString('fr-FR') : '—');
 
@@ -12,6 +13,7 @@ export const CloudSyncCard = () => {
   const biz = isShop ? 'boutique' : 'pharmacie';
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
 
   const load = useCallback(async () => {
     try {
@@ -29,15 +31,24 @@ export const CloudSyncCard = () => {
     return () => clearInterval(t);
   }, [status?.running, load]);
 
-  const run = async (full) => {
+  const run = async (full, allowShrink = false) => {
     setBusy(true);
     try {
-      const res = await api.post(`/cloud-sync/local/run?full=${full ? 'true' : 'false'}`);
+      const res = await api.post(`/cloud-sync/local/run?full=${full ? 'true' : 'false'}&allow_shrink=${allowShrink ? 'true' : 'false'}`);
       toast[res.data.started ? 'success' : 'info'](res.data.started ? 'Synchronisation lancée' : res.data.message);
       setTimeout(load, 1500);
     } catch (e) {
       toast.error(e.response?.data?.detail || 'Erreur');
     } finally { setBusy(false); }
+  };
+
+  const sendAnyway = async () => {
+    if (await confirm({
+      title: 'Remplacer les données du cloud ?',
+      description: 'Ce serveur contient beaucoup moins de données que le cloud. Continuez seulement si cette baisse est voulue (remise à zéro, nettoyage). Si le PC vient d\'être réinstallé, annulez et restaurez une sauvegarde.',
+      confirmLabel: 'Envoyer quand même',
+      destructive: true,
+    })) run(true, true);
   };
 
   if (!status?.enabled) return null;
@@ -65,6 +76,9 @@ export const CloudSyncCard = () => {
               </p>
             )}
             {status.last_error && <p className="text-xs text-red-600 mt-1" data-testid="cloud-sync-error">Erreur : {status.last_error}</p>}
+            {status.last_error?.includes('BAISSE_ANORMALE') && (
+              <Button variant="outline" size="sm" className="mt-2 text-red-600" onClick={sendAnyway} disabled={busy || status.running} data-testid="cloud-sync-force-button">Envoyer quand même…</Button>
+            )}
             {status.attempts_today > 0 && (
               <p className={`text-xs mt-1 ${status.gave_up_today ? 'text-amber-700' : 'text-slate-500'}`} data-testid="cloud-sync-attempts">
                 Tentatives automatiques pour ce créneau : {status.attempts_today}/{status.max_attempts}

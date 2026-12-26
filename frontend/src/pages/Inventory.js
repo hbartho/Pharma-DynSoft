@@ -18,6 +18,7 @@ import { useSettings } from '../contexts/SettingsContext';
 import { useCategories } from '../hooks/useCategories';
 import { useConfirm } from '../components/ConfirmDialog';
 import { esc, brandOf } from '../lib/receipt';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 // Hook pour l'inventaire avec rafraîchissement intelligent
 const useCurrentInventory = (options = {}) => {
@@ -444,11 +445,11 @@ const Inventory = () => {
   const handleCountItem = (itemId, value, note = null) => {
     if (!currentSession) return;
     
-    const quantity = parseInt(value) || 0;
+    // value null : seule la note change, l'écart constaté au comptage est conservé
     updateItem.mutate({
       sessionId: currentSession.id,
       itemId,
-      data: { actual_quantity: quantity, note: note }
+      data: { actual_quantity: value === null ? null : parseFloat(value), note: note }
     });
   };
   
@@ -586,7 +587,7 @@ const Inventory = () => {
             )}
             
             {/* Stats de la session */}
-            <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+            <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-sm">
               <div className="flex flex-col lg:flex-row justify-between gap-6">
                 <div>
                   <h2 className="text-lg font-semibold text-slate-800">{currentSession.name}</h2>
@@ -596,7 +597,7 @@ const Inventory = () => {
                 </div>
                 
                 {/* Progress */}
-                <div className="flex-1 max-w-md">
+                <div className="flex-1 lg:max-w-md">
                   <div className="flex justify-between text-sm mb-1">
                     <span className="text-slate-600">Progression</span>
                     <span className="font-medium">{countedItems}/{totalItems} ({progress}%)</span>
@@ -610,7 +611,7 @@ const Inventory = () => {
                 </div>
                 
                 {/* Actions */}
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap gap-2">
                   {canValidate && (
                     <Button
                       variant="outline"
@@ -661,25 +662,25 @@ const Inventory = () => {
               {/* Statistiques des écarts */}
               <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mt-6 pt-6 border-t border-slate-200">
                 <div className="text-center p-3 bg-slate-50 rounded-lg">
-                  <p className="text-2xl font-bold text-slate-800">{currentSession.products_with_discrepancy}</p>
+                  <p className="text-xl sm:text-2xl font-bold text-slate-800">{currentSession.products_with_discrepancy}</p>
                   <p className="text-xs text-slate-500">{vocabulary.productLabelPlural} avec écart</p>
                 </div>
                 <div className="text-center p-3 bg-green-50 rounded-lg">
-                  <p className="text-2xl font-bold text-green-600">+{currentSession.total_positive_discrepancy}</p>
+                  <p className="text-xl sm:text-2xl font-bold text-green-600">+{currentSession.total_positive_discrepancy}</p>
                   <p className="text-xs text-green-600">Excédents (unités)</p>
                 </div>
                 <div className="text-center p-3 bg-red-50 rounded-lg">
-                  <p className="text-2xl font-bold text-red-600">-{currentSession.total_negative_discrepancy || 0}</p>
+                  <p className="text-xl sm:text-2xl font-bold text-red-600">-{currentSession.total_negative_discrepancy || 0}</p>
                   <p className="text-xs text-red-600">Manques (unités)</p>
                 </div>
                 <div className="text-center p-3 bg-amber-50 rounded-lg">
-                  <p className={`text-2xl font-bold ${(currentSession.stats?.total_discrepancy_value || 0) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                  <p className={`text-xl sm:text-2xl font-bold ${(currentSession.stats?.total_discrepancy_value || 0) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                     {formatAmount(Math.abs(currentSession.stats?.total_discrepancy_value || 0))}
                   </p>
                   <p className="text-xs text-amber-600">Valeur des écarts</p>
                 </div>
                 <div className={`text-center p-3 rounded-lg ${discrepancyStats.unjustified > 0 ? 'bg-orange-50' : 'bg-green-50'}`}>
-                  <p className={`text-2xl font-bold ${discrepancyStats.unjustified > 0 ? 'text-orange-600' : 'text-green-600'}`}>
+                  <p className={`text-xl sm:text-2xl font-bold ${discrepancyStats.unjustified > 0 ? 'text-orange-600' : 'text-green-600'}`}>
                     {discrepancyStats.justified}/{discrepancyStats.total}
                   </p>
                   <p className={`text-xs ${discrepancyStats.unjustified > 0 ? 'text-orange-600' : 'text-green-600'}`}>
@@ -704,7 +705,7 @@ const Inventory = () => {
               <div className="flex flex-wrap gap-2">
                 {/* Filtre par catégorie */}
                 <Select value={filterCategoryId} onValueChange={setFilterCategoryId}>
-                  <SelectTrigger className="w-[180px]">
+                  <SelectTrigger className="w-full sm:w-[180px]">
                     <SelectValue placeholder="Catégorie" />
                   </SelectTrigger>
                   <SelectContent>
@@ -718,7 +719,7 @@ const Inventory = () => {
                 <select
                   value={filterMode}
                   onChange={(e) => setFilterMode(e.target.value)}
-                  className="px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                  className="w-full sm:w-auto px-3 py-2 border border-slate-200 rounded-lg text-sm"
                 >
                   <option value="all">Tous les {vocabulary.productLabelPlural.toLowerCase()}</option>
                   <option value="uncounted">Non comptés</option>
@@ -750,7 +751,7 @@ const Inventory = () => {
             {/* Liste des produits */}
             <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full">
+                <ResponsiveTable className="w-full">
                   <thead className="bg-slate-50 border-b border-slate-200">
                     <tr>
                       <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">{vocabulary.productLabel}</th>
@@ -772,7 +773,7 @@ const Inventory = () => {
                       />
                     ))}
                   </tbody>
-                </table>
+                </ResponsiveTable>
               </div>
               
               {filteredItems.length === 0 && (
@@ -1033,7 +1034,7 @@ const Inventory = () => {
                       
                       {session.status === 'completed' && (
                         <>
-                          <div className="mt-3 grid grid-cols-4 gap-4 text-sm">
+                          <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 text-sm">
                             <div>
                               <span className="text-slate-500">{lbl === 'article' ? 'Articles' : 'Produits'}:</span>
                               <span className="font-medium ml-1">{session.stats?.total_items || session.total_products || 0}</span>
@@ -1137,7 +1138,7 @@ const Inventory = () => {
                 {/* Liste des produits avec écarts */}
                 <div className="flex-1 overflow-auto">
                   <h4 className="font-medium text-slate-700 mb-2">{vocabulary.productLabelPlural} avec écarts</h4>
-                  <table className="w-full text-sm">
+                  <ResponsiveTable className="w-full text-sm">
                     <thead className="bg-slate-100 sticky top-0">
                       <tr>
                         <th className="px-3 py-2 text-left">{vocabulary.productLabel}</th>
@@ -1171,7 +1172,7 @@ const Inventory = () => {
                         </tr>
                       )}
                     </tbody>
-                  </table>
+                  </ResponsiveTable>
                 </div>
               </div>
             )}
@@ -1196,7 +1197,7 @@ const InventoryItemRow = ({ item, onCount, formatAmount, isUpdating }) => {
   
   const handleBlur = () => {
     setIsEditing(false);
-    if (localValue !== '' && parseInt(localValue) !== item.actual_quantity) {
+    if (localValue !== '' && !isNaN(parseFloat(localValue)) && parseFloat(localValue) !== item.actual_quantity) {
       onCount(localValue, localNote);
     }
   };
@@ -1204,7 +1205,7 @@ const InventoryItemRow = ({ item, onCount, formatAmount, isUpdating }) => {
   const handleNoteBlur = () => {
     // Sauvegarder la note seulement si elle a changé et qu'il y a un écart
     if (localNote !== (item.notes || '') && item.discrepancy !== 0) {
-      onCount(item.actual_quantity, localNote);
+      onCount(null, localNote);
     }
   };
   
@@ -1248,6 +1249,7 @@ const InventoryItemRow = ({ item, onCount, formatAmount, isUpdating }) => {
         <input
           type="number"
           min="0"
+          step="any"
           value={localValue}
           onChange={(e) => setLocalValue(e.target.value)}
           onFocus={() => setIsEditing(true)}

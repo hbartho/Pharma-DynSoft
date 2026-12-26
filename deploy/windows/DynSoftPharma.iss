@@ -40,7 +40,7 @@ UsePreviousAppDir=yes
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 
 [Files]
-Source: "{#RepoRoot}\deploy\local\*"; DestDir: "{app}\deploy\local"; Excludes: ".env,backups\*,secrets\*,*.pdf"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#RepoRoot}\deploy\local\*"; DestDir: "{app}\deploy\local"; Excludes: ".env,backups\*,secrets\*,secretss\*,certificat\*,copie-sauvegardes.cfg,*.pdf"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoRoot}\deploy\local\GUIDE_INSTALLATION_LOCALE.pdf"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#RepoRoot}\backend\*"; DestDir: "{app}\backend"; Excludes: ".env,__pycache__,*.pyc,venv,.venv,tests,*.log"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoRoot}\frontend\*"; DestDir: "{app}\frontend"; Excludes: ".env,node_modules,build,.cache"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -59,6 +59,8 @@ Name: "{group}\Ouvrir {#AppName}"; Filename: "{app}\ouvrir.bat"; IconFilename: "
 Name: "{group}\Démarrer le serveur"; Filename: "{app}\demarrer.bat"; IconFilename: "{app}\dynsoft.ico"
 Name: "{group}\Arrêter le serveur"; Filename: "{app}\arreter.bat"; IconFilename: "{app}\dynsoft.ico"
 Name: "{group}\Sauvegarder la base"; Filename: "{app}\deploy\local\backup.bat"; WorkingDir: "{app}\deploy\local"
+Name: "{group}\Copier les sauvegardes sur un second support"; Filename: "{app}\deploy\local\copier-sauvegardes.bat"; WorkingDir: "{app}\deploy\local"
+Name: "{group}\Activer HTTPS sur le réseau local"; Filename: "{app}\deploy\local\activer-https.bat"; WorkingDir: "{app}\deploy\local"
 Name: "{group}\Importer depuis le cloud"; Filename: "{app}\deploy\local\importer-depuis-cloud.bat"; WorkingDir: "{app}\deploy\local"
 Name: "{group}\Journal du serveur"; Filename: "{app}\journal.bat"
 Name: "{group}\Guide d'installation (PDF)"; Filename: "{app}\GUIDE_INSTALLATION_LOCALE.pdf"
@@ -305,6 +307,9 @@ begin
     'POSTGRES_USER=' + Keep(V(NetPage, 1), OldEnv(Old, 'POSTGRES_USER'), LegacyDb) + #13#10 +
     'POSTGRES_DB=' + Keep(V(NetPage, 2), OldEnv(Old, 'POSTGRES_DB'), LegacyDb) + #13#10 +
     'APP_PORT=' + Keep(V(NetPage, 0), OldEnv(Old, 'APP_PORT'), '80') + #13#10 +
+    'HTTPS_PORT=' + Keep('', OldEnv(Old, 'HTTPS_PORT'), '') + #13#10 +
+    'LAN_HOSTS=' + Keep('', OldEnv(Old, 'LAN_HOSTS'), '') + #13#10 +
+    'FORCER_HTTPS=' + Keep('', OldEnv(Old, 'FORCER_HTTPS'), '0') + #13#10 +
     'UVICORN_WORKERS=' + V(NetPage, 3) + #13#10 +
     'GITHUB_REPO=' + Keep('', OldEnv(Old, 'GITHUB_REPO'), 'hbartho/Pharma-DynSoft') + #13#10 +
     'POSTGRES_HOST=localhost' + #13#10 +
@@ -398,7 +403,8 @@ begin
     '  Fournisseur            : ' + Shown(V(SmsPage, 1), Kept) + NL +
     '  Identifiants Orange    : ' + Secret(V(SmsPage, 2) + V(SmsPage, 3)) + NL +
     '  Expéditeur             : ' + Shown(V(SmsPage, 4), Kept) + NL + NL +
-    'Accès depuis les autres postes : http://ADRESSE_IP_DE_CE_PC:' + Shown(V(NetPage, 0), '(port)') + '  (voir ipconfig)' + NL +
+    'Accès depuis les autres postes : adresses https du fichier deploy\local\certificat\adresses.txt, après avoir lancé' + NL +
+    '  installer-certificat.bat (même dossier, à copier par clé USB) une fois sur chaque poste.' + NL +
     'Mot de passe de la base et clé de chiffrement : conservés dans Docker (volume dynpharma_secrets).' + NL;
 end;
 

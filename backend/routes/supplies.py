@@ -22,21 +22,41 @@ if DATABASE_TYPE == "postgresql":
     from database.models_tenant import Supply as SupplyModel, SupplyItem as SupplyItemModel, Product, Supplier, StockMovement, StockMovementType
     ProductModel = Product
     from services.price_history import record_price_change
+    from services.quantities import fmt_qty, to_qty
     from services.pricing import default_selling_price, align_lot_selling_price
     from database.repositories import ProductRepository, CategoryRepository, SupplierRepository
     from sqlalchemy import desc, or_, func
+    from sqlalchemy.orm import joinedload, selectinload
+    
+    def received_quantity(value, name: str, sold_by_weight: bool) -> float:
+        """Quantité reçue : supérieure à 0, décimale seulement pour un produit vendu au poids."""
+        try:
+            qty = to_qty(value or 0)
+        except ValueError:
+            qty = 0
+        if qty <= 0:
+            raise HTTPException(status_code=400, detail=f"Quantité invalide pour {name}")
+        if not sold_by_weight and qty != int(qty):
+            raise HTTPException(status_code=400, detail=f"{name} se vend à l'unité : la quantité reçue doit être un nombre entier")
+        return qty
     
     def get_session():
         if USE_SUPABASE:
             return db_manager.get_tenant_session(get_current_tenant())
         return db_manager.get_tenant_session(get_current_tenant())
     
-    def supply_to_dict(s, include_items=True) -> dict:
+    def count_items(session, supplies) -> dict:
+        """Nombre de lignes par approvisionnement, sans charger les lignes."""
+        return dict(session.query(SupplyItemModel.supply_id, func.count(SupplyItemModel.id)).filter(
+            SupplyItemModel.supply_id.in_([s.id for s in supplies])).group_by(SupplyItemModel.supply_id).all())
+
+    def supply_to_dict(s, include_items=True, items_count=None) -> dict:
         if s is None:
             return None
         
         # Compter les items même si on ne les inclut pas dans le résultat
-        items_count = len(s.items) if s.items else 0
+        if items_count is None:
+            items_count = len(s.items) if s.items else 0
         
         result = {
             "id": str(s.id),
@@ -135,8 +155,9 @@ if DATABASE_TYPE == "postgresql":
             suppliers = {str(s['id']): s['name'] for s in supplier_repo.get_all(include_inactive=True)}
             
             supplies = []
+            counts = count_items(session, supplies_orm)
             for s in supplies_orm:
-                data = supply_to_dict(s, include_items=False)
+                data = supply_to_dict(s, include_items=False, items_count=counts.get(s.id, 0))
                 data['supplier_name'] = suppliers.get(data['supplier_id'], 'Fournisseur inconnu')
                 supplies.append(data)
             
@@ -206,6 +227,7 @@ if DATABASE_TYPE == "postgresql":
                 if not (item_data.date_peremption or item_data.expiration_date):
                     raise HTTPException(status_code=400, detail=f"Date de péremption obligatoire pour {product.get('name')}")
                 
+                item_data.quantity = received_quantity(item_data.quantity, product.get('name'), product.get('sold_by_weight'))
                 item_total = item_data.unit_price * item_data.quantity
                 total_amount += item_total
                 
@@ -292,11 +314,14 @@ if DATABASE_TYPE == "postgresql":
     @router.get("")
     def get_supplies(
         status: Optional[str] = None,
+        include_items: bool = True,
         current_user: dict = Depends(get_current_user)
     ):
-        """Récupérer tous les approvisionnements"""
+        """Récupérer tous les approvisionnements (include_items=false : sans le détail des lignes)"""
         with get_session() as session:
-            query = session.query(SupplyModel)
+            query = session.query(SupplyModel).options(joinedload(SupplyModel.supplier))
+            if include_items:
+                query = query.options(selectinload(SupplyModel.items).joinedload(SupplyItemModel.product))
             
             if status == "pending":
                 query = query.filter(SupplyModel.is_validated == False)
@@ -308,15 +333,12 @@ if DATABASE_TYPE == "postgresql":
                 desc(SupplyModel.created_at)
             ).all()
             
+            counts = None if include_items else count_items(session, supplies)
             result = []
-            supplier_repo = SupplierRepository()
-            
             for s in supplies:
-                data = supply_to_dict(s)
-                if s.supplier_id:
-                    supplier = supplier_repo.get_by_id(s.supplier_id)
-                    if supplier:
-                        data["supplier_name"] = supplier.get("name")
+                data = supply_to_dict(s, include_items, None if counts is None else counts.get(s.id, 0))
+                if s.supplier:
+                    data["supplier_name"] = s.supplier.name
                 result.append(data)
             
             return result
@@ -425,6 +447,9 @@ if DATABASE_TYPE == "postgresql":
                 # Créer les nouveaux items
                 total_amount = 0
                 for idx, item_data in enumerate(supply_data["items"], start=1):
+                    line_product = session.query(Product).filter(Product.id == uuid.UUID(item_data["product_id"])).first()
+                    item_data["quantity"] = received_quantity(item_data.get("quantity"), item_data.get("product_name") or "une ligne",
+                                                              line_product is not None and line_product.sold_by_weight)
                     subtotal = item_data["quantity"] * item_data.get("unit_price", item_data.get("purchase_price", 0))
                     total_amount += subtotal
                     
@@ -534,7 +559,7 @@ if DATABASE_TYPE == "postgresql":
             old_items = {str(i.id): i for i in supply.items}
             old_qty_by_product = {}
             for i in supply.items:
-                old_qty_by_product[i.product_id] = old_qty_by_product.get(i.product_id, 0) + int(i.quantity)
+                old_qty_by_product[i.product_id] = to_qty(old_qty_by_product.get(i.product_id, 0) + i.quantity)
             
             kept_ids = set()
             new_qty_by_product = {}
@@ -542,9 +567,6 @@ if DATABASE_TYPE == "postgresql":
             total_amount = 0.0
             next_idx = len(supply.items)
             for idx, item_data in enumerate(new_items, start=1):
-                quantity = int(item_data.get("quantity") or 0)
-                if quantity <= 0:
-                    raise HTTPException(status_code=400, detail=f"Quantité invalide pour {item_data.get('product_name') or 'une ligne'}")
                 unit_price = float(item_data.get("unit_price", item_data.get("purchase_price", 0)) or 0)
                 expiration = item_data.get("date_peremption") or item_data.get("expiration_date")
                 if not expiration:
@@ -553,6 +575,7 @@ if DATABASE_TYPE == "postgresql":
                 prod = session.query(Product).filter(Product.id == product_id).first()
                 if not prod:
                     raise HTTPException(status_code=400, detail=f"Produit {item_data['product_id']} non trouvé")
+                quantity = received_quantity(item_data.get("quantity"), prod.name, prod.sold_by_weight)
                 
                 old = old_items.get(str(item_data.get("id") or ""))
                 selling = item_data.get("selling_price") or item_data.get("prix_public_modifie")
@@ -598,7 +621,7 @@ if DATABASE_TYPE == "postgresql":
                         lot_number=(item_data.get("lot_number") or "").strip() or f"{supply.supply_number}-{next_idx}",
                         expiration_date=expiration, shelf_location=shelf_location, tax_rate=tax_rate,
                     ))
-                new_qty_by_product[product_id] = new_qty_by_product.get(product_id, 0) + quantity
+                new_qty_by_product[product_id] = to_qty(new_qty_by_product.get(product_id, 0) + quantity)
                 
                 if changed:
                     price_updates[product_id] = (prod, unit_price, selling)
@@ -611,20 +634,20 @@ if DATABASE_TYPE == "postgresql":
             # --- Stock par différence, refus si déjà vendu ---
             movements = []
             for product_id in set(old_qty_by_product) | set(new_qty_by_product):
-                delta = new_qty_by_product.get(product_id, 0) - old_qty_by_product.get(product_id, 0)
+                delta = to_qty(new_qty_by_product.get(product_id, 0) - old_qty_by_product.get(product_id, 0))
                 if delta == 0:
                     continue
                 prod = session.query(Product).filter(Product.id == product_id).with_for_update().first()
-                current_stock = int(prod.stock or 0)
+                current_stock = to_qty(prod.stock or 0)
                 if current_stock + delta < 0:
-                    sold = old_qty_by_product.get(product_id, 0) - current_stock
+                    sold = to_qty(old_qty_by_product.get(product_id, 0) - current_stock)
                     raise HTTPException(
                         status_code=400,
-                        detail=(f"{prod.name} : stock actuel {current_stock}, impossible de retirer {abs(delta)} unité(s) "
-                                f"({max(sold, 0)} déjà vendue(s) ou sortie(s) sur cet approvisionnement). "
-                                f"Quantité totale minimale pour ce produit : {max(old_qty_by_product.get(product_id, 0) - current_stock, 0)}")
+                        detail=(f"{prod.name} : stock actuel {fmt_qty(current_stock)}, impossible de retirer {fmt_qty(abs(delta))} unité(s) "
+                                f"({fmt_qty(max(sold, 0))} déjà vendue(s) ou sortie(s) sur cet approvisionnement). "
+                                f"Quantité totale minimale pour ce produit : {fmt_qty(max(sold, 0))}")
                     )
-                prod.stock = current_stock + delta
+                prod.stock = to_qty(current_stock + delta)
                 movements.append(StockMovement(
                     id=uuid.uuid4(), product_id=product_id,
                     movement_type=StockMovementType.ADJUSTMENT, quantity=delta, stock_after=prod.stock,
@@ -727,7 +750,7 @@ if DATABASE_TYPE == "postgresql":
                             "supply", employee_code, reference_type="supply", reference_id=supply.id,
                             notes=f"Approvisionnement {supply.supply_number or ''}".strip(),
                         )
-                update_data = {ProductModel.stock: func.coalesce(ProductModel.stock, 0) + int(item.quantity)}
+                update_data = {ProductModel.stock: func.coalesce(ProductModel.stock, 0) + to_qty(item.quantity)}
                 if item.purchase_price and item.purchase_price > 0:
                     update_data[ProductModel.purchase_price] = item.purchase_price
                 if item.selling_price and item.selling_price > 0:
@@ -740,7 +763,7 @@ if DATABASE_TYPE == "postgresql":
                 stock_after = session.query(ProductModel.stock).filter(ProductModel.id == item.product_id).scalar() or 0
                 session.add(StockMovement(
                     id=uuid.uuid4(), product_id=item.product_id,
-                    movement_type=StockMovementType.IN, quantity=int(item.quantity), stock_after=stock_after,
+                    movement_type=StockMovementType.IN, quantity=to_qty(item.quantity), stock_after=stock_after,
                     reference_type="supply", reference_id=supply.id, agent_code=employee_code,
                     reason=f"Appro {supply.supply_number or ''}".strip() + (f" - Lot {item.lot_number}" if item.lot_number else ""),
                     validation_status="validated", validated_by=employee_code, validated_at=datetime.now(timezone.utc),

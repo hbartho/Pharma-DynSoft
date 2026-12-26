@@ -115,7 +115,7 @@ export const PharmacyFinder = ({ variant = 'dark', business = 'pharmacy', initia
   return (
     <div className={`w-full ${isShop ? 'theme-shop' : ''}`} data-testid="pharmacy-finder">
       {/* Onglets */}
-      <div className="flex gap-2 pl-3 sm:pl-6" role="tablist">
+      <div className="flex gap-1 sm:gap-2 px-3 sm:px-0 sm:pl-6" role="tablist">
         {TABS[business === 'shop' ? 'shop' : 'pharmacy'].map(({ id, label, icon: Icon }) => {
           const active = tab === id;
           return (
@@ -125,12 +125,12 @@ export const PharmacyFinder = ({ variant = 'dark', business = 'pharmacy', initia
               role="tab"
               aria-selected={active}
               onClick={() => switchTab(id)}
-              className={`flex items-center gap-2.5 px-5 sm:px-7 py-3 rounded-t-2xl text-sm sm:text-base font-semibold transition-colors ${
+              className={`flex flex-1 sm:flex-none min-w-0 items-center justify-center gap-1.5 sm:gap-2.5 px-2 sm:px-7 py-3 rounded-t-2xl text-sm sm:text-base font-semibold transition-colors ${
                 active ? 'bg-teal-700 text-white shadow-md' : 'bg-white/90 text-slate-800 hover:bg-white'
               }`}
               data-testid={`pharmacy-finder-tab-${id}`}
             >
-              <Icon className="w-5 h-5" strokeWidth={2} />
+              <Icon className="w-5 h-5 shrink-0" strokeWidth={2} />
               <span>{label}</span>
             </button>
           );
@@ -175,7 +175,7 @@ export const PharmacyFinder = ({ variant = 'dark', business = 'pharmacy', initia
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="Ville ou quartier (optionnel)"
                 maxLength={100}
-                className="flex-1 h-12 pl-11 pr-2 bg-transparent text-slate-900 text-sm placeholder:text-slate-400 outline-none"
+                className="flex-1 min-w-0 h-12 pl-11 pr-2 bg-transparent text-slate-900 text-sm placeholder:text-slate-400 outline-none"
                 data-testid="pharmacy-finder-location-input"
               />
               <button

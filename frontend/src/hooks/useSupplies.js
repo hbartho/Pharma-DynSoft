@@ -28,6 +28,15 @@ export const useSupplies = (options = {}) => {
 };
 
 /**
+ * Approvisionnements validés, sans le détail de leurs lignes (listes déroulantes)
+ */
+export const useValidatedSupplyList = () => useQuery({
+  queryKey: [...queryKeys.supplies, 'validated-list'],
+  queryFn: async () => (await api.get('/supplies?status=validated&include_items=false')).data,
+  staleTime: 2 * 60 * 1000,
+});
+
+/**
  * Récupérer un approvisionnement par ID
  */
 export const useSupply = (supplyId, options = {}) => {

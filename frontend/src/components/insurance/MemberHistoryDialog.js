@@ -8,6 +8,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { formatGNF, CLAIM_STATUS, StatusBadge } from './common';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const fmtDate = (v) => (v ? new Date(v).toLocaleDateString('fr-FR') : '—');
 
@@ -58,7 +59,7 @@ const SaleRow = ({ s }) => {
       {open && (
         <tr className="bg-slate-50/70" data-testid={`history-sale-items-${s.id}`}>
           <td colSpan={7} className="px-6 py-2">
-            <table className="w-full text-xs">
+            <ResponsiveTable className="w-full text-xs">
               <tbody>
                 {s.items.map((it, i) => (
                   <tr key={i}>
@@ -70,7 +71,7 @@ const SaleRow = ({ s }) => {
                 ))}
                 {s.rejected_amount > 0 && <tr><td colSpan={4} className="py-1 text-red-700">Rejeté par l'assureur : {formatGNF(s.rejected_amount)}{s.rejection_reason ? ` — ${s.rejection_reason}` : ''}</td></tr>}
               </tbody>
-            </table>
+            </ResponsiveTable>
           </td>
         </tr>
       )}
@@ -149,7 +150,7 @@ export const MemberHistoryDialog = ({ member, onClose }) => {
             <div>
               <h4 className="text-sm font-semibold text-slate-800 mb-1">Ventes assurées</h4>
               <div className="rounded-lg border overflow-x-auto">
-                <table className="w-full text-sm">
+                <ResponsiveTable className="w-full text-sm">
                   <thead className="bg-slate-50 text-xs text-slate-500 uppercase"><tr>
                     <th className="text-left px-3 py-2">Date</th><th className="text-left px-3 py-2">N° vente</th><th className="text-left px-3 py-2">Bénéficiaire</th>
                     <th className="text-right px-3 py-2">Montant</th><th className="text-right px-3 py-2">Assurance</th><th className="text-right px-3 py-2">Client</th><th className="text-left px-3 py-2">Statut</th>
@@ -157,14 +158,14 @@ export const MemberHistoryDialog = ({ member, onClose }) => {
                   <tbody className="divide-y">
                     {data.sales.length === 0 ? <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-500">Aucune vente sur la période</td></tr> : data.sales.map((s) => <SaleRow key={s.id} s={s} />)}
                   </tbody>
-                </table>
+                </ResponsiveTable>
               </div>
             </div>
 
             <div>
               <h4 className="text-sm font-semibold text-slate-800 mb-1">Retours</h4>
               <div className="rounded-lg border overflow-x-auto">
-                <table className="w-full text-sm">
+                <ResponsiveTable className="w-full text-sm">
                   <thead className="bg-slate-50 text-xs text-slate-500 uppercase"><tr>
                     <th className="text-left px-3 py-2">Date</th><th className="text-left px-3 py-2">Retour</th><th className="text-left px-3 py-2">Produits</th>
                     <th className="text-right px-3 py-2">Remb. client</th><th className="text-right px-3 py-2">Part assureur</th>
@@ -172,7 +173,7 @@ export const MemberHistoryDialog = ({ member, onClose }) => {
                   <tbody className="divide-y">
                     {data.returns.length === 0 ? <tr><td colSpan={5} className="px-3 py-6 text-center text-slate-500">Aucun retour sur la période</td></tr> : data.returns.map((r) => <ReturnRow key={r.id} r={r} />)}
                   </tbody>
-                </table>
+                </ResponsiveTable>
               </div>
             </div>
           </div>

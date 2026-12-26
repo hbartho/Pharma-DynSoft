@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { apiError, formatGNF, STATEMENT_STATUS, CLAIM_STATUS, StatusBadge } from './common';
 import { InsurerFilter } from './ClaimsTab';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString('fr-FR') : '—');
 const METHODS = [['transfer', 'Virement'], ['check', 'Chèque'], ['cash', 'Espèces'], ['orange_money', 'Orange Money'], ['mtn_money', 'MTN Money']];
@@ -93,12 +94,12 @@ const StatementDetail = ({ id, onClose }) => {
           <div>
             <p className="text-sm font-semibold text-slate-800 mb-2">Créances ({s.claims.length})</p>
             <div className="border rounded-lg overflow-x-auto">
-              <table className="w-full text-sm">
+              <ResponsiveTable className="w-full text-sm">
                 <thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-3 py-2">Date</th><th className="text-left px-3 py-2">Vente</th><th className="text-left px-3 py-2">Bénéficiaire</th><th className="text-right px-3 py-2">Part assurance</th><th className="text-left px-3 py-2">Statut</th></tr></thead>
                 <tbody className="divide-y">{s.claims.map((c) => (
                   <tr key={c.id}><td className="px-3 py-2">{fmtDate(c.sale_date)}</td><td className="px-3 py-2 font-mono text-xs">{c.sale_number}</td><td className="px-3 py-2">{c.beneficiary_name}</td><td className="px-3 py-2 text-right font-medium">{formatGNF(c.net_amount)}</td><td className="px-3 py-2"><StatusBadge map={CLAIM_STATUS} status={c.status} /></td></tr>
                 ))}</tbody>
-              </table>
+              </ResponsiveTable>
             </div>
           </div>
           {s.credits?.length > 0 && (
@@ -159,7 +160,7 @@ export const StatementsTab = ({ insurers }) => {
         <Button onClick={() => setCreating(true)} className="bg-teal-700 hover:bg-teal-800" data-testid="create-statement-button"><Plus className="w-4 h-4 mr-2" /> Nouveau bordereau</Button>
       </div>
       <div className="bg-white rounded-xl border shadow-sm overflow-x-auto">
-        <table className="w-full text-sm">
+        <ResponsiveTable className="w-full text-sm">
           <thead className="bg-slate-50 text-slate-600">
             <tr><th className="text-left px-4 py-3 font-medium">N°</th><th className="text-left px-4 py-3 font-medium">Assureur</th><th className="text-left px-4 py-3 font-medium hidden md:table-cell">Période</th><th className="text-right px-4 py-3 font-medium">Créances</th><th className="text-right px-4 py-3 font-medium">Total</th><th className="text-right px-4 py-3 font-medium">Réglé</th><th className="text-right px-4 py-3 font-medium">Reste</th><th className="text-left px-4 py-3 font-medium">Statut</th><th className="px-4 py-3" /></tr>
           </thead>
@@ -187,7 +188,7 @@ export const StatementsTab = ({ insurers }) => {
                 </tr>
               ))}
           </tbody>
-        </table>
+        </ResponsiveTable>
       </div>
       {creating && <CreateStatementDialog insurers={insurers} onClose={() => setCreating(false)} />}
       {viewing && <StatementDetail id={viewing} onClose={() => setViewing(null)} />}

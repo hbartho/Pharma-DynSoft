@@ -9,7 +9,7 @@ class SupplyItem(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     product_id: str
     product_name: Optional[str] = None  # Dénormalisé pour affichage
-    quantity: int
+    quantity: float  # décimale pour la vente au poids
     unit_price: float  # Prix d'achat unitaire
     total_price: float = 0  # quantity * unit_price
     
@@ -20,7 +20,7 @@ class SupplyItem(BaseModel):
     tva_rate: float = 0  # Taux de TVA (%)
     
     # Champs calculés/récupérés (pour affichage)
-    current_stock: Optional[int] = None  # Stock actuel (récupéré)
+    current_stock: Optional[float] = None  # Stock actuel (récupéré)
     markup_coefficient: Optional[float] = None  # Coefficient d'intérêt (récupéré de la catégorie)
     selling_price: Optional[float] = None  # Prix de vente final (modifié ou base)
     prix_public_base: Optional[float] = None  # Prix public calculé (unit_price × coefficient)
@@ -59,7 +59,7 @@ class Supply(BaseModel):
 
 class SupplyItemCreate(BaseModel):
     product_id: str
-    quantity: int
+    quantity: float  # décimale pour la vente au poids
     unit_price: float  # Prix de cession (achat)
     selling_price: Optional[float] = None  # Prix public modifié (optionnel)
     prix_public_modifie: Optional[float] = None  # Alias pour clarté
@@ -84,7 +84,7 @@ class SupplyCreate(BaseModel):
 
 class SupplyItemUpdate(BaseModel):
     product_id: str
-    quantity: int
+    quantity: float  # décimale pour la vente au poids
     unit_price: float
     date_peremption: Optional[datetime] = None
     lot_number: Optional[str] = None

@@ -18,7 +18,7 @@ Produit `Setup-DynPharma-DynShop-<version>.exe` qui installe de bout en bout le 
 5. Fin d'installation : **récapitulatif** des valeurs enregistrées (secrets jamais affichés : « saisi » / « inchangé »),
    aussi enregistré dans `C:\DynSoftPharma\recapitulatif-installation.txt`.
 6. La page de connexion affiche « Version X · installée le … » pour vérifier la mise à jour.
-7. Raccourcis : Ouvrir, Démarrer, Arrêter, Sauvegarder, Importer depuis le cloud, Journal, Guide PDF.
+7. Raccourcis : Ouvrir, Démarrer, Arrêter, Sauvegarder, Copier les sauvegardes, Activer HTTPS, Importer depuis le cloud, Journal, Guide PDF.
 8. Désinstallation : arrêt des conteneurs, question « supprimer aussi la base ? ».
 
 ## Produire le .exe

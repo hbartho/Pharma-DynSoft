@@ -24,8 +24,8 @@ import {
   X
 } from 'lucide-react';
 import { useOffline } from '../contexts/OfflineContext';
+import { useAuth } from '../contexts/AuthContext';
 import { getLocalChanges, clearLocalChanges, updateChangeStatus } from '../services/indexedDB';
-import { syncAllPendingOperations } from '../services/offlineService';
 import { toast } from 'sonner';
 import { useConfirm } from './ConfirmDialog';
 
@@ -56,6 +56,7 @@ const STATUS_COLORS = {
 
 const SyncQueuePanel = ({ className = '' }) => {
   const confirm = useConfirm();
+  const { user } = useAuth();
   const { isOnline, isSyncing, performSync, pendingChangesCount, lastSyncTime, getTimeSinceLastSync } = useOffline();
   const [expanded, setExpanded] = useState(false);
   const [changes, setChanges] = useState([]);
@@ -192,7 +193,7 @@ const SyncQueuePanel = ({ className = '' }) => {
             <Button
               size="sm"
               onClick={handleSync}
-              disabled={!isOnline || isSyncing || loading || pendingCount === 0}
+              disabled={!isOnline || isSyncing || loading || changes.length === 0}
               className="bg-teal-600 hover:bg-teal-700"
             >
               <RefreshCw className={`w-4 h-4 mr-1 ${(isSyncing || loading) ? 'animate-spin' : ''}`} />
@@ -242,6 +243,12 @@ const SyncQueuePanel = ({ className = '' }) => {
                           <p className="text-xs text-slate-500">
                             {new Date(change.timestamp).toLocaleString('fr-FR')}
                           </p>
+                          {change.owner && (
+                            <p className="text-xs text-slate-500">
+                              {change.type === 'sales' ? 'Vente de ' : 'Par '}{change.owner.name || change.owner.employee_code}
+                              {change.type === 'sales' && change.owner.id !== user?.id && ' : partira à sa prochaine connexion sur ce poste'}
+                            </p>
+                          )}
                           {change.lastError && (
                             <p className="text-xs text-red-600 mt-1">
                               {change.lastError}

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import os
 import logging
 
-from auth import revoke, hash_password, verify_password, create_access_token, get_current_user, generate_session_id, check_login_lockout, record_failed_login, clear_login_attempts
+from auth import check_new_password, revoke, hash_password, verify_password, create_access_token, get_current_user, generate_session_id, check_login_lockout, record_failed_login, clear_login_attempts
 from models.user import User, UserCreate, UserLogin, Token, UserResponse
 from services import two_factor
 
@@ -44,8 +44,9 @@ def _maybe_challenge(data: dict, user: User, phone: Optional[str], device_token:
     if not two_factor.required_for(data.get("role", "")):
         return None
     if not phone:
-        logger.warning(f"2FA : aucun numéro de téléphone pour {user.email}, connexion sans second facteur")
-        return None
+        logger.warning(f"2FA : aucun numéro de téléphone pour {user.email}, connexion refusée")
+        raise HTTPException(status_code=403, detail="La connexion par code SMS est activée, mais ce compte administrateur n'a pas de numéro "
+                            "de téléphone. Faites-le ajouter par un autre administrateur (Utilisateurs) ou par DynSoft.")
     if two_factor.device_trusted(device_token, user.id, phone):
         logger.info(f"2FA : appareil de confiance reconnu pour {user.email}")
         return None
@@ -55,6 +56,8 @@ def _maybe_challenge(data: dict, user: User, phone: Optional[str], device_token:
         raise HTTPException(status_code=400, detail=f"2FA impossible : {e}. Corrigez le numéro de téléphone du compte.")
     except SmsError as e:
         raise HTTPException(status_code=503, detail=f"Envoi du code SMS impossible : {e}")
+    except PermissionError as e:
+        raise HTTPException(status_code=429, detail=str(e))
     return TwoFactorChallenge(**ch)
 
 DATABASE_TYPE = os.environ.get("DATABASE_TYPE", "postgresql")
@@ -97,6 +100,7 @@ if DATABASE_TYPE == "postgresql":
     @router.post("/register", response_model=User)
     def register(user_data: UserCreate, current_user: dict = Depends(require_admin)):
         """Register a new user in the current pharmacy (Admin only)"""
+        check_new_password(user_data.password)
         tenant = get_current_tenant()
         repo = UserRepository(tenant)
         email = user_data.email.strip().lower()
@@ -301,15 +305,21 @@ if DATABASE_TYPE == "postgresql":
             raise HTTPException(status_code=400, detail="Mot de passe actuel incorrect")
         
         # Valider le nouveau mot de passe
-        if len(password_data.new_password) < 6:
-            raise HTTPException(status_code=400, detail="Le nouveau mot de passe doit contenir au moins 6 caractères")
+        check_new_password(password_data.new_password)
         
         # Mettre à jour le mot de passe
         import uuid
         new_hashed_password = hash_password(password_data.new_password)
         repo.update(uuid.UUID(current_user['user_id']), {"password": new_hashed_password})
         
-        return {"message": "Mot de passe mis à jour avec succès"}
+        # Toutes les sessions ouvertes avec l'ancien mot de passe sont fermées ; celle-ci continue avec un nouveau jeton
+        revoke(f"u:{current_user['tenant_id']}:{current_user['user_id']}")
+        if current_user.get("session_id"):
+            revoke(f"s:{current_user['session_id']}")
+        access_token = create_access_token(
+            {"sub": current_user["user_id"], "tenant_id": current_user["tenant_id"], "role": current_user["role"],
+             "employee_code": current_user.get("employee_code") or ""}, session_id=generate_session_id())
+        return {"message": "Mot de passe mis à jour. Les autres appareils sont déconnectés.", "access_token": access_token}
     
     @router.post("/logout")
     def logout(current_user: dict = Depends(get_current_user)):

@@ -34,6 +34,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 // Formateur de montant
 const formatAmount = (amount) => {
@@ -250,9 +251,9 @@ export default function SupplierDebts() {
 
   return (
     <Layout>
-    <div className="p-6 space-y-6" data-testid="supplier-debts-page">
+    <div className="sm:p-6 space-y-6" data-testid="supplier-debts-page">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-800" style={{ fontFamily: 'Manrope, sans-serif' }}>
             Solde Fournisseurs
@@ -304,7 +305,7 @@ export default function SupplierDebts() {
 
       {/* Filters */}
       <div className="flex flex-col md:flex-row gap-4 items-start md:items-center">
-        <div className="relative flex-1 max-w-md">
+        <div className="relative w-full md:flex-1 md:max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <Input
             placeholder="Rechercher par fournisseur, n° appro, facture..."
@@ -316,7 +317,7 @@ export default function SupplierDebts() {
         </div>
         
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-[180px]" data-testid="status-filter">
+          <SelectTrigger className="w-full sm:w-[180px]" data-testid="status-filter">
             <Filter className="w-4 h-4 mr-2" />
             <SelectValue placeholder="Statut" />
           </SelectTrigger>
@@ -342,7 +343,7 @@ export default function SupplierDebts() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <ResponsiveTable className="w-full">
               <thead className="bg-slate-50 border-b">
                 <tr>
                   <th className="text-left py-3 px-4 text-xs font-medium text-slate-500 uppercase">Fournisseur</th>
@@ -443,7 +444,7 @@ export default function SupplierDebts() {
                   );
                 })}
               </tbody>
-            </table>
+            </ResponsiveTable>
           </div>
         )}
       </div>

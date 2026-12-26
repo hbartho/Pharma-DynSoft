@@ -11,6 +11,7 @@ import { Progress } from './ui/progress';
 import { FileSpreadsheet, Download, Upload, AlertTriangle, CheckCircle, XCircle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../services/api';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 // Colonnes du modèle CSV boutique
 const CSV_COLUMNS = [
@@ -304,7 +305,7 @@ export const ShopImportCSVDialog = ({ open, onOpenChange, categories, units, onI
                 Aperçu ({preview.totalRows} ligne{preview.totalRows > 1 ? 's' : ''})
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <ResponsiveTable className="w-full text-sm">
                   <thead>
                     <tr className="bg-slate-50">
                       {preview.header.slice(0, 6).map((h, i) => (
@@ -323,7 +324,7 @@ export const ShopImportCSVDialog = ({ open, onOpenChange, categories, units, onI
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </ResponsiveTable>
               </div>
             </div>
           )}

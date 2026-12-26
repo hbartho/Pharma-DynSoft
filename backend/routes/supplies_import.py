@@ -14,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from auth import get_current_user
 from database.config import db_manager
 from database.tenant_context import get_current_tenant
+from services.quantities import num_qty
 
 router = APIRouter(prefix="/supplies/import", tags=["Supplies Import"])
 
@@ -210,7 +211,7 @@ def preview_import(file: UploadFile = File(...), current_user: dict = Depends(ge
             errors = []
             if not product:
                 errors.append(f"Produit introuvable ({ref or barcode or name or 'vide'})")
-            if qty is None or qty <= 0 or int(qty) != qty:
+            if qty is None or qty <= 0 or (int(qty) != qty and not (product and product.sold_by_weight)):
                 errors.append("Quantité invalide")
             if unit_price is None or unit_price < 0:
                 errors.append("Prix cession invalide")
@@ -226,7 +227,7 @@ def preview_import(file: UploadFile = File(...), current_user: dict = Depends(ge
                 "product_id": str(product.id) if product else None,
                 "product_name": product.name if product else (str(name or ref or barcode or "").strip() or None),
                 "current_price": product.price if product else None,
-                "quantity": int(qty) if qty and qty > 0 else None,
+                "quantity": num_qty(qty) if qty and qty > 0 else None,
                 "unit_price": unit_price,
                 "selling_price": selling_price,
                 "date_peremption": exp.isoformat() if exp else None,

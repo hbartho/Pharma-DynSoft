@@ -32,6 +32,8 @@ services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    # Une restauration remplace tous les commerces en une seule transaction : un verrou par table et par index
+    command: ["postgres", "-c", "max_locks_per_transaction=1024"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password
@@ -74,6 +76,8 @@ services:
     volumes:
       - ./backups:/backups
       - secrets:/run/secrets:ro
+      - certs:/certs
+      - certs-ca:/certs-ca
     depends_on:
       db:
         condition: service_healthy
@@ -87,9 +91,18 @@ services:
     restart: unless-stopped
     ports:
       - "${APP_PORT:-80}:80"
+      # 443 si ce port est libre sur le PC (choisi par preparer-https.ps1), sinon 8443
+      - "${HTTPS_PORT:-8443}:443"
+    environment:
+      HTTPS_PORT: ${HTTPS_PORT:-8443}
+      FORCER_HTTPS: ${FORCER_HTTPS:-0}
+    volumes:
+      - certs:/certs:ro
     depends_on:
       - backend
 
 volumes:
   pgdata:
   secrets:
+  certs:
+  certs-ca:

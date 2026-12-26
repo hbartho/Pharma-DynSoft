@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useState, useContext, useEffect, useCallback } from 'react';
 import { 
   syncData, 
   startAutoSync, 
@@ -12,6 +12,7 @@ import {
   getPendingChanges,
   getStoreCounts 
 } from '../services/indexedDB';
+import { queryClient, queryKeys } from '../lib/queryClient';
 import { toast } from 'sonner';
 
 const OfflineContext = createContext();
@@ -31,7 +32,6 @@ export const OfflineProvider = ({ children }) => {
   const [syncProgress, setSyncProgress] = useState(null);
   const [pendingChangesCount, setPendingChangesCount] = useState(0);
   const [syncStats, setSyncStats] = useState(null);
-  const autoSyncStarted = useRef(false);
 
   // Initialize sync status
   const refreshSyncStatus = useCallback(async () => {
@@ -125,6 +125,13 @@ export const OfflineProvider = ({ children }) => {
           refreshSyncStatus();
           break;
           
+        case 'queue_sent':
+          toast.success(`${event.pushed} opération(s) hors ligne envoyée(s)`);
+          queryClient.invalidateQueries({ queryKey: queryKeys.sales });
+          queryClient.invalidateQueries({ queryKey: queryKeys.products });
+          refreshSyncStatus();
+          break;
+          
         case 'sync_error':
           setIsSyncing(false);
           setSyncProgress(null);
@@ -142,8 +149,7 @@ export const OfflineProvider = ({ children }) => {
   // Start auto sync when online and authenticated
   useEffect(() => {
     const initAutoSync = async () => {
-      if (!autoSyncStarted.current && isOnline) {
-        autoSyncStarted.current = true;
+      if (isOnline) {
         startAutoSync();
         await refreshSyncStatus();
       }
@@ -158,7 +164,7 @@ export const OfflineProvider = ({ children }) => {
 
   // Perform manual sync
   const performSync = useCallback(async (options = {}) => {
-    if (!isOnline) {
+    if (!navigator.onLine) {
       toast.error('Synchronisation impossible', {
         description: 'Vous êtes hors ligne'
       });
@@ -181,6 +187,22 @@ export const OfflineProvider = ({ children }) => {
         toast.success('Synchronisation terminée', {
           description: message
         });
+        if (result.pushed > 0) {
+          queryClient.invalidateQueries({ queryKey: queryKeys.sales });
+          queryClient.invalidateQueries({ queryKey: queryKeys.products });
+        }
+        if (result.pushFailed > 0) {
+          toast.error(`${result.pushFailed} opération(s) refusée(s) par le serveur`, {
+            description: 'Elles sont conservées. Détail : Paramètres, File de synchronisation.',
+            duration: 10000
+          });
+        }
+        if (result.pushWaiting > 0) {
+          toast.warning(`${result.pushWaiting} vente(s) d'un autre caissier en attente`, {
+            description: 'Elles partiront quand ce caissier se reconnectera sur ce poste.',
+            duration: 10000
+          });
+        }
       } else {
         toast.error('Erreur de synchronisation', {
           description: result.message
@@ -194,7 +216,7 @@ export const OfflineProvider = ({ children }) => {
       });
       return { success: false, error };
     }
-  }, [isOnline, isSyncing]);
+  }, [isSyncing]);
 
   // Force full sync (re-download all data)
   const forceFullSync = useCallback(async () => {

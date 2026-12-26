@@ -23,7 +23,8 @@ MANAGED_KEYS = (
     "TWO_FACTOR_ENABLED", "TWO_FACTOR_SMS_PROVIDER", "ORANGE_SMS_CLIENT_ID", "ORANGE_SMS_CLIENT_SECRET",
     "ORANGE_SMS_SENDER", "SUPER_ADMIN_PHONE", "TENANT_SCHEMA", "UVICORN_WORKERS", "CLOUD_IMPORT_ON_START", "CLOUD_SYNC_NUM",
 )
-SENSITIVE_KEYS = ("JWT_SECRET_KEY", "CLOUD_SYNC_TOKEN", "ORANGE_SMS_CLIENT_ID", "ORANGE_SMS_CLIENT_SECRET", "SUPER_ADMIN_PHONE")
+SENSITIVE_KEYS = ("JWT_SECRET_KEY", "CLOUD_SYNC_TOKEN", "ORANGE_SMS_CLIENT_ID", "ORANGE_SMS_CLIENT_SECRET", "SUPER_ADMIN_PHONE",
+                  "BACKUP_RECOVERY_KEY")
 INSTALLED_KEY = "INSTALLED_AT"
 
 _cache: Optional[Dict[str, str]] = None
@@ -143,6 +144,25 @@ def encrypt_existing() -> int:
             set_value(key, value)
             n += 1
     return n
+
+
+def adopt_former_key(former_master_key: str) -> Dict[str, int]:
+    """Après la restauration d'une sauvegarde venue d'un autre serveur : rechiffre les réglages avec la clé de celui-ci."""
+    result = {"readable": 0, "unreadable": 0}
+    for key, value in (_load_raw() or {}).items():
+        if not secret_box.is_encrypted(value):
+            continue
+        try:
+            secret_box.decrypt(value)
+        except RuntimeError:
+            value = secret_box.rewrap(value, former_master_key) if former_master_key else None
+            if value is None:
+                result["unreadable"] += 1
+                continue
+            set_value(key, value)
+        result["readable"] += 1
+    refresh()
+    return result
 
 
 def encryption_status() -> Dict[str, int]:

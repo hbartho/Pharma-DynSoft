@@ -226,10 +226,18 @@ export const bulkAddItems = async (storeName, items) => {
 
 export const addLocalChange = async (type, action, payload) => {
   const db = await getDB();
+  const user = (await getUserData())?.user;
   const change = {
     type,        // 'product', 'sale', 'customer', etc.
     action,      // 'create', 'update', 'delete'
     payload,     // The data
+    // Auteur : une vente ne repart que sous le nom de son caissier
+    owner: user ? {
+      id: user.id,
+      tenant_id: user.tenant_id,
+      employee_code: user.employee_code,
+      name: [user.first_name, user.last_name].filter(Boolean).join(' '),
+    } : null,
     timestamp: new Date().toISOString(),
     status: 'pending', // 'pending', 'syncing', 'synced', 'error'
     retryCount: 0
@@ -247,8 +255,27 @@ export const getLocalChanges = async (status = null) => {
   return allChanges;
 };
 
+export const getLocalChange = async (id) => {
+  const db = await getDB();
+  return await db.get('local_changes', id);
+};
+
+// Tout ce qui n'est pas encore sur le serveur, y compris les envois refusés ou interrompus
 export const getPendingChanges = async () => {
-  return await getLocalChanges('pending');
+  return (await getLocalChanges()).filter(c => c.status !== 'synced');
+};
+
+// Remplace un identifiant provisoire (hors ligne) par celui du serveur dans les opérations restantes
+export const replaceIdInChanges = async (offlineId, serverId) => {
+  const db = await getDB();
+  for (const change of await getPendingChanges()) {
+    const { _offlineId, ...rest } = change.payload || {};
+    const before = JSON.stringify(rest);
+    if (before.includes(`"${offlineId}"`)) {
+      const payload = JSON.parse(before.split(`"${offlineId}"`).join(`"${serverId}"`));
+      await db.put('local_changes', { ...change, payload: _offlineId ? { ...payload, _offlineId } : payload });
+    }
+  }
 };
 
 export const updateChangeStatus = async (id, status, error = null) => {

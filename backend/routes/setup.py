@@ -253,6 +253,11 @@ def update_local_config(body: LocalConfigIn, current_user: dict = Depends(requir
         "orange_sms_sender": ("ORANGE_SMS_SENDER", lambda v: str(v).strip()),
         "super_admin_phone": ("SUPER_ADMIN_PHONE", lambda v: re.sub(r"[^0-9+]", "", str(v))),
     }
+    if body.two_factor_enabled and local_settings.get("TWO_FACTOR_ENABLED") not in ("1", "true", "True"):
+        from database.repositories import UserRepository
+        without = [u["email"] for u in UserRepository(current_user["tenant_id"]).get_all() if u.get("role") == "admin" and not (u.get("phone") or "").strip()]
+        if without:
+            raise HTTPException(status_code=400, detail="Ajoutez d'abord un numéro de téléphone à ces administrateurs, sinon ils ne pourront plus se connecter : " + ", ".join(without))
     changed = []
     for field, (key, conv) in mapping.items():
         value = getattr(body, field)
@@ -301,6 +306,45 @@ def backup_status(current_user: dict = Depends(require_admin)):
     from services import local_backup
     if not is_local_server():
         return {"enabled": False}
+    return local_backup.status()
+
+
+class PasswordIn(BaseModel):
+    password: str = Field(max_length=200)
+
+
+class KeyConfirmation(BaseModel):
+    last_group: str = Field(max_length=60)
+
+
+@router.post("/backup/recovery-key")
+def backup_recovery_key(body: PasswordIn, current_user: dict = Depends(require_admin)):
+    """Affiche la clé de récupération des sauvegardes (créée au premier appel). Mot de passe redemandé."""
+    from auth import check_login_lockout, clear_login_attempts, record_failed_login, verify_password
+    from database.repositories import UserRepository
+    from services import local_backup
+    if not local_backup.enabled():
+        raise HTTPException(status_code=400, detail="Sauvegarde disponible uniquement sur un serveur local installé")
+    check_login_lockout("cle-sauvegarde", current_user["user_id"])
+    user = UserRepository(current_user["tenant_id"]).get_by_id_str(current_user["user_id"])
+    if not user or not verify_password(body.password, user["password"]):
+        record_failed_login("cle-sauvegarde", current_user["user_id"])
+        raise HTTPException(status_code=400, detail="Mot de passe incorrect")
+    clear_login_attempts("cle-sauvegarde", current_user["user_id"])
+    try:
+        return {"key": local_backup.recovery_key(create=True)}
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/backup/recovery-key/confirm")
+def backup_confirm_key(body: KeyConfirmation, current_user: dict = Depends(require_admin)):
+    from services import local_backup
+    if not local_backup.enabled():
+        raise HTTPException(status_code=400, detail="Sauvegarde disponible uniquement sur un serveur local installé")
+    if not local_backup.confirm_recovery_key(body.last_group):
+        raise HTTPException(status_code=400, detail="Ce ne sont pas les 4 derniers caractères de la clé")
+    local_backup.trigger()      # première sauvegarde chiffrée sans attendre la nuit
     return local_backup.status()
 
 

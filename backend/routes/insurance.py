@@ -18,6 +18,7 @@ from database.models_tenant import (
 from models.insurance import (
     InsurerIn, EmployerIn, MemberIn, MemberUpdate, DependentIn, StatementIn, StatementPaymentIn, ClaimRejectIn,
 )
+from services.quantities import num_qty
 from services import insurance as svc
 
 router = APIRouter(prefix="/insurance", tags=["Insurance"])
@@ -293,7 +294,7 @@ def member_history(member_id: str, start: Optional[str] = None, end: Optional[st
         if sale_ids:
             for it in session.query(SaleItem).filter(SaleItem.sale_id.in_(sale_ids)).all():
                 items_by_sale.setdefault(str(it.sale_id), []).append({
-                    "product_name": it.product_name, "quantity": int(it.quantity or 0), "unit_price": float(it.unit_price or 0),
+                    "product_name": it.product_name, "quantity": num_qty(it.quantity or 0), "unit_price": float(it.unit_price or 0),
                     "amount": float(it.final_subtotal if it.final_subtotal is not None else it.subtotal or 0),
                     "refundable": not bool(getattr(it.product, "non_refundable", False)) if it.product else True,
                 })
@@ -319,7 +320,7 @@ def member_history(member_id: str, start: Optional[str] = None, end: Optional[st
                     "id": str(r.id), "return_number": r.return_number, "sale_number": sale_numbers.get(str(r.sale_id)),
                     "date": r.created_at.isoformat() if r.created_at else None, "reason": r.reason,
                     "client_refund": float(r.total_refund or 0), "insurer_refund": insurer_part,
-                    "items": [{"product_name": i.get("product_name"), "quantity": int(i.get("quantity") or 0), "unit_price": float(i.get("unit_price") or 0),
+                    "items": [{"product_name": i.get("product_name"), "quantity": num_qty(i.get("quantity") or 0), "unit_price": float(i.get("unit_price") or 0),
                                "client_refund": float(i.get("refund_amount") or 0), "insurer_refund": float(i.get("insurer_refund") or 0)} for i in items],
                 })
 
@@ -754,7 +755,7 @@ def statement_pdf(statement_id: str, current_user: dict = Depends(require_role(A
         credit_return_ids = [_uuid(c["return_id"]) for c in st.get("credits", []) if c.get("return_id")]
         if credit_return_ids:
             for r in session.query(SaleReturn).filter(SaleReturn.id.in_(credit_return_ids)).all():
-                return_items[str(r.id)] = [{"name": i.get("product_name"), "qty": int(i.get("quantity") or 0), "unit_price": float(i.get("unit_price") or 0),
+                return_items[str(r.id)] = [{"name": i.get("product_name"), "qty": num_qty(i.get("quantity") or 0), "unit_price": float(i.get("unit_price") or 0),
                                             "client": float(i.get("refund_amount") or 0), "insurer": float(i.get("insurer_refund") or 0)} for i in (r.items or [])]
         sale_ids = [_uuid(c["sale_id"]) for c in st["claims"]]
         items_by_sale: dict = {}
@@ -762,7 +763,7 @@ def statement_pdf(statement_id: str, current_user: dict = Depends(require_role(A
             for it in session.query(SaleItem).filter(SaleItem.sale_id.in_(sale_ids)).all():
                 amount = float(it.final_subtotal if it.final_subtotal is not None else it.subtotal or 0)
                 items_by_sale.setdefault(str(it.sale_id), []).append({
-                    "name": it.product_name, "qty": int(it.quantity or 0), "unit_price": float(it.unit_price or 0),
+                    "name": it.product_name, "qty": num_qty(it.quantity or 0), "unit_price": float(it.unit_price or 0),
                     "amount": amount, "refundable": not bool(getattr(it.product, "non_refundable", False)) if it.product else True,
                 })
 

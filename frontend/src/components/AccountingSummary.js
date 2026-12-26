@@ -110,7 +110,7 @@ export const AccountingSummary = ({ formatAmount, range }) => {
             {Object.entries(data.discounts_by_source).map(([src, v]) => (
               <Row key={src} indent label={SOURCE_LABELS[src] || src} value={formatAmount(v.amount)} negative badge={`${v.count}`} />
             ))}
-            <Row label="Retours remboursés" value={formatAmount(data.returns.total_refunded)} negative badge={`${data.returns.count}`} />
+            <Row label="Retours clients" value={formatAmount(data.returns.total_refunded)} negative badge={`${data.returns.count}`} />
             <Row label="CA net encaissé" value={formatAmount(data.net_collected)} bold />
             <Row label="Créances clients abandonnées" value={formatAmount(data.write_offs?.total)} negative badge={`${data.write_offs?.count ?? 0}`} />
             <Row label="Résultat net (après créances abandonnées)" value={formatAmount(data.net_result)} bold />
@@ -145,6 +145,7 @@ export const AccountingSummary = ({ formatAmount, range }) => {
               <Row key={m} indent label={PAYMENT_LABELS[m] || m} value={formatAmount(v)} />
             ))}
             <Row label="Part assurance des ventes (créances assureurs, non encaissée)" value={formatAmount(data.insurance_sales)} negative badge={`${data.insurance?.sales_count ?? 0}`} />
+            {data.insurance?.returns_insurer_part > 0 && <Row label="Part assurance des retours (déduite des créances, non sortie de caisse)" value={formatAmount(data.insurance.returns_insurer_part)} />}
             <Row label="Règlements assureurs encaissés" value={formatAmount(data.insurance?.payments_period)} badge={`${data.insurance?.payments_count ?? 0}`} />
             {Object.entries(data.insurance?.payments_by_method || {}).map(([m, v]) => (
               <Row key={`ins-${m}`} indent label={PAYMENT_LABELS[m] || m} value={formatAmount(v)} />

@@ -393,7 +393,7 @@ const ShiftSchedules = () => {
         </div>
         
         {/* Navigation et Vue - responsive */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-4 bg-white rounded-xl p-4 shadow-sm border border-slate-200">
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={navigatePrevious}>
               <ChevronLeft className="w-4 h-4" />
@@ -413,24 +413,24 @@ const ShiftSchedules = () => {
             }
           </h2>
           
-          <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg">
+          <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg [&>button]:flex-1">
             <Button
               variant={viewMode === 'month' ? 'default' : 'ghost'}
               size="sm"
               onClick={() => setViewMode('month')}
-              className={viewMode === 'month' ? 'bg-white shadow-sm' : ''}
+              className={viewMode === 'month' ? 'bg-white text-slate-900 shadow-sm hover:bg-white' : ''}
             >
               <Grid3X3 className="w-4 h-4 sm:mr-1" />
-              <span className="hidden sm:inline">Mois</span>
+              <span>Mois</span>
             </Button>
             <Button
               variant={viewMode === 'week' ? 'default' : 'ghost'}
               size="sm"
               onClick={() => setViewMode('week')}
-              className={viewMode === 'week' ? 'bg-white shadow-sm' : ''}
+              className={viewMode === 'week' ? 'bg-white text-slate-900 shadow-sm hover:bg-white' : ''}
             >
               <CalendarDays className="w-4 h-4 sm:mr-1" />
-              <span className="hidden sm:inline">Semaine</span>
+              <span>Semaine</span>
             </Button>
           </div>
         </div>
@@ -446,7 +446,7 @@ const ShiftSchedules = () => {
             {/* Header des jours */}
             <div className="grid grid-cols-7 bg-slate-50 border-b border-slate-200">
               {['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map(day => (
-                <div key={day} className="px-2 py-3 text-center text-sm font-medium text-slate-600">
+                <div key={day} className="px-0.5 sm:px-2 py-3 text-center text-xs sm:text-sm font-medium text-slate-600">
                   {day}
                 </div>
               ))}
@@ -460,13 +460,13 @@ const ShiftSchedules = () => {
                 return (
                   <div
                     key={idx}
-                    className={`min-h-[120px] border-b border-r border-slate-100 p-2 ${
+                    className={`min-h-[72px] sm:min-h-[120px] min-w-0 border-b border-r border-slate-100 p-0.5 sm:p-2 ${
                       !dayInfo.isCurrentMonth ? 'bg-slate-50 opacity-50' : ''
                     } ${dayInfo.isToday ? 'bg-teal-50' : ''}`}
                   >
                     <div className="flex items-center justify-between mb-1">
                       <span className={`text-sm font-medium ${
-                        dayInfo.isToday ? 'text-teal-700 bg-teal-200 px-2 py-0.5 rounded-full' : 'text-slate-600'
+                        dayInfo.isToday ? 'text-teal-700 bg-teal-200 px-1.5 sm:px-2 py-0.5 rounded-full' : 'text-slate-600'
                       }`}>
                         {dayInfo.day}
                       </span>
@@ -485,17 +485,17 @@ const ShiftSchedules = () => {
                         <div
                           key={sIdx}
                           onClick={() => handleOpenEdit(schedule)}
-                          className={`text-xs px-2 py-1.5 rounded cursor-pointer border ${getRoleColor(schedule.role || schedule.user_role)} hover:shadow-sm transition-shadow`}
+                          className={`text-[10px] sm:text-xs leading-tight px-0.5 sm:px-2 py-1 sm:py-1.5 rounded cursor-pointer border ${getRoleColor(schedule.role || schedule.user_role)} hover:shadow-sm transition-shadow`}
                           title={`${schedule.user_name} (${schedule.user_code || schedule.employee_code}) - ${schedule.start_time} à ${schedule.end_time}`}
                         >
                           <div className="flex items-center gap-1">
-                            <span className="truncate font-medium">{schedule.user_name?.split(' ')[0]}</span>
-                            <span className="text-slate-500">-</span>
-                            <span className="font-bold">{schedule.user_code || schedule.employee_code}</span>
+                            <span className="hidden sm:inline truncate font-medium">{schedule.user_name?.split(' ')[0]}</span>
+                            <span className="hidden sm:inline text-slate-500">-</span>
+                            <span className="font-bold truncate">{schedule.user_code || schedule.employee_code}</span>
                           </div>
                           <div className="text-slate-600 flex items-center gap-1">
-                            <Clock className="w-3 h-3" />
-                            {schedule.start_time} - {schedule.end_time}
+                            <Clock className="hidden sm:block w-3 h-3" />
+                            <span>{schedule.start_time}<span className="hidden sm:inline"> - {schedule.end_time}</span></span>
                           </div>
                         </div>
                       ))}
@@ -511,11 +511,12 @@ const ShiftSchedules = () => {
             </div>
           </div>
         ) : (
-          /* Vue Semaine */
-          <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          /* Vue Semaine - défile horizontalement sur mobile, la colonne Employé reste visible */
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+          <div className="min-w-[760px]">
             {/* Header des jours */}
             <div className="grid grid-cols-8 bg-slate-50 border-b border-slate-200">
-              <div className="px-4 py-3 text-sm font-medium text-slate-600 border-r border-slate-200">
+              <div className="sticky left-0 z-10 bg-slate-50 px-2 sm:px-4 py-3 text-sm font-medium text-slate-600 border-r border-slate-200">
                 <Users className="w-4 h-4 inline mr-2" />
                 Employé
               </div>
@@ -546,7 +547,7 @@ const ShiftSchedules = () => {
                 
                 return (
                   <div key={user.id} className="grid grid-cols-8 border-b border-slate-100 last:border-b-0">
-                    <div className="px-4 py-3 border-r border-slate-200 flex items-center gap-2">
+                    <div className="sticky left-0 z-10 bg-white px-2 sm:px-4 py-3 border-r border-slate-200 flex items-center gap-2">
                       <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${getRoleColor(user.role)}`}>
                         {user.employee_code?.slice(-3) || '?'}
                       </div>
@@ -611,10 +612,11 @@ const ShiftSchedules = () => {
               })
             )}
           </div>
+          </div>
         )}
         
         {/* Légende */}
-        <div className="flex items-center gap-4 text-sm text-slate-600">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-600">
           <div className="flex items-center gap-2">
             <div className="w-4 h-4 rounded bg-blue-100 border border-blue-200"></div>
             <span>{getRoleLabel('pharmacien')}</span>

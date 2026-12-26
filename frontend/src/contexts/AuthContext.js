@@ -141,6 +141,13 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Après un changement de mot de passe : l'ancien jeton est refusé, cette session continue avec le nouveau
+  const replaceToken = useCallback(async (newToken) => {
+    if (!newToken || !user) return;
+    await saveUserData(user, newToken);
+    setToken(newToken);
+  }, [user]);
+
   const register = async (userData) => {
     try {
       await api.post('/auth/register', userData);
@@ -182,6 +189,7 @@ export const AuthProvider = ({ children }) => {
     verifyTwoFactor,
     resendTwoFactor,
     register,
+    replaceToken,
     logout,
     isAuthenticated: !!user,
     isSyncing,

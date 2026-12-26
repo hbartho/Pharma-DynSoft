@@ -128,20 +128,36 @@ const RoleProtectedRoute = ({ children, allowedRoles }) => {
 // Serveur local non installé : l'assistant d'installation remplace toute l'application
 const SetupGate = ({ children }) => {
   const [status, setStatus] = useState(undefined);
+  const [stopped, setStopped] = useState('');
   const load = React.useCallback(async () => {
     try {
       const res = await api.get('/setup/status');
       setStatus(res.data);
+      setStopped('');
     } catch (e) {
-      setStatus(null);
+      setStatus((s) => s || null);
+      setStopped(e.response?.data?.maintenance ? e.response.data.detail : '');
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+  // Serveur arrêté par une mise à jour en échec : on revérifie chaque minute, la caisse hors ligne reste utilisable
+  useEffect(() => {
+    if (!stopped) return undefined;
+    const id = setInterval(load, 60000);
+    return () => clearInterval(id);
+  }, [stopped, load]);
   if (status === undefined) {
     return <div className="min-h-screen flex items-center justify-center bg-slate-50"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-teal-700" /></div>;
   }
   if (status?.needs_setup) return <SetupWizard status={status} onInstalled={() => { setStatus(null); window.location.href = '/login'; }} />;
-  return children;
+  return (
+    <>
+      {stopped && (
+        <div role="alert" className="sticky top-0 z-[100] bg-red-700 px-4 py-3 text-center text-sm font-medium text-white" data-testid="server-stopped-banner">{stopped}</div>
+      )}
+      {children}
+    </>
+  );
 };
 
 const AppRoutes = () => {

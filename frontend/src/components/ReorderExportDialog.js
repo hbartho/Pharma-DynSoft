@@ -6,6 +6,7 @@ import { Checkbox } from './ui/checkbox';
 import { Search, Trash2, Download, AlertTriangle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../services/api';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const toLine = (p, qty) => ({ id: p.id, name: p.name, barcode: p.barcode || '', stock: p.stock || 0, min_stock: p.min_stock || 0, qty });
 
@@ -37,7 +38,7 @@ const ReorderLine = React.memo(({ line, selected, onQty, onRemove, inputRef }) =
 ));
 
 const ReorderLines = React.memo(({ lines, selectedId, onQty, onRemove, qtyRefs }) => (
-  <table className="w-full text-sm">
+  <ResponsiveTable className="w-full text-sm">
     <thead className="bg-slate-50 sticky top-0">
       <tr className="text-left text-xs text-slate-500 uppercase">
         <th className="px-3 py-2">Produit</th>
@@ -59,7 +60,7 @@ const ReorderLines = React.memo(({ lines, selectedId, onQty, onRemove, qtyRefs }
         />
       ))}
     </tbody>
-  </table>
+  </ResponsiveTable>
 ));
 
 export const ReorderExportDialog = ({ open, onOpenChange }) => {
@@ -182,15 +183,15 @@ export const ReorderExportDialog = ({ open, onOpenChange }) => {
           )}
         </div>
 
-        <div className="flex justify-between items-center text-sm">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap justify-between items-center gap-3 text-sm">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="text-slate-600">{lines.length} produit(s) • {validCount} ligne(s) exportable(s)</span>
             <label className="flex items-center gap-2 text-slate-700 cursor-pointer select-none">
               <Checkbox checked={onlyFilled} onCheckedChange={(v) => setOnlyFilled(!!v)} data-testid="reorder-only-filled" />
               Quantité &gt; 0 seulement
             </label>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {lines.length > 0 && (
               <Button type="button" variant="ghost" size="sm" className="rounded-full text-slate-600" onClick={() => setLines([])} data-testid="reorder-clear">
                 Vider

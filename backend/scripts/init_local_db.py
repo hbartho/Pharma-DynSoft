@@ -1,5 +1,6 @@
 """Initialise une installation locale : tables du schéma public + super admin DynSoft.
 Idempotent : peut être relancé à chaque démarrage du conteneur backend.
+Code 3 : la mise à jour de la base a échoué (docker-entrypoint.sh affiche alors un message au lieu de démarrer l'application).
 Variables : DATABASE_URL (ou SUPABASE_URL), SUPERADMIN_EMAIL, SUPERADMIN_PASSWORD.
 """
 import os
@@ -10,6 +11,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
+
+
+MIGRATION_FAILED = 3
 
 
 def wait_for_db(engine, retries: int = 30):
@@ -41,12 +45,17 @@ def main():
     engine = db_manager._engines["supabase"]
     wait_for_db(engine)
     from scripts.migrate_db import migrate_all, ensure_tenant_schema
-    for k, v in migrate_all().items():
-        print(f"  {k:28} {v}")
+    try:
+        for k, v in migrate_all().items():
+            print(f"  {k:28} {v}")
+        if FORCED_SCHEMA and FORCED_SCHEMA != "public":
+            ensure_tenant_schema(FORCED_SCHEMA)
+    except Exception as e:
+        print(f"MISE À JOUR DE LA BASE EN ÉCHEC : {e}", file=sys.stderr)
+        raise SystemExit(MIGRATION_FAILED)
     print("Tables et migrations OK")
 
     if FORCED_SCHEMA and FORCED_SCHEMA != "public":
-        ensure_tenant_schema(FORCED_SCHEMA)
         print(f"Serveur dédié : schéma {FORCED_SCHEMA} OK")
         from database.models_master import Tenant
         with db_manager.get_master_session() as session:

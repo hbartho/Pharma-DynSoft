@@ -1,0 +1,3 @@
+# Tests automatiques seulement : pip install -r requirements.txt -r requirements-dev.txt (voir autotests/README.md)
+httpx==0.29.0
+pytest==9.2.0

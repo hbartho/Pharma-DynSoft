@@ -25,6 +25,7 @@ import {
   useValidateLoss 
 } from '../hooks/useStock';
 import { useStockLossesInfinite } from '../hooks/useInfiniteScroll';
+import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const StockLosses = () => {
   const { formatAmount, isShop } = useSettings();
@@ -174,7 +175,7 @@ const StockLosses = () => {
       toast.error(`Veuillez sélectionner un ${lbl}`);
       return;
     }
-    if (!declareForm.quantity || parseInt(declareForm.quantity) <= 0) {
+    if (!declareForm.quantity || parseFloat(declareForm.quantity) <= 0) {
       toast.error('Veuillez saisir une quantité valide');
       return;
     }
@@ -190,7 +191,7 @@ const StockLosses = () => {
     declareLoss.mutate(
       {
         productId: declareForm.productId,
-        quantity: parseInt(declareForm.quantity),
+        quantity: parseFloat(declareForm.quantity),
         reason: declareForm.reason,
         reasonDetails: declareForm.reasonDetails,
         notes: declareForm.notes,
@@ -211,7 +212,7 @@ const StockLosses = () => {
   // Vérifier si le formulaire est valide pour activer le bouton
   const isFormValid = declareForm.productId && 
     declareForm.quantity && 
-    parseInt(declareForm.quantity) > 0 && 
+    parseFloat(declareForm.quantity) > 0 && 
     declareForm.reason && 
     declareForm.reasonDetails && 
     declareForm.reasonDetails.trim().length > 0;
@@ -295,7 +296,7 @@ const StockLosses = () => {
     <Layout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-slate-900" style={{ fontFamily: 'Manrope, sans-serif' }}>
               Gestion des Pertes
@@ -422,7 +423,7 @@ const StockLosses = () => {
               </div>
             ) : (
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                <table className="w-full">
+                <ResponsiveTable className="w-full">
                   <thead className="bg-slate-50 border-b border-slate-200">
                     <tr>
                       <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">{Lbl}</th>
@@ -500,7 +501,7 @@ const StockLosses = () => {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </ResponsiveTable>
               </div>
             )}
           </TabsContent>
@@ -591,7 +592,7 @@ const StockLosses = () => {
               </div>
             ) : (
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                <table className="w-full">
+                <ResponsiveTable className="w-full">
                   <thead className="bg-slate-50 border-b border-slate-200">
                     <tr>
                       <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">Date</th>
@@ -639,7 +640,7 @@ const StockLosses = () => {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </ResponsiveTable>
                 
                 {/* Infinite Scroll Loader */}
                 <div className="flex flex-col items-center gap-4 py-6 border-t border-slate-100">
@@ -674,12 +675,12 @@ const StockLosses = () => {
               {stats.by_reason && Object.keys(stats.by_reason).length > 0 ? (
                 <div className="space-y-4">
                   {Object.entries(stats.by_reason).map(([code, data]) => (
-                    <div key={code} className="flex items-center gap-4">
-                      <div className="flex items-center gap-2 w-40">
+                    <div key={code} className="flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-2">
+                      <div className="flex items-center gap-2 flex-1 sm:flex-none sm:w-40">
                         {getReasonIcon(code)}
                         <span className="text-sm font-medium">{reasonText(data.label)}</span>
                       </div>
-                      <div className="flex-1 bg-slate-100 rounded-full h-4 overflow-hidden">
+                      <div className="order-last sm:order-none w-full sm:w-auto sm:flex-1 bg-slate-100 rounded-full h-4 overflow-hidden">
                         <div 
                           className="h-full bg-red-500 rounded-full transition-all"
                           style={{ 
@@ -801,7 +802,8 @@ const StockLosses = () => {
               <Label>Quantité perdue <span className="text-red-500">*</span></Label>
               <Input
                 type="number"
-                min="1"
+                min="0"
+                step={selectedProduct?.sold_by_weight ? 'any' : '1'}
                 value={declareForm.quantity}
                 onChange={(e) => setDeclareForm({...declareForm, quantity: e.target.value})}
                 placeholder="Nombre d'unités"

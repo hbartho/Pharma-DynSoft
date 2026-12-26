@@ -24,12 +24,12 @@ export default function InsuranceClaims() {
 
   return (
     <Layout>
-      <div className="p-6 space-y-6" data-testid="insurance-claims-page">
+      <div className="sm:p-6 space-y-6" data-testid="insurance-claims-page">
         <div>
           <h1 className="text-2xl font-bold text-slate-800" style={{ fontFamily: 'Manrope, sans-serif' }}>Soldes assureurs</h1>
           <p className="text-slate-500 text-sm mt-1">Créances sur les ventes aux assurés, bordereaux et règlements des sociétés d’assurance</p>
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <Stat icon={Clock} label="En attente de bordereau" value={formatGNF(summary?.pending)} tone={{ bg: 'bg-amber-100', fg: 'text-amber-600' }} testId="summary-pending" />
           <Stat icon={FileText} label="Facturé, non réglé" value={formatGNF(summary?.submitted)} tone={{ bg: 'bg-blue-100', fg: 'text-blue-600' }} testId="summary-submitted" />
           <Stat icon={CheckCircle2} label="Réglé par les assureurs" value={formatGNF(summary?.paid)} tone={{ bg: 'bg-emerald-100', fg: 'text-emerald-600' }} testId="summary-paid" />
@@ -60,10 +60,10 @@ export default function InsuranceClaims() {
             </div>
           </div>
         )}
-        <div className="flex gap-2 border-b">
+        <div className="flex gap-2 border-b overflow-x-auto">
           {[['claims', 'Créances', Receipt], ['statements', 'Bordereaux & règlements', FileText]].map(([k, l, Icon]) => (
             <button key={k} type="button" onClick={() => setTab(k)} data-testid={`claims-tab-${k}`}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${tab === k ? 'border-teal-700 text-teal-800' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+              className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition-colors ${tab === k ? 'border-teal-700 text-teal-800' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
               <Icon className="w-4 h-4" /> {l}
             </button>
           ))}

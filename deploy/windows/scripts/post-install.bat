@@ -72,17 +72,24 @@ for /f "tokens=1" %%c in ('docker ps --format "{{.ID}} {{.Ports}}" ^| findstr /C
     docker stop %%c >nul 2>&1
   )
 )
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0deploy\local\preparer-https.ps1" >> "%LOG%" 2>&1
 docker compose up -d --force-recreate --remove-orphans >> "%LOG%" 2>&1
-if errorlevel 1 (echo Echec docker compose up >> "%LOG%" & echo Echec du demarrage des conteneurs ^(port %APP_PORT% occupe par un autre logiciel ?^) : consultez install.log. > "%STATUS%" & exit /b 1)
+if errorlevel 1 (echo Echec docker compose up >> "%LOG%" & echo Echec du demarrage des conteneurs ^(port %APP_PORT% ou HTTPS_PORT du .env occupe par un autre logiciel ?^) : consultez install.log. > "%STATUS%" & exit /b 1)
 
 REM Premiere installation : le backend verifie le jeton et importe le commerce avant de repondre (jusqu'a 20 min)
 set /a N=0
 :waitapi
 curl -fsS http://localhost:%APP_PORT%/api/health >nul 2>&1 && goto apiok
+curl -s http://localhost:%APP_PORT%/api/health 2>nul | findstr /C:"maintenance" >nul && goto basefail
 set /a N+=1
 if %N% GEQ 240 goto apifail
 timeout /t 5 /nobreak >nul
 goto waitapi
+:basefail
+echo MISE A JOUR DE LA BASE EN ECHEC >> "%LOG%"
+docker compose logs --no-color --tail 60 backend >> "%LOG%" 2>&1
+echo La mise a jour de la base de donnees a echoue : serveur arrete, donnees non modifiees. Envoyez le "Journal du serveur" a DynSoft. > "%STATUS%"
+exit /b 1
 :apifail
 echo API non joignable apres 20 min >> "%LOG%"
 docker compose logs --no-color --tail 60 backend >> "%LOG%" 2>&1
@@ -95,6 +102,7 @@ set SERVED=
 for /f "usebackq delims=" %%v in (`curl -fsS http://localhost:%APP_PORT%/version.txt 2^>nul`) do set SERVED=%%v
 if not "%SERVED%"=="%APP_BUILD%" (echo Version servie "%SERVED%" differente de la construction %APP_BUILD% >> "%LOG%" & docker ps >> "%LOG%" 2>&1 & echo ECHEC : http://localhost:%APP_PORT% n'affiche pas la nouvelle version. Un autre logiciel ou une ancienne installation repond sur ce port ^(voir install.log^). > "%STATUS%" & exit /b 1)
 echo Nouvelle version en service ^(construction %APP_BUILD%^) >> "%LOG%"
+call activer-https.bat apres-install >> "%LOG%" 2>&1
 
 set INSTALLED=
 for /f "usebackq delims=" %%i in (`docker compose exec -T db psql -U %PG_USER% -d %PG_DB% -tAc "SELECT value FROM public.local_settings WHERE key='INSTALLED_AT'" 2^>nul`) do set INSTALLED=%%i
