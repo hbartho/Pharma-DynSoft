@@ -177,6 +177,7 @@ def download_template(current_user: dict = Depends(require_role(ROLES))):
         "CIP = code-barres du produit. DCI = rangée dans la description du produit. Catégorie inconnue = créée automatiquement.",
         "Un produit dont le CIP ou le nom existe déjà est ignoré et signalé (sa fiche n'est pas modifiée).",
         "Les colonnes Quantité, Prix cession HT, Prix public et Date péremption sont ignorées : ajoutez le stock via Approvisionnements.",
+        "Astuce : mettez la colonne CIP au format Texte dans Excel pour garder les zéros du début.",
         "Les lignes d'exemple sont à remplacer par vos produits.",
     ]:
         notes.append([line])

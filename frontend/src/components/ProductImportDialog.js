@@ -138,7 +138,7 @@ export const ProductImportDialog = ({ open, onOpenChange, onImportComplete }) =>
           <div className="space-y-4">
             <div className="flex flex-wrap gap-3 text-sm" data-testid="product-import-summary">
               <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 flex items-center gap-1"><CheckCircle2 className="w-4 h-4" /> {ok} produit(s) à créer</span>
-              {preview.summary.duplicates > 0 && <span className="px-3 py-1 rounded-full bg-amber-50 text-amber-700 flex items-center gap-1"><Copy className="w-4 h-4" /> {preview.summary.duplicates} déjà existant(s), ignoré(s)</span>}
+              {preview.summary.duplicates > 0 && <span className="px-3 py-1 rounded-full bg-amber-50 text-amber-700 flex items-center gap-1"><Copy className="w-4 h-4" /> {preview.summary.duplicates} ignoré(s) (déjà existant ou en double)</span>}
               {preview.summary.errors > 0 && <span className="px-3 py-1 rounded-full bg-red-50 text-red-700 flex items-center gap-1"><AlertCircle className="w-4 h-4" /> {preview.summary.errors} en erreur</span>}
             </div>
             {preview.new_categories.length > 0 && (
