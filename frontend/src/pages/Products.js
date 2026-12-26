@@ -11,6 +11,7 @@ import { Plus, Search, Edit, Trash2, Package, Tag, Settings, Power, PowerOff, Al
 import { ReorderExportDialog } from '../components/ReorderExportDialog';
 import { PrintLabelDialog } from '../components/PrintLabelDialog';
 import { ShopImportCSVDialog } from '../components/ShopImportCSVDialog';
+import { ProductImportDialog } from '../components/ProductImportDialog';
 import { getDB } from '../services/indexedDB';
 import { useOffline } from '../contexts/OfflineContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -157,6 +158,7 @@ const Products = () => {
   const [showUnitDialog, setShowUnitDialog] = useState(false);
   const [showPrintLabelDialog, setShowPrintLabelDialog] = useState(false);
   const [showShopImportDialog, setShowShopImportDialog] = useState(false);
+  const [showProductImportDialog, setShowProductImportDialog] = useState(false);
   const [productToPrint, setProductToPrint] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
   const { isShop } = useSettings();
@@ -1282,6 +1284,20 @@ const Products = () => {
               Import CSV
             </Button>
           )}
+          {/* Bouton d'import Excel de nouveaux produits (pharmacies) */}
+          {!isShop && ['admin', 'pharmacien'].includes(user?.role) && (
+            <Button
+              variant="outline"
+              onClick={() => setShowProductImportDialog(true)}
+              disabled={!isWithinScheduledHours || !isOnline}
+              title={!isOnline ? "L'import nécessite une connexion" : undefined}
+              data-testid="product-import-btn"
+              className="border-teal-300 text-teal-700 hover:bg-teal-50"
+            >
+              <Upload className="w-4 h-4 mr-2" />
+              Import Excel
+            </Button>
+          )}
         </div>
 
         {/* Message de restriction pour utilisateurs hors horaires */}
@@ -1649,6 +1665,17 @@ const Products = () => {
         onOpenChange={setShowShopImportDialog}
         categories={categories}
         units={units}
+        onImportComplete={() => {
+          refetchProducts();
+          queryClient.invalidateQueries({ queryKey: ["products"] });
+          refetchCategories();
+        }}
+      />
+
+      {/* Dialog d'import Excel de nouveaux produits (pharmacies) */}
+      <ProductImportDialog
+        open={showProductImportDialog}
+        onOpenChange={setShowProductImportDialog}
         onImportComplete={() => {
           refetchProducts();
           queryClient.invalidateQueries({ queryKey: ["products"] });

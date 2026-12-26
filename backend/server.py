@@ -31,6 +31,7 @@ from routes.returns import router as returns_router
 from routes.units import router as units_router
 from routes.supplies import router as supplies_router
 from routes.supplies_import import router as supplies_import_router
+from routes.products_import import router as products_import_router
 from routes.prices import router as prices_router
 from routes.payment_methods import router as payment_methods_router
 from routes.debts import router as debts_router
@@ -142,6 +143,7 @@ async def schema_not_updated_handler(request, exc):
 
 # Include all routers with /api prefix
 app.include_router(auth_router, prefix="/api")
+app.include_router(products_import_router, prefix="/api")
 app.include_router(products_router, prefix="/api")
 app.include_router(categories_router, prefix="/api")
 app.include_router(sales_router, prefix="/api")
