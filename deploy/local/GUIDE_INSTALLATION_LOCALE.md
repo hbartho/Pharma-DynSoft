@@ -104,7 +104,7 @@ options, super admin, SMS). Les secrets n'y apparaissent jamais (« saisi » / �
 
 **Après une installation réussie**, les valeurs sensibles (`JWT_SECRET_KEY`, `SUPERADMIN_PASSWORD`, `CLOUD_SYNC_TOKEN`,
 `ORANGE_SMS_CLIENT_ID`, `ORANGE_SMS_CLIENT_SECRET`, `SUPER_ADMIN_PHONE`) sont **chiffrées en base puis effacées du `.env`**.
-Les réglages restent modifiables dans **Paramètres → onglet Serveur local** (admin) : processus serveur, heure et nombre de
+Les réglages restent modifiables dans **Paramètres → onglet Serveur local** (visible par l'admin, modifiable uniquement par le super admin, bouton **Paramètres** de sa page) : processus serveur, heure et nombre de
 synchros par jour, heure de sauvegarde, double authentification SMS, et le bloc **Commerce relié et jeton cloud** (base du commerce,
 identifiant, adresse du cloud, jeton). Ce bloc est vérifié sur le cloud avant enregistrement ; un jeton laissé vide garde celui déjà
 enregistré ; changer de commerce déclenche son import au redémarrage et supprime l'ancien du serveur.
@@ -188,11 +188,11 @@ jeton cloud** (ou réinstaller avec les nouvelles valeurs).
 
 - **Automatique** : le serveur sauvegarde lui-même toute la base chaque nuit (3h par défaut) dans
   `deploy/local/backups` (`dynpharma_AAAAMMJJ_HHMM.dump`, ou `.dump.enc` si elle est chiffrée) et supprime les fichiers de plus de **30 jours**.
-  Dans **Paramètres → Serveur local** (admin) : dernière sauvegarde, prochaine, erreurs éventuelles,
+  Dans **Paramètres → Serveur local** (super admin pour modifier ou lancer) : dernière sauvegarde, prochaine, erreurs éventuelles,
   bouton **Sauvegarder maintenant** et réglage de l'heure. Si le PC était éteint à l'heure prévue,
   la sauvegarde part dès le démarrage suivant.
 - Manuel : `backup.bat` / `./backup.sh` crée le même type de fichier.
-- **Chiffrement** : dans **Paramètres → Serveur local**, un administrateur clique sur **Activer le chiffrement**, note la **clé de
+- **Chiffrement** : dans **Paramètres → Serveur local**, le super admin clique sur **Activer le chiffrement**, note la **clé de
   récupération** et en recopie la fin. Toutes les sauvegardes suivantes sont chiffrées. Gardez cette clé **hors du PC** : elle seule
   permet de les rouvrir sur un autre PC. Tant qu'elle n'est pas notée, les sauvegardes restent en clair, comme avant.
   Les fichiers `.dump` déjà présents ne sont pas chiffrés ; ils disparaissent au bout de 30 jours.
@@ -293,7 +293,7 @@ sert à DynSoft (statistiques, consultation) et passe en **consultation seule**.
 2. Sur le serveur local, ces informations sont celles saisies à l'installation : la remontée est active dès la fin de
    l'installation. `CLOUD_SYNC_HOUR` fixe l'heure de la première remontée et `CLOUD_SYNC_NUM` le nombre de remontées par jour,
    réparties sur 24 h (ex. 4 à partir de 4h → 4h, 10h, 16h, 22h) ; les deux se règlent aussi dans **Paramètres → Serveur local**.
-3. Vérifier dans **Paramètres → Serveur local** (admin) : la carte « Synchronisation vers DynSoft cloud »
+3. Vérifier dans **Paramètres → Serveur local** (super admin pour modifier ou lancer) : la carte « Synchronisation vers DynSoft cloud »
    affiche la dernière réussite ; le bouton **Synchroniser maintenant** force un envoi.
 
 **Conditions d'installation.**
@@ -345,7 +345,7 @@ GitHub Actions à chaque tag `v*` (voir `deploy/windows/README.md`). Docker Desk
 ## Double authentification par SMS (2FA)
 
 La connexion des **administrateurs** (et du super admin) peut exiger un code à 6 chiffres envoyé par SMS
-après le mot de passe. Elle se règle dans **Paramètres → Serveur local** (admin) :
+après le mot de passe. Elle se règle dans **Paramètres → Serveur local** (super admin pour modifier ou lancer) :
 
 | Réglage | Valeur |
 |---|---|

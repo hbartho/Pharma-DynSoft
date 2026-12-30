@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useOffline } from '../contexts/OfflineContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { useCurrentShift, useMarkShiftAlert } from '../hooks/useShifts';
+import { useShiftEligibility } from '../hooks/useShiftSchedules';
 import { useSettingsQuery } from '../hooks/useSettings';
 import { formatTimeInTz, DEFAULT_TZ } from '../utils/timezoneUtils';
 import { hasPageAccess } from '../config/pagesAccess';
@@ -47,6 +48,7 @@ import {
   ChevronDown,
   Boxes,
   Receipt,
+  HandCoins,
   Menu,
   X,
 } from 'lucide-react';
@@ -61,16 +63,23 @@ import {
 } from './ui/tooltip';
 import logoImage from '../images/logo.jpg';
 import logoSidebar from '../images/logo-sidebar.png';
+import { RestrictedAccess } from './RestrictedAccess';
 import { SubscriptionBanner } from './SubscriptionBanner';
 import { BackupBanner } from './BackupBanner';
-import { PendingSuppliesBadge, PendingSuppliesAlert } from './PendingSuppliesBadge';
+import { PendingSuppliesBadge, PendingSuppliesAlert, PendingInventoryBadge, PendingInventoryAlert } from './PendingSuppliesBadge';
 
 const Layout = ({ children }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout, isSyncing: isLoginSyncing, syncProgress } = useAuth();
   const { isOnline, isSyncing, performSync, lastSyncTime, pendingChangesCount, getTimeSinceLastSync } = useOffline();
-  const { data: currentShift, isLoading: shiftLoading, refetch: refetchShift } = useCurrentShift();
+  const { data: currentShift, isLoading: shiftLoading, failureCount: shiftFailures, refetch: refetchShift } = useCurrentShift();
+  const { data: eligibility } = useShiftEligibility();
+  // Pharmacien ou caissier sans caisse ouverte, même planifié : « Accès restreint » à la place de la page, sauf le tableau de bord.
+  // Serveur injoignable : la page reste ouverte, pour la vente hors ligne. Le serveur applique la même règle (services/shift_presence.py).
+  const presenceRequired = ['pharmacien', 'caissier'].includes(user?.role) && location.pathname !== '/dashboard' && !currentShift;
+  const checkingPresence = presenceRequired && shiftLoading && !shiftFailures;
+  const restricted = presenceRequired && currentShift === null; // undefined : le serveur n'a pas répondu
   const { data: layoutSettings } = useSettingsQuery();
   const { isShop, isPharmacy, vocabulary, appName, isFeatureEnabled, getRoleLabel } = useSettings();
   const pharmacyTz = layoutSettings?.timezone || DEFAULT_TZ;
@@ -231,7 +240,7 @@ const Layout = ({ children }) => {
         items: [
           { path: '/products', icon: Package, label: isShop ? 'Articles' : 'Produits', roles: ['admin', 'pharmacien'] },
           { path: '/stock-movements', icon: History, label: 'Mouvements', roles: ['admin', 'pharmacien'] },
-          { path: '/inventory', icon: ClipboardList, label: 'Inventaire', roles: ['admin'] },
+          { path: '/inventory', icon: ClipboardList, label: 'Inventaire', roles: ['admin', 'pharmacien'] },
           { path: '/stock-losses', icon: PackageX, label: 'Pertes', roles: ['admin', 'pharmacien', 'caissier'] },
         ],
       },
@@ -245,6 +254,7 @@ const Layout = ({ children }) => {
           { path: '/reports', icon: BarChart3, label: 'Rapports', roles: ['admin', 'pharmacien'] },
           { path: '/debts', icon: Wallet, label: 'Dettes Clients', roles: ['admin'] },
           { path: '/supplier-debts', icon: Building2, label: 'Solde Fournisseurs', roles: ['admin'] },
+          { path: '/expenses', icon: Receipt, label: 'Dépenses', roles: ['admin'] },
           // Soldes Assureurs : uniquement pour les pharmacies
           ...(isPharmacy ? [{ path: '/insurance-claims', icon: ShieldCheck, label: 'Soldes Assureurs', roles: ['admin'], pharmacyOnly: true }] : []),
         ],
@@ -272,6 +282,7 @@ const Layout = ({ children }) => {
           { path: '/shifts', icon: Clock, label: 'Historique Shifts', roles: ['admin'] },
           { path: '/price-management', icon: DollarSign, label: 'Gestion des Prix', roles: ['admin'] },
           { path: '/payment-methods', icon: CreditCard, label: 'Modes de paiement', roles: ['admin'] },
+          { path: '/payroll', icon: HandCoins, label: 'Gestion de paie', roles: ['admin'] },
           { path: '/users', icon: UserCog, label: 'Utilisateurs', roles: ['admin'] },
           { path: '/settings', icon: Settings, label: 'Paramètres', roles: ['admin'] },
         ],
@@ -459,6 +470,7 @@ const Layout = ({ children }) => {
                             <SubIcon className="w-4 h-4" strokeWidth={1.5} />
                             <span className="text-sm">{subItem.label}</span>
                             {subItem.path === '/supplies' && <PendingSuppliesBadge enabled={user?.role === 'admin'} testId="pending-supplies-badge-mobile" />}
+                            {subItem.path === '/inventory' && <PendingInventoryBadge enabled={user?.role === 'admin'} testId="pending-inventory-badge-mobile" />}
                           </Link>
                         );
                       })}
@@ -605,6 +617,7 @@ const Layout = ({ children }) => {
                               >
                                 <SubIcon className="w-5 h-5" strokeWidth={1.5} />
                                 {subItem.path === '/supplies' && <PendingSuppliesBadge enabled={user?.role === 'admin'} dot testId="pending-supplies-dot" />}
+                                {subItem.path === '/inventory' && <PendingInventoryBadge enabled={user?.role === 'admin'} dot testId="pending-inventory-dot" />}
                               </Link>
                             </TooltipTrigger>
                             <TooltipContent side="right">{subItem.label}</TooltipContent>
@@ -647,6 +660,7 @@ const Layout = ({ children }) => {
                             <SubIcon className="w-4 h-4" strokeWidth={1.5} />
                             <span>{subItem.label}</span>
                             {subItem.path === '/supplies' && <PendingSuppliesBadge enabled={user?.role === 'admin'} />}
+                            {subItem.path === '/inventory' && <PendingInventoryBadge enabled={user?.role === 'admin'} />}
                           </Link>
                         );
                       })}
@@ -902,9 +916,14 @@ const Layout = ({ children }) => {
           </div>
         )}
         <PendingSuppliesAlert enabled={user?.role === 'admin'} />
+        <PendingInventoryAlert enabled={user?.role === 'admin' && hasPageAccess(user, '/inventory')} />
           <SubscriptionBanner role={user?.role} />
         <BackupBanner role={user?.role} />
-        <div className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0">{children}</div>
+        <div className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0">
+          {checkingPresence ? (
+            <div className="flex justify-center py-16"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-teal-700" /></div>
+          ) : restricted ? <RestrictedAccess eligibility={eligibility} onOpenShift={() => setShowOpenShiftModal(true)} /> : children}
+        </div>
         <Footer />
       </main>
 
@@ -1004,7 +1023,7 @@ const Layout = ({ children }) => {
       </Dialog>
       
       {/* Modal de blocage - Shift expiré (caissier/pharmacien uniquement) */}
-      <Dialog open={showShiftExpiredModal} onOpenChange={() => {}}>
+      <Dialog open={showShiftExpiredModal && shiftExpired} onOpenChange={() => {}}>
         <DialogContent className="max-w-md bg-red-50 border-red-400 border-2">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-3 text-red-800">

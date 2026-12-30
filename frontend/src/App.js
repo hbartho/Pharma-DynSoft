@@ -31,6 +31,8 @@ import PriceManagement from './pages/PriceManagement';
 import PaymentMethods from './pages/PaymentMethods';
 import Debts from './pages/Debts';
 import SupplierDebts from './pages/SupplierDebts';
+import Expenses from './pages/Expenses';
+import Payroll from './pages/Payroll';
 import Insurance from './pages/Insurance';
 import InsuranceClaims from './pages/InsuranceClaims';
 import ShiftsHistory from './pages/ShiftsHistory';
@@ -241,7 +243,7 @@ const AppRoutes = () => {
       <Route
         path="/settings"
         element={
-          <RoleProtectedRoute allowedRoles={['admin']}>
+          <RoleProtectedRoute allowedRoles={['admin', 'super_admin']}>
             <Settings />
           </RoleProtectedRoute>
         }
@@ -275,6 +277,22 @@ const AppRoutes = () => {
         element={
           <RoleProtectedRoute allowedRoles={['admin']}>
             <SupplierDebts />
+          </RoleProtectedRoute>
+        }
+      />
+      <Route
+        path="/expenses"
+        element={
+          <RoleProtectedRoute allowedRoles={['admin']}>
+            <Expenses />
+          </RoleProtectedRoute>
+        }
+      />
+      <Route
+        path="/payroll"
+        element={
+          <RoleProtectedRoute allowedRoles={['admin']}>
+            <Payroll />
           </RoleProtectedRoute>
         }
       />

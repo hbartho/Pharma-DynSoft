@@ -13,6 +13,7 @@ import api from '../services/api';
 import { useSettings } from '../contexts/SettingsContext';
 import { useProducts } from '../hooks/useProducts';
 import { useAuth } from '../contexts/AuthContext';
+import { useCurrentShift } from '../hooks/useShifts';
 import { useShiftEligibility } from '../hooks/useShiftSchedules';
 import { ResponsiveTable } from '@/components/ui/responsive-table';
 
@@ -111,8 +112,9 @@ const StockMovements = () => {
   const loadMoreRef = useRef(null);
   
   // Vérifier l'éligibilité de planification
+  const { data: currentShift } = useCurrentShift();
   const { data: shiftEligibility } = useShiftEligibility();
-  const isWithinScheduledHours = isAdmin || shiftEligibility?.is_eligible;
+  const isWithinScheduledHours = isAdmin || !!currentShift || shiftEligibility?.is_eligible;
   
   // Filters
   const [searchTerm, setSearchTerm] = useState('');

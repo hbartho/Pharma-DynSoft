@@ -3,6 +3,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
+from conftest import Session
 from sqlalchemy import text
 
 
@@ -321,6 +322,101 @@ def test_inventaire_applique_l_ecart_du_comptage(s):
     r = s.call("POST", f"/inventory/sessions/{sid}/validate", json={"apply_adjustments": True})
     assert r.status_code == 200, r.text
     assert s.stock(pid) == 5
+
+
+def test_inventaire_stock_nul_prerempli_et_ecart_sans_justificatif(s):
+    vide, recu, trouve, plein = s.product(stock=0), s.product(stock=0), s.product(stock=0), s.product(stock=10)
+    sid = s.call("POST", "/inventory/sessions", json={}).json()["id"]
+
+    def seen():
+        data = s.call("GET", f"/inventory/sessions/{sid}").json()
+        return data["stats"]["counted_items"], {i["product_id"]: i for i in data["items"]}
+
+    def count(pid, qty):
+        r = s.call("PUT", f"/inventory/sessions/{sid}/items/{items[pid]['id']}", json={"actual_quantity": qty})
+        assert r.status_code == 200, r.text
+        return r.json()["discrepancy"]
+
+    counted, items = seen()
+    assert counted == 3 and items[plein]["actual_quantity"] is None
+    assert [items[p]["actual_quantity"] for p in (vide, recu, trouve)] == [0, 0, 0]
+    # Du stock entre pendant l'inventaire : l'article redevient à compter, et un vrai 0 saisi compte comme un manque
+    s.sql(f"UPDATE {s.schema}.products SET stock = 5 WHERE id = '{recu}'")
+    counted, items = seen()
+    assert counted == 2 and items[recu]["actual_quantity"] is None and items[recu]["theoretical_quantity"] == 5
+    assert (count(recu, 0), count(trouve, 2), count(plein, 8)) == (-5, 2, -2)
+    # Un comptage saisi n'est plus remplacé par la valeur par défaut
+    s.sql(f"UPDATE {s.schema}.products SET stock = 0 WHERE id = '{plein}'")
+    counted, items = seen()
+    assert counted == 4 and items[plein]["actual_quantity"] == 8
+    s.sql(f"UPDATE {s.schema}.products SET stock = 10 WHERE id = '{plein}'")
+    # Aucun justificatif saisi : la validation passe quand même
+    r = s.call("POST", f"/inventory/sessions/{sid}/validate", json={"apply_adjustments": True})
+    assert r.status_code == 200 and r.json()["adjustments_count"] == 3, r.text
+    assert [s.stock(p) for p in (vide, recu, trouve, plein)] == [0, 0, 2, 8]
+
+
+@pytest.fixture
+def pharmacist(client, s):
+    """Pharmacien du même commerce, avec la page Inventaire cochée."""
+    slug = s.schema[2:]
+    email, password = f"ph{uuid.uuid4().hex[:8]}@{slug}.gn", uuid.uuid4().hex
+    r = s.call("POST", "/users", json={"email": email, "password": password, "first_name": "P", "last_name": "H", "employee_code": uuid.uuid4().hex[:8],
+                                       "role": "admin", "tenant_id": slug, "permissions": ["/inventory"]})
+    assert r.status_code == 200, r.text
+    session = Session(client, email, password)  # le cloud n'ouvre qu'aux administrateurs : rôle posé après la connexion
+    native = s.sql(f"SELECT 1 FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='{s.schema}' AND t.typname='userrole'")
+    s.sql(f"UPDATE {s.schema}.users SET role='PHARMACIST'{f'::{s.schema}.userrole' if native else ''} WHERE id='{r.json()['id']}'")
+    assert session("POST", "/shifts/open", json={"opening_amount": 0}).status_code == 200  # hors shift, l'inventaire est fermé
+    return session
+
+
+def test_inventaire_du_pharmacien_attend_l_administrateur(s, pharmacist):
+    pid, vide = s.product(stock=10), s.product(stock=0)
+    r = pharmacist("POST", "/inventory/sessions", json={})
+    assert r.status_code == 200, r.text
+    url = f"/inventory/sessions/{r.json()['id']}"
+    items = {i["product_id"]: i["id"] for i in r.json()["items"]}
+    assert pharmacist("POST", f"{url}/validate", json={}).status_code == 400  # comptage incomplet
+    assert pharmacist("PUT", f"{url}/items/{items[pid]}", json={"actual_quantity": 8}).status_code == 200
+    r = pharmacist("POST", f"{url}/validate", json={"validation_notes": "RAS"})
+    assert r.status_code == 200 and r.json()["status"] == "pending", r.text
+    assert s.stock(pid) == 10  # rien n'a bougé
+    assert s.call("GET", "/inventory/sessions/pending-count").json() == {"count": 1}
+    assert pharmacist("GET", "/inventory/sessions/pending-count").status_code == 403
+
+    # Le pharmacien ne peut plus rien changer, et aucun second inventaire ne démarre
+    assert pharmacist("PUT", f"{url}/items/{items[pid]}", json={"actual_quantity": 1}).status_code == 403
+    assert pharmacist("POST", f"{url}/validate", json={}).status_code == 403
+    assert pharmacist("DELETE", url).status_code == 403
+    assert pharmacist("POST", f"{url}/refresh-theoretical").status_code == 400
+    assert s.call("POST", "/inventory/sessions", json={}).status_code == 400
+
+    # Vente et entrée faites pendant l'attente : signalées, puis conservées
+    s.sold([(pid, 3)], 3000)
+    s.sql(f"UPDATE {s.schema}.products SET stock = 4 WHERE id = '{vide}'")
+    seen = s.call("GET", "/inventory/sessions/active").json()
+    by_id = {i["product_id"]: i for i in seen["items"]}
+    assert seen["status"] == "pending" and (by_id[pid]["moved_since_count"], by_id[vide]["moved_since_count"]) == (-3, 4)
+    r = s.call("PUT", f"{url}/items/{items[pid]}", json={"actual_quantity": 9})  # l'admin corrige le comptage : 9 sur 10
+    assert r.status_code == 200 and r.json()["discrepancy"] == -1, r.text
+    r = s.call("POST", f"{url}/validate", json={})
+    assert r.status_code == 200 and r.json()["status"] == "completed", r.text
+    assert (s.stock(pid), s.stock(vide)) == (6, 4)
+    done = s.call("GET", url).json()
+    assert done["status"] == "completed" and done["validation_notes"] == "RAS"
+    assert s.call("GET", "/inventory/sessions/pending-count").json() == {"count": 0}
+    assert s.call("POST", f"{url}/validate", json={}).status_code == 400  # pas de double ajustement
+
+
+def test_admin_annule_l_inventaire_en_attente(s, pharmacist):
+    pid = s.product(stock=10)
+    session = pharmacist("POST", "/inventory/sessions", json={}).json()
+    url = f"/inventory/sessions/{session['id']}"
+    pharmacist("PUT", f"{url}/items/{session['items'][0]['id']}", json={"actual_quantity": 2})
+    assert pharmacist("POST", f"{url}/validate", json={}).json()["status"] == "pending"
+    assert s.call("DELETE", url).status_code == 200
+    assert s.stock(pid) == 10 and s.call("GET", "/inventory/sessions/active").json() is None
 
 
 def test_quantite_decimale_refusee_a_l_unite_en_perte_et_inventaire(s):

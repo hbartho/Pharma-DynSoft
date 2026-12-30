@@ -41,7 +41,7 @@ const Suppliers = () => {
   
   // Vérifier l'éligibilité de planification
   const { data: shiftEligibility } = useShiftEligibility();
-  const isWithinScheduledHours = isAdmin || shiftEligibility?.is_eligible;
+  const isWithinScheduledHours = isAdmin || !!currentShift || shiftEligibility?.is_eligible;
   
   // Offline context
   const { isOnline } = useOffline();

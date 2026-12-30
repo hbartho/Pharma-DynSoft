@@ -56,6 +56,7 @@ export function useShiftEligibility() {
       return response.data;
     },
     staleTime: 30000, // 30 secondes
+    refetchInterval: 60000, // début et fin d'horaire pris en compte sans recharger la page
     refetchOnWindowFocus: true,
   });
 }

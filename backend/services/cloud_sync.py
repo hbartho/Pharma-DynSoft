@@ -35,6 +35,7 @@ CHUNK = 300
 BATCH_ROWS = 1500              # synchro incrémentale : lignes regroupées dans un même appel
 CURSOR_OVERLAP = timedelta(minutes=5)
 MAX_ATTEMPTS_PER_NIGHT = 3   # sans connexion : 3 essais max (espacés de RETRY_AFTER), puis on attend la nuit suivante
+UNKNOWN_TABLE = "Table inconnue: "   # réponse d'un cloud pas encore mis à jour ; les anciennes versions utilisent le même texte
 LOCAL_ENABLED = bool(CLOUD_SYNC_URL and CLOUD_SYNC_TOKEN and CLOUD_SYNC_SLUG)
 
 # Garde-fous de la synchro complète : elle remplace tout le schéma du cloud
@@ -229,7 +230,7 @@ def cloud_push(slug: str, schema: str, session_id: str, table_name: str, rows: L
         raise ValueError("Session de synchronisation invalide ou expirée")
     table = table_by_name(table_name)
     if table is None:
-        raise ValueError(f"Table inconnue: {table_name}")
+        raise ValueError(f"{UNKNOWN_TABLE}{table_name}")
     target = staging_schema(schema) if state.get("active_full") else schema
     engine = db_manager.schema_engine(target)
     values = [deserialize_row(table, r) for r in rows]
@@ -363,6 +364,24 @@ def iter_export(slug: str, schema: str):
 # ======================================================================
 # CÔTÉ LOCAL (émetteur)
 # ======================================================================
+class UnknownTable(RuntimeError):
+    """Le cloud, dans une version plus ancienne, n'a pas encore cette table."""
+    def __init__(self, table: str):
+        super().__init__(f"{UNKNOWN_TABLE}{table}")
+        self.table = table
+
+
+def _raise_if_unknown_table(r):
+    if r.status_code != 409:
+        return
+    try:
+        detail = str(r.json()["detail"])
+    except (ValueError, KeyError, TypeError):
+        return
+    if detail.startswith(UNKNOWN_TABLE):
+        raise UnknownTable(detail[len(UNKNOWN_TABLE):].strip())
+
+
 class CloudSyncClient:
     def __init__(self, schema: str):
         self.schema = schema
@@ -371,10 +390,12 @@ class CloudSyncClient:
         self.http = requests.Session()   # connexion gardée ouverte pendant toute la synchro
         self.http.headers.update(self.headers)
         self.batch_ok = True
+        self.unknown = set()   # tables que le cloud n'a pas encore : elles ne doivent pas bloquer les autres
         self.engine = db_manager.schema_engine(schema)
 
     def _post(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         r = self.http.post(f"{self.base}/{path}", json=payload, timeout=120)
+        _raise_if_unknown_table(r)
         if r.status_code >= 400:
             try:
                 detail = str(r.json()["detail"])
@@ -418,6 +439,18 @@ class CloudSyncClient:
             return None
         return {"table": table.name, "parent_ids": parent_ids, "keep_ids": pushed_ids}
 
+    def _without_unknown(self, send, pushes: list, prunes: list):
+        """Envoie le lot ; chaque table que le cloud n'a pas encore est retirée, puis le reste est renvoyé (sans effet double)."""
+        while True:
+            for entries in (pushes, prunes):
+                entries[:] = [e for e in entries if e["table"] not in self.unknown]
+            try:
+                return send(pushes, prunes)
+            except UnknownTable as e:
+                if e.table in self.unknown:
+                    raise
+                self.unknown.add(e.table)
+
     def _sync_once(self, pushes: list, prunes: list, cursor: datetime, stats: Dict[str, Any]) -> bool:
         """Petite synchro : un seul appel au cloud. False si le cloud n'a pas encore cette possibilité."""
         if not self.batch_ok:
@@ -426,6 +459,7 @@ class CloudSyncClient:
             "schema": self.schema, "pushes": pushes, "prunes": prunes, "cursor": cursor.isoformat(), "stats": stats})
         if r.status_code in (404, 405):
             return False
+        _raise_if_unknown_table(r)
         if r.status_code >= 400:
             raise RuntimeError(f"Cloud {r.status_code} sur sync-once: {r.text[:200]}")
         return True
@@ -438,7 +472,8 @@ class CloudSyncClient:
             r = self.http.post(f"{self.base}/push-batch", json={"session_id": session_id, "pushes": pushes, "prunes": prunes}, timeout=180)
             if r.status_code in (404, 405):
                 self.batch_ok = False
-            elif r.status_code >= 400:
+            _raise_if_unknown_table(r)
+            if self.batch_ok and r.status_code >= 400:
                 raise RuntimeError(f"Cloud {r.status_code} sur push-batch: {r.text[:200]}")
         if not self.batch_ok:
             for p in pushes:
@@ -462,6 +497,8 @@ class CloudSyncClient:
         since = None if full else (datetime.fromisoformat(state["cursor"]) - CURSOR_OVERLAP if state.get("cursor") else None)
         if since is None:
             full = True
+        # Tables refusées la dernière fois : renvoyées en entier, le cloud a pu être mis à jour depuis
+        resend = set((state.get("last_stats") or {}).get("skipped_tables") or [])
         new_cursor = now
         update_state(CLOUD_SYNC_SLUG, last_attempt_at=now)
         try:
@@ -485,17 +522,22 @@ class CloudSyncClient:
             for table in tenant_tables():
                 sent = 0
                 pushed_ids = []
-                for rows in self._iter_rows(table, since):
+                for rows in self._iter_rows(table, None if table.name in resend else since):
                     sent += len(rows)
                     if full:
-                        self._post("push", {"session_id": begin(), "table": table.name, "rows": rows})
+                        try:
+                            self._post("push", {"session_id": begin(), "table": table.name, "rows": rows})
+                        except UnknownTable as e:
+                            self.unknown.add(e.table)
+                            break
                         continue
                     pushes.append({"table": table.name, "rows": rows})
                     buffered += len(rows)
                     if table.name in OWNER_FK:
                         pushed_ids += [r["id"] for r in rows]
                     if buffered >= BATCH_ROWS:
-                        self._flush(begin(), pushes, prunes)
+                        sid = begin()
+                        self._without_unknown(lambda p, d: self._flush(sid, p, d), pushes, prunes)
                         buffered = 0
                 if table.name in OWNER_FK and not full:
                     entry = self._prune_entry(table, since, pushed_ids)
@@ -504,9 +546,16 @@ class CloudSyncClient:
                 if sent:
                     stats["tables"][table.name] = sent
             stats["rows"] = sum(stats["tables"].values())
-            if not (session["id"] is None and self._sync_once(pushes, prunes, new_cursor, stats)):
-                self._flush(begin(), pushes, prunes)
+            if not (session["id"] is None and self._without_unknown(lambda p, d: self._sync_once(p, d, new_cursor, stats), pushes, prunes)):
+                sid = begin()
+                self._without_unknown(lambda p, d: self._flush(sid, p, d), pushes, prunes)
                 self._post("finish", {"session_id": begin(), "cursor": new_cursor.isoformat(), "stats": stats, "allow_shrink": allow_shrink})
+            if self.unknown:
+                stats["skipped_tables"] = sorted(self.unknown)
+                for name in self.unknown:
+                    stats["tables"].pop(name, None)
+                stats["rows"] = sum(stats["tables"].values())
+                logger.warning(f"Synchro cloud : tables absentes du cloud, à mettre à jour ({', '.join(stats['skipped_tables'])})")
             update_state(
                 CLOUD_SYNC_SLUG, cursor=new_cursor, last_success_at=datetime.now(timezone.utc),
                 last_error=None, last_stats=stats, needs_full=False,

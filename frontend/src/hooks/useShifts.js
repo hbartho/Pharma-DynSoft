@@ -52,6 +52,10 @@ export function useOpenShift() {
   });
 }
 
+// Le serveur n'a plus de shift ouvert pour cet employé
+export const isShiftAlreadyClosed = (error) =>
+  ['Aucun shift ouvert trouvé', 'Ce shift est déjà clôturé'].includes(error.response?.data?.detail);
+
 // Clôturer un shift
 export function useCloseShift() {
   const queryClient = useQueryClient();
@@ -76,6 +80,13 @@ export function useCloseShift() {
     },
     onError: (error) => {
       if (error.relayPending) return;
+      if (isShiftAlreadyClosed(error)) {
+        // Clôturé ailleurs (autre poste, serveur local) : l'écran était en retard
+        queryClient.setQueryData(['currentShift'], null);
+        queryClient.invalidateQueries({ queryKey: ['shiftsHistory'] });
+        toast.info('Ce shift est déjà clôturé', { description: "Il n'y a plus rien à clôturer." });
+        return;
+      }
       toast.error('Erreur lors de la clôture du shift', {
         description: error.response?.data?.detail || 'Une erreur est survenue'
       });

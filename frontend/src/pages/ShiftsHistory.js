@@ -687,6 +687,12 @@ const ShiftsHistory = () => {
                     <span className="font-semibold text-amber-800">- {formatAmount(shiftDetails.returns_refunds_amount)}</span>
                   </div>
                 )}
+                {shiftDetails.expenses_amount > 0 && (
+                  <div className="flex justify-between items-center p-3 bg-red-50 rounded-lg" data-testid="shift-expenses-line">
+                    <span className="text-red-700">Dépenses payées par la caisse ({shiftDetails.expenses_count})</span>
+                    <span className="font-semibold text-red-800">- {formatAmount(shiftDetails.expenses_amount)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between items-center p-3 bg-slate-100 rounded-lg border-2 border-slate-300">
                   <span className="font-medium text-slate-700">{shiftDetails.expected_by_method ? 'Espèces attendues' : 'Montant attendu (tous moyens confondus)'}</span>
                   <span className="font-bold text-lg">{formatAmount(shiftDetails.expected_closing_amount)}</span>

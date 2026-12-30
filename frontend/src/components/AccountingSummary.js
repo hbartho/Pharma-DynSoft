@@ -113,7 +113,24 @@ export const AccountingSummary = ({ formatAmount, range }) => {
             <Row label="Retours clients" value={formatAmount(data.returns.total_refunded)} negative badge={`${data.returns.count}`} />
             <Row label="CA net encaissé" value={formatAmount(data.net_collected)} bold />
             <Row label="Créances clients abandonnées" value={formatAmount(data.write_offs?.total)} negative badge={`${data.write_offs?.count ?? 0}`} />
-            <Row label="Résultat net (après créances abandonnées)" value={formatAmount(data.net_result)} bold />
+            <Row label="Dépenses courantes" value={formatAmount(data.expenses?.total)} negative badge={`${data.expenses?.count ?? 0}`} />
+            {(data.expenses?.by_category || []).map((c) => (
+              <Row key={c.category} indent label={c.label} value={formatAmount(c.amount)} negative badge={`${c.count}`} />
+            ))}
+            <Row label="Résultat net (après créances abandonnées et dépenses)" value={formatAmount(data.net_result)} bold />
+            {data.expenses?.items?.length > 0 && (
+              <details className="mt-2" data-testid="expenses-details">
+                <summary className="text-xs text-slate-500 cursor-pointer hover:text-slate-700">Détail des dépenses ({data.expenses.count})</summary>
+                <ul className="mt-1 space-y-1">
+                  {data.expenses.items.map((e) => (
+                    <li key={e.id} className="flex justify-between gap-2 text-xs text-slate-600">
+                      <span className="truncate">{e.date.split('-').reverse().join('/')} · {[e.label, e.description, e.beneficiary].filter(Boolean).join(' · ')}</span>
+                      <span className="text-red-600 whitespace-nowrap">- {formatAmount(e.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {data.write_offs?.items?.length > 0 && (
               <details className="mt-2" data-testid="write-offs-details">
                 <summary className="text-xs text-slate-500 cursor-pointer hover:text-slate-700">Détail des créances abandonnées ({data.write_offs.count})</summary>
@@ -193,6 +210,11 @@ export const AccountingSummary = ({ formatAmount, range }) => {
                 </ul>
               </details>
             )}
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1 mt-4">Dépenses décaissées</p>
+            <Row label="Dépenses courantes payées" value={formatAmount(data.expenses?.total)} negative badge={`${data.expenses?.count ?? 0}`} />
+            {Object.entries(data.expenses?.by_method || {}).map(([m, v]) => (
+              <Row key={`exp-${m}`} indent label={PAYMENT_LABELS[m] || m} value={formatAmount(v)} negative />
+            ))}
             <Row label="Flux net de trésorerie" value={formatAmount(data.net_cash_flow)} bold />
             <p className="text-[11px] text-slate-400 mt-3">
               Période : {data.start_date} → {data.end_date} · Chaque rabais, retour, casse et abandon de créance est tracé individuellement (historique des rabais, retours, mouvements de stock, historique des dettes).

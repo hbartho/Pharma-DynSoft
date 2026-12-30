@@ -42,7 +42,7 @@ const StockLosses = () => {
   
   // Vérifier l'éligibilité de planification (pour restreindre l'accès hors horaires)
   const { data: shiftEligibility } = useShiftEligibility();
-  const isWithinScheduledHours = isAdmin || shiftEligibility?.is_eligible;
+  const isWithinScheduledHours = isAdmin || !!currentShift || shiftEligibility?.is_eligible;
   
   const [activeTab, setActiveTab] = useState('pending');
   const [showDeclareDialog, setShowDeclareDialog] = useState(false);

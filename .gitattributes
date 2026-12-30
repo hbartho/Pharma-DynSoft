@@ -2,3 +2,8 @@
 Dockerfile text eol=lf
 *.conf text eol=lf
 *.bat text eol=crlf
+
+# Absents du .zip « Source code » de GitHub : notes internes, anciens identifiants de test, outils de développement
+/memory export-ignore
+/.emergent export-ignore
+/scripts export-ignore

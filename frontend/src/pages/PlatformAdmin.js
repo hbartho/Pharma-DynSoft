@@ -16,7 +16,7 @@ import { toast } from 'sonner';
 import {
   Building2, Plus, Users, LogOut, Trash2, ShieldCheck, KeyRound, Loader2, Store, TrendingUp, CloudUpload, Copy, RotateCcw, Search, Clock, MapPin, UserRound, Database, Eye, EyeOff, X, Save,
   Wallet,
-  ShoppingBag,
+  ShoppingBag, Settings as SettingsIcon,
 } from 'lucide-react';
 import { PharmacyResetDialog } from '../components/PharmacyResetDialog';
 import { SubscriptionsPanel } from '../components/platform/SubscriptionsPanel';
@@ -48,6 +48,7 @@ export default function PlatformAdmin() {
   const [resetForm, setResetForm] = useState({ email: '', new_password: '', phone: '' });
   const [showOwnPassword, setShowOwnPassword] = useState(false);
   const [tab, setTab] = useState('pharmacies');
+  const [isLocalServer, setIsLocalServer] = useState(false);
   const [showAdminPw, setShowAdminPw] = useState(false);
   const [ownPwForm, setOwnPwForm] = useState({ current_password: '', new_password: '' });
   const [stats, setStats] = useState(null);
@@ -101,6 +102,9 @@ export default function PlatformAdmin() {
   }, []);
 
   useEffect(() => { loadPharmacies(); loadStats(); }, [loadPharmacies, loadStats]);
+  useEffect(() => {
+    api.get('/setup/local-config').then((r) => setIsLocalServer(!!r.data?.local_server)).catch(() => {});
+  }, []);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -381,6 +385,12 @@ export default function PlatformAdmin() {
                       <Switch checked={p.public_search_enabled !== false} onCheckedChange={() => togglePublicSearch(p)} data-testid={`toggle-public-search-${p.slug}`} />
                       <span className="text-xs text-slate-500 flex items-center gap-1"><Search className="w-3 h-3" /> Recherche</span>
                     </div>
+                    {/* Commerce relié à un serveur local : ses paramètres se modifient sur ce serveur, pas sur le cloud */}
+                    {(isLocalServer || p.sync?.mode !== 'mirror') && (
+                      <Button variant="outline" size="sm" onClick={() => navigate(`/settings?commerce=${encodeURIComponent(p.slug)}`)} title="Paramètres" data-testid={`settings-${p.slug}`}>
+                        <SettingsIcon className="w-4 h-4 mr-1.5" strokeWidth={1.5} /> Paramètres
+                      </Button>
+                    )}
                     {p.slug !== 'pharmacie_centrale' && (
                       <Button variant="outline" size="sm" className={p.sync?.mode === 'mirror' ? 'text-sky-700 border-sky-200 bg-sky-50 hover:bg-sky-100' : ''} onClick={() => { setSyncTarget(p); setSyncToken(''); }} title="Synchronisation serveur local" data-testid={`sync-token-${p.slug}`}>
                         <CloudUpload className="w-4 h-4" strokeWidth={1.5} />

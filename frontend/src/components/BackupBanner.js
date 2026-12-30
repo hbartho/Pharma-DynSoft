@@ -24,7 +24,7 @@ export const BackupBanner = ({ role }) => {
         <p>
           <b>{copyLate ? 'Les sauvegardes ne sont plus copiées sur le second support' : 'Les sauvegardes de la base ne sont pas encore chiffrées'}</b>
           {copyLate && data.copy.error ? <> : {data.copy.error}</> : null}.{' '}
-          <Link to="/settings" className="underline font-medium">{copyLate ? 'Voir les sauvegardes' : 'Noter la clé et activer le chiffrement'}</Link>
+          {copyLate ? <Link to="/settings" className="underline font-medium">Voir les sauvegardes</Link> : 'Contactez DynSoft pour activer le chiffrement.'}
         </p>
       </div>
     );
@@ -36,7 +36,7 @@ export const BackupBanner = ({ role }) => {
       <p>
         <b>{last ? `Aucune sauvegarde de la base depuis le ${last}` : 'Aucune sauvegarde de la base n’a encore réussi'}</b>
         {data.last_error ? <> — dernière erreur : {data.last_error}</> : null}. En cas de panne du PC, les données récentes seraient perdues.{' '}
-        <Link to="/settings" className="underline font-medium" data-testid="backup-banner-link">Lancer une sauvegarde maintenant</Link>
+        <Link to="/settings" className="underline font-medium" data-testid="backup-banner-link">Voir les sauvegardes</Link> ou contactez DynSoft.
       </p>
     </div>
   );

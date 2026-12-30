@@ -405,7 +405,7 @@ if DATABASE_TYPE == "postgresql":
             }
 
     def _accounting_data(start_date: str = None, end_date: str = None) -> dict:
-        """Résumé comptable : CA brut, rabais (par source), retours, CA net, casses valorisées, solde fournisseurs."""
+        """Résumé comptable : CA brut, rabais (par source), retours, CA net, dépenses, casses valorisées, solde fournisseurs."""
         from database.models_tenant import (
             DiscountHistory, SaleReturn, StockMovement as SM,
             StockMovementType as SMT, Product, SupplierDebt,
@@ -611,6 +611,16 @@ if DATABASE_TYPE == "postgresql":
             ins_credit_refunds = [c.refund for c in session.query(InsuranceCredit).filter(InsuranceCredit.status == "refunded").all() if c.refund and _in_period(c.refund)]
             ins_credit_refunds_total = sum(float(r.get("amount") or 0) for r in ins_credit_refunds)
 
+            # Dépenses courantes (électricité, loyer, salaires…), à la date saisie ; les achats de marchandises n'y sont pas
+            from database.models_tenant import Expense
+            from services.expenses import category_label, totals_by_category
+            expenses_q = session.query(Expense).filter(Expense.expense_date >= sd, Expense.expense_date <= ed, Expense.cancelled_at.is_(None))
+            expenses = expenses_q.order_by(Expense.expense_date, Expense.created_at).all()
+            expenses_total = sum(e.amount for e in expenses)
+            expenses_by_method = {}
+            for e in expenses:
+                expenses_by_method[e.payment_method] = expenses_by_method.get(e.payment_method, 0.0) + e.amount
+
             return {
                 "start_date": sd.isoformat(),
                 "end_date": ed.isoformat(),
@@ -650,7 +660,15 @@ if DATABASE_TYPE == "postgresql":
                 },
                 "net_collected": round(net_sales - returns_total, 2),
                 "cash_collected": round(net_sales - credit_part - insurance_part + ins_returns_total + debt_payments_total + ins_payments_total - returns_total, 2),
-                "net_result": round(net_sales - returns_total - write_offs_total, 2),
+                "expenses": {
+                    "count": len(expenses),
+                    "total": round(expenses_total, 2),
+                    "by_category": totals_by_category(expenses_q),
+                    "by_method": {k: round(v, 2) for k, v in expenses_by_method.items()},
+                    "items": [{"id": str(e.id), "date": e.expense_date.isoformat(), "label": category_label(e.category),
+                               "description": e.description or "", "beneficiary": e.beneficiary or "", "amount": e.amount} for e in expenses],
+                },
+                "net_result": round(net_sales - returns_total - write_offs_total - expenses_total, 2),
                 "losses": {
                     "validated_count": len(losses),
                     "validated_quantity": losses_qty,
@@ -669,7 +687,7 @@ if DATABASE_TYPE == "postgresql":
                     "write_offs_count": len(sup_write_offs_items),
                     "write_offs_items": sup_write_offs_items,
                 },
-                "net_cash_flow": round(net_sales - credit_part - insurance_part + ins_returns_total + debt_payments_total + ins_payments_total - returns_total - sup_payments_total - ins_credit_refunds_total, 2),
+                "net_cash_flow": round(net_sales - credit_part - insurance_part + ins_returns_total + debt_payments_total + ins_payments_total - returns_total - sup_payments_total - ins_credit_refunds_total - expenses_total, 2),
             }
 
     @router.get("/accounting-summary")
@@ -703,7 +721,11 @@ if DATABASE_TYPE == "postgresql":
         rows.append(("", f"Retours clients ({data['returns']['count']})", f"- {fmt(data['returns']['total_refunded'])}"))
         rows.append(("", "CA NET ENCAISSÉ", fmt(data['net_collected'])))
         rows.append(("", f"Créances clients abandonnées ({data['write_offs']['count']})", f"- {fmt(data['write_offs']['total'])}"))
-        rows.append(("", "RÉSULTAT NET (après créances abandonnées)", fmt(data['net_result'])))
+        exp = data['expenses']
+        rows.append(("", f"Dépenses courantes ({exp['count']})", f"- {fmt(exp['total'])}"))
+        for c in exp['by_category']:
+            rows.append(("", f"    {c['label']} ({c['count']})", f"- {fmt(c['amount'])}"))
+        rows.append(("", "RÉSULTAT NET (après créances abandonnées et dépenses)", fmt(data['net_result'])))
         rows.append(("TRÉSORERIE ENCAISSÉE", "", ""))
         rows.append(("", "CA net encaissé", fmt(data['net_collected'])))
         rows.append(("", "Ventes à crédit de la période (non encaissées)", f"- {fmt(data['credit_sales'])}"))
@@ -740,6 +762,11 @@ if DATABASE_TYPE == "postgresql":
                 when = w['date'][:10]
                 motif = f" — {w['reason']}" if w['reason'] else ""
                 rows.append(("", f"    {when} · {w['customer_name']} · {w['created_by']}{motif}", f"- {fmt(w['amount'])}"))
+        if exp['items']:
+            rows.append(("DÉTAIL DES DÉPENSES", "", ""))
+            for e in exp['items']:
+                about = " · ".join(x for x in (e['label'], e['description'], e['beneficiary']) if x)
+                rows.append(("", f"    {e['date']} · {about}", f"- {fmt(e['amount'])}"))
         rows.append(("JUSTIFICATIFS & ENGAGEMENTS", "", ""))
         rows.append(("", f"Casses/pertes validées ({data['losses']['validated_quantity']} unité(s), coût d'achat)", fmt(data['losses']['validated_value'])))
         if data['losses']['pending_count'] > 0:
@@ -758,7 +785,11 @@ if DATABASE_TYPE == "postgresql":
         for w in sup['write_offs_items']:
             motif = f" — {w['reason']}" if w['reason'] else ""
             rows.append(("", f"    {str(w['date'])[:10]} · {w['supplier_name']}{motif}", fmt(w['amount'])))
-        rows.append(("", "FLUX NET DE TRÉSORERIE (encaissé − paiements fournisseurs)", fmt(data['net_cash_flow'])))
+        rows.append(("DÉPENSES DÉCAISSÉES", "", ""))
+        rows.append(("", f"Dépenses courantes payées ({exp['count']})", f"- {fmt(exp['total'])}"))
+        for m, v in exp['by_method'].items():
+            rows.append(("", f"    {PAYMENT_LABELS.get(m, m)}", fmt(v)))
+        rows.append(("", "FLUX NET DE TRÉSORERIE (encaissé − paiements fournisseurs − dépenses)", fmt(data['net_cash_flow'])))
         return rows
 
     @router.get("/accounting-summary/export")
@@ -811,6 +842,7 @@ if DATABASE_TYPE == "postgresql":
                     ws.cell(row=ws.max_row, column=2).fill = section_fill
                 else:
                     ws.append([label, value])
+                    ws.cell(row=ws.max_row, column=1).alignment = Alignment(wrap_text=True, vertical="top")
                     if label.startswith("CA NET") or label.startswith("Dettes"):
                         ws.cell(row=ws.max_row, column=1).font = Font(bold=True)
                         ws.cell(row=ws.max_row, column=2).font = Font(bold=True)
@@ -830,6 +862,7 @@ if DATABASE_TYPE == "postgresql":
             )
 
         # PDF (reportlab)
+        from xml.sax.saxutils import escape
         from reportlab.lib.pagesizes import A4
         from reportlab.lib.units import cm
         from reportlab.lib import colors
@@ -841,6 +874,8 @@ if DATABASE_TYPE == "postgresql":
         styles = getSampleStyleSheet()
         title_style = ParagraphStyle('T', parent=styles['Title'], fontSize=16, spaceAfter=2, textColor=colors.HexColor('#0f172a'))
         sub_style = ParagraphStyle('S', parent=styles['Normal'], fontSize=10, textColor=colors.HexColor('#64748b'), spaceAfter=14)
+        long_style = ParagraphStyle('L', parent=styles['Normal'], fontSize=9.5, leading=12)
+        long_detail_style = ParagraphStyle('LD', parent=long_style, leftIndent=10)
         foot_style = ParagraphStyle('F', parent=styles['Normal'], fontSize=8, textColor=colors.HexColor('#94a3b8'))
 
         elements = [
@@ -866,7 +901,8 @@ if DATABASE_TYPE == "postgresql":
                     ('FONTNAME', (0, idx), (-1, idx), 'Helvetica-Bold'),
                 ]
             else:
-                table_data.append([label, value])
+                # Un détail trop long passe à la ligne au lieu de recouvrir le montant
+                table_data.append([label if len(label) <= 68 else Paragraph(escape(label.strip()), long_detail_style if label.startswith(' ') else long_style), value])
                 if label.startswith("CA NET") or label.startswith("Dettes"):
                     style_cmds.append(('FONTNAME', (0, idx), (-1, idx), 'Helvetica-Bold'))
 

@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { ResponsiveTable } from '@/components/ui/responsive-table';
 
 const fmtGNF = (v) => new Intl.NumberFormat('fr-GN', { maximumFractionDigits: 0 }).format(v || 0) + ' GNF';
-const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('fr-FR') : '—');
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('fr-FR', { timeZone: 'UTC' }) : '—'); // dates sans heure : pas de décalage selon le fuseau du PC
 const today = () => new Date().toISOString().slice(0, 10);
 const METHODS = [['cash', 'Espèces'], ['orange_money', 'Orange Money'], ['mtn_money', 'MTN Money'], ['transfer', 'Virement'], ['check', 'Chèque']];
 const STATUS = {
@@ -106,11 +106,14 @@ export const SubscriptionsPanel = () => {
   const [config, setConfig] = useState(null);
   const [paying, setPaying] = useState(null);
   const [filter, setFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
   const load = useCallback(() => api.get('/platform/subscriptions').then((r) => setData(r.data)).catch((e) => toast.error(apiError(e, 'Chargement des abonnements impossible'))), []);
   useEffect(() => { load(); }, [load]);
   const refreshTarget = async () => { const r = await api.get('/platform/subscriptions'); setData(r.data); if (paying) setPaying(r.data.items.find((i) => i.slug === paying.slug) || null); };
   if (!data) return null;
   const items = filter === 'all' ? data.items : data.items.filter((i) => (i.business_type || 'pharmacy') === filter);
+  // L'état filtre la liste ; les totaux de l'en-tête restent ceux du type de commerce choisi
+  const visible = statusFilter === 'all' ? items : items.filter((i) => i.status === statusFilter);
   const paidYear = items.reduce((s, i) => s + (i.paid_this_year || 0), 0);
   const expiringCount = items.filter((i) => i.status === 'expiring').length;
   const expiredCount = items.filter((i) => i.status === 'expired' || i.status === 'suspended').length;
@@ -129,6 +132,16 @@ export const SubscriptionsPanel = () => {
             </button>
           ))}
         </div>
+        <div className="flex items-center gap-2">
+          <Label className="text-xs text-slate-500">État</Label>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-56 h-9" aria-label="État" data-testid="subscriptions-status-filter"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Tous les états ({items.length})</SelectItem>
+              {Object.entries(STATUS).map(([k, s]) => <SelectItem key={k} value={k}>{s.label} ({items.filter((i) => i.status === k).length})</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
         <div className="flex gap-4 text-sm">
           <div className="text-right"><p className="text-xs text-slate-500">Encaissé cette année</p><p className="font-bold text-emerald-700" data-testid="subscriptions-paid-year">{fmtGNF(paidYear)}</p></div>
           <div className="text-right"><p className="text-xs text-slate-500">Échéances proches</p><p className={`font-bold ${expiringCount ? 'text-amber-600' : 'text-slate-700'}`} data-testid="subscriptions-expiring">{expiringCount}</p></div>
@@ -137,7 +150,7 @@ export const SubscriptionsPanel = () => {
       </div>
       <ResponsiveTable className="w-full text-sm">
         <thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-5 py-2.5 font-medium">Commerce</th><th className="text-right px-4 py-2.5 font-medium">Montant annuel</th><th className="text-left px-4 py-2.5 font-medium">Statut</th><th className="text-left px-4 py-2.5 font-medium hidden md:table-cell">Couverte jusqu'au</th><th className="text-left px-4 py-2.5 font-medium hidden lg:table-cell">Dernier paiement</th><th className="px-4 py-2.5" /></tr></thead>
-        <tbody className="divide-y">{items.map((i) => {
+        <tbody className="divide-y">{visible.map((i) => {
           const st = STATUS[i.status] || STATUS.unconfigured; const Icon = st.icon;
           const danger = i.status === 'expired' || i.status === 'suspended';
           return (
@@ -155,6 +168,7 @@ export const SubscriptionsPanel = () => {
           );
         })}</tbody>
       </ResponsiveTable>
+      {visible.length === 0 && <p className="px-5 py-8 text-sm text-center text-slate-500" data-testid="subscriptions-empty">Aucun abonnement dans cet état</p>}
       {config && <ConfigDialog item={config} onClose={() => setConfig(null)} onSaved={load} />}
       {paying && <PaymentDialog item={paying} onClose={() => setPaying(null)} onSaved={refreshTarget} />}
     </section>

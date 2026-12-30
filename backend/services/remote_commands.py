@@ -11,7 +11,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, List, Optional
 
 import requests
-from sqlalchemy import text
+from sqlalchemy import func, text
 
 from database.config import db_manager
 from database.models_master import RemoteCommand, SyncState
@@ -31,7 +31,8 @@ POLL_HOLD = 20              # s : durée d'une interrogation du local quand rien
 WAIT_RESULT = 20            # s : attente du résultat avant de répondre « en attente »
 WAIT_SYNC = 25              # s : attente supplémentaire de la remontée des données vers le cloud
 STALE_RUNNING = timedelta(minutes=10)
-KEEP_HISTORY = timedelta(days=30)
+KEEP_HISTORY = timedelta(hours=24)   # après leur fin, les opérations appliquées ou refusées sont effacées du cloud
+PURGE_EVERY = 600           # s
 PENDING_DETAIL = ("Opération en attente : le serveur local du commerce est injoignable pour le moment. "
                   "Elle sera appliquée automatiquement dès son retour.")
 
@@ -154,11 +155,9 @@ def claim(slug: str, hold: int = POLL_HOLD) -> List[Dict[str, Any]]:
         st.last_poll_at = now
         s.query(RemoteCommand).filter(RemoteCommand.tenant_slug == slug, RemoteCommand.status == "running",
                                       RemoteCommand.claimed_at < now - STALE_RUNNING).update(
-            {"status": "failed", "response_status": 504,
+            {"status": "failed", "response_status": 504, "executed_at": now,
              "response_body": json.dumps({"detail": "Résultat inconnu : le serveur local n'a pas répondu après avoir reçu l'action."})},
             synchronize_session=False)
-        s.query(RemoteCommand).filter(RemoteCommand.tenant_slug == slug, RemoteCommand.status.in_(("done", "failed")),
-                                      RemoteCommand.created_at < now - KEEP_HISTORY).delete(synchronize_session=False)
     while True:
         now = datetime.now(timezone.utc)
         with db_manager.get_master_session() as s:
@@ -172,6 +171,27 @@ def claim(slug: str, hold: int = POLL_HOLD) -> List[Dict[str, Any]]:
         if out or time.time() >= deadline:
             return out
         time.sleep(1)
+
+
+def purge_history() -> int:
+    """Efface les opérations terminées depuis plus de KEEP_HISTORY, tous commerces confondus.
+    Celles en attente ou en cours sont toujours gardées : elles restent à appliquer ou attendent leur résultat."""
+    ended = func.coalesce(RemoteCommand.executed_at, RemoteCommand.claimed_at, RemoteCommand.created_at)
+    with db_manager.get_master_session() as s:
+        return (s.query(RemoteCommand).filter(RemoteCommand.status.in_(("done", "failed")),
+                                              ended < datetime.now(timezone.utc) - KEEP_HISTORY)
+                .delete(synchronize_session=False))
+
+
+def _purge_loop():
+    while True:
+        try:
+            n = purge_history()
+            if n:
+                logger.info(f"Historique des opérations envoyées aux serveurs locaux : {n} opération(s) effacée(s)")
+        except Exception as e:
+            logger.warning(f"Effacement de l'historique des opérations en échec, nouvel essai dans {PURGE_EVERY // 60} min : {e}")
+        time.sleep(PURGE_EVERY)
 
 
 def set_result(slug: str, cmd_id: str, code: int, body: str):
@@ -269,6 +289,8 @@ def _worker():
                 http.post(f"{base}/commands/{cmd['id']}/result", json={"status_code": code, "body": body}, timeout=30)
                 if code < 400 and _sync_now(cloud_sync):
                     http.post(f"{base}/commands/{cmd['id']}/synced", timeout=30)
+                elif code in (404, 409):   # le cloud montrait un état dépassé (shift déjà clôturé…) : il est remis à jour
+                    cloud_sync.sync_soon(0)
         except Exception as e:
             logger.warning(f"Actions depuis le cloud : cloud injoignable ({e.__class__.__name__}), nouvel essai dans 15 s")
             time.sleep(15)
@@ -279,3 +301,5 @@ def start_worker():
     if cloud_sync.LOCAL_ENABLED:
         threading.Thread(target=_worker, name="cloud-commands", daemon=True).start()
         logger.info("Actions depuis le cloud activées (approvisionnements, shifts, horaires, prix)")
+    else:   # cloud : effacement automatique, même si le serveur local d'un commerce est éteint
+        threading.Thread(target=_purge_loop, name="commands-purge", daemon=True).start()

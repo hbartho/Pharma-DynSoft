@@ -161,7 +161,7 @@ from fastapi import Request
 from database.repositories import UserRepository
 from database.tenant_context import set_current_tenant, DEFAULT_TENANT
 from database.directory import is_mirror_tenant, is_tenant_active
-from services import page_access
+from services import page_access, shift_presence
 
 def _decode_access_token(token: str) -> dict:
     """Jeton d'accès valide. Les autres jetons signés par le serveur (appareil de confiance…) n'ouvrent pas de session."""
@@ -210,7 +210,8 @@ async def get_current_user(request: Request, credentials: HTTPAuthorizationCrede
 
         if role == "super_admin":
             path = request.url.path if request else ""
-            if not (path.startswith("/api/platform") or path.startswith("/api/auth")):
+            # Page Paramètres seulement : réglages techniques du serveur local et paramètres du commerce, aucune autre donnée
+            if not path.startswith(("/api/platform", "/api/auth", "/api/setup/", "/api/cloud-sync/local/")) and path != "/api/settings":
                 raise HTTPException(status_code=403, detail="Compte plateforme: accès réservé à la gestion des pharmacies")
             return {
                 "user_id": user_id,
@@ -251,6 +252,12 @@ async def get_current_user(request: Request, credentials: HTTPAuthorizationCrede
         route = request.scope.get("route") if request is not None else None
         if route is not None and not page_access.allowed(request.method, route.path, role, user.get("permissions")):
             raise HTTPException(status_code=403, detail=page_access.DENIED)
+
+        # Pharmacien ou caissier sans caisse ouverte : même blocage que l'écran « Accès restreint »
+        if route is not None and role != "admin" and page_access.needs_presence(request.method, route.path):
+            reason = await run_in_threadpool(shift_presence.off_duty_reason, user_id)
+            if reason:
+                raise HTTPException(status_code=403, detail=f"Accès restreint : {reason}")
 
         # Rôle et code lus en base à chaque requête : un changement de rôle s'applique tout de suite
         return {
@@ -298,6 +305,12 @@ def require_role(allowed_roles: List[str]):
             )
         return current_user
     return role_checker
+
+async def require_super_admin(current_user: dict = Depends(get_current_user)):
+    """Compte plateforme DynSoft uniquement"""
+    if current_user.get("role") != "super_admin":
+        raise HTTPException(status_code=403, detail="Accès réservé au Super Admin DynSoft")
+    return current_user
 
 async def require_admin(current_user: dict = Depends(get_current_user)):
     """Dependency to check if user is admin"""

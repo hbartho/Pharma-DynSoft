@@ -9,6 +9,7 @@ import uuid
 import os
 
 from auth import require_role, get_current_user
+from services.shift_presence import schedule_status
 from models.shift_schedule import (
     ShiftScheduleCreate, 
     ShiftScheduleUpdate, 
@@ -173,66 +174,16 @@ if DATABASE_TYPE == "postgresql":
                 max_duration_hours=8.0
             )
         
-        tz_name = get_tenant_timezone(get_current_tenant())
-        try:
-            local_tz = ZoneInfo(tz_name)
-        except Exception:
-            local_tz = ZoneInfo(DEFAULT_TIMEZONE)
-        
-        now_utc = datetime.now(timezone.utc)
-        now_local = now_utc.astimezone(local_tz)
-        today = now_local.date()
-        current_time = now_local.strftime('%H:%M')
-        
-        with get_session() as session:
-            schedule = session.query(ShiftScheduleModel).filter(
-                and_(
-                    ShiftScheduleModel.user_id == uuid.UUID(user_id),
-                    ShiftScheduleModel.schedule_date == today
-                )
-            ).first()
-            
-            if not schedule:
-                return ShiftEligibility(
-                    is_eligible=False,
-                    reason=f"Vous n'êtes pas planifié pour travailler aujourd'hui ({today}). Contactez votre administrateur.",
-                    schedule=None,
-                    suggested_end_time=None,
-                    max_duration_hours=None,
-                    current_time=current_time
-                )
-            
-            start_time = schedule.start_time or '00:00'
-            end_time = schedule.end_time or '23:59'
-            
-            if current_time < start_time:
-                return ShiftEligibility(
-                    is_eligible=False,
-                    reason=f"Votre shift commence à {start_time}. Il est actuellement {current_time}",
-                    schedule=schedule_to_dict(schedule),
-                    suggested_end_time=end_time,
-                    max_duration_hours=schedule.max_duration_hours,
-                    current_time=current_time
-                )
-            
-            if current_time > end_time:
-                return ShiftEligibility(
-                    is_eligible=False,
-                    reason=f"Votre shift s'est terminé à {end_time}. Il est actuellement {current_time}",
-                    schedule=schedule_to_dict(schedule),
-                    suggested_end_time=end_time,
-                    max_duration_hours=schedule.max_duration_hours,
-                    current_time=current_time
-                )
-            
-            return ShiftEligibility(
-                is_eligible=True,
-                reason=None,
-                schedule=schedule_to_dict(schedule),
-                suggested_end_time=end_time,
-                max_duration_hours=schedule.max_duration_hours,
-                current_time=current_time
-            )
+        status = schedule_status(user_id)
+        schedule = status["schedule"]
+        return ShiftEligibility(
+            is_eligible=status["eligible"],
+            reason=status["reason"],
+            schedule=schedule,
+            suggested_end_time=(schedule["end_time"] or '23:59') if schedule else None,
+            max_duration_hours=schedule["max_duration_hours"] if schedule else None,
+            current_time=status["current_time"]
+        )
     
     @router.get("/my-schedule")
     def get_my_schedule(

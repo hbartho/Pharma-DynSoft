@@ -4,10 +4,11 @@ Reflet de frontend/src/config/pagesAccess.js et des rôles exigés par frontend/
 Une adresse de l'API est autorisée si le compte a accès à au moins une des pages qui s'en servent.
 Les contrôles de rôle des routes restent en place et s'ajoutent à celui-ci.
 """
+import re
 from typing import List, Optional, Set
 
-ADMIN_ONLY = {"/debts", "/supplier-debts", "/insurance-claims", "/promo-codes", "/discount-rules", "/discount-history",
-              "/shift-schedules", "/shifts", "/price-management", "/payment-methods", "/users", "/settings"}
+ADMIN_ONLY = {"/debts", "/supplier-debts", "/expenses", "/insurance-claims", "/promo-codes", "/discount-rules", "/discount-history",
+              "/shift-schedules", "/shifts", "/price-management", "/payment-methods", "/payroll", "/users", "/settings"}
 ADMIN_PHARMACIST = {"/products", "/suppliers", "/reports"}
 EVERY_ROLE = {"/dashboard", "/sales", "/supplies", "/customers", "/insurance", "/stock-movements", "/inventory", "/stock-losses"}
 ALL_PAGES = ADMIN_ONLY | ADMIN_PHARMACIST | EVERY_ROLE
@@ -60,7 +61,7 @@ RULES = [
     ("*", "/pending-sales", _p("sales")),
     ("*", "/returns", _p("sales")),
     ("*", "/payment-methods/sale", _p("sales", "debts")),
-    ("GET", "/payment-methods", _p("sales", "debts", "shifts", "payment-methods", "supplier-debts", "insurance-claims")),
+    ("GET", "/payment-methods", _p("sales", "debts", "shifts", "payment-methods", "supplier-debts", "insurance-claims", "expenses", "payroll")),
     ("*", "/payment-methods", _p("payment-methods")),
     ("POST", "/discounts/calculate", _p("sales")),
     ("POST", "/discounts/promo-codes/validate", _p("sales")),
@@ -89,6 +90,9 @@ RULES = [
     ("POST", "/suppliers", _p("suppliers", "supplies")),
     ("*", "/suppliers", _p("suppliers")),
     ("*", "/supplier-debts", _p("supplier-debts")),
+    ("GET", "/expenses/registers", _p("expenses", "payroll")),
+    ("*", "/expenses", _p("expenses")),
+    ("*", "/payroll", _p("payroll")),
     # Produits, stock, prix
     ("GET", "/products", _CATALOG | _p("sales")),
     ("POST", "/products", _p("products", "supplies")),
@@ -118,6 +122,16 @@ RULES = [
     ("GET", "/reports/accounting-summary", _p("dashboard", "reports")),
     ("*", "/reports", _p("reports")),
 ]
+
+
+# Créations, modifications et suppressions que la file hors ligne peut envoyer après la fin du shift (frontend/src/services/offlineQueue.js)
+OFFLINE_WRITES = re.compile(r"/(products|categories|customers|suppliers|prescriptions|sales|supplies|returns|units)(/\{[^/]+\})?")
+
+
+def needs_presence(method: str, template: str) -> bool:
+    """Écriture refusée à un pharmacien ou un caissier sans caisse ouverte (voir services/shift_presence.py)."""
+    path = template[4:] if template.startswith("/api/") else template
+    return method not in ("GET", "HEAD", "OPTIONS") and rule_for(method, template) is not OPEN and not OFFLINE_WRITES.fullmatch(path)
 
 
 def user_pages(role: str, permissions: Optional[List[str]]) -> Set[str]:

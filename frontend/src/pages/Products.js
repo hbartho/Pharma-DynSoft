@@ -38,6 +38,7 @@ import {
 import { useSettingsQuery } from '../hooks/useSettings';
 import { useOfflineMutation } from '../services/offlineMutations';
 import { SkeletonProductsPage } from '../components/ui/skeleton-shimmer';
+import { useCurrentShift } from '../hooks/useShifts';
 import { useShiftEligibility } from '../hooks/useShiftSchedules';
 import { markupOf, DEFAULT_MARKUP } from '../lib/pricing';
 
@@ -47,9 +48,10 @@ const Products = () => {
   const queryClient = useQueryClient();
   
   // Vérifier l'éligibilité de planification (pour restreindre l'accès hors horaires)
+  const { data: currentShift } = useCurrentShift();
   const { data: shiftEligibility } = useShiftEligibility();
   const isAdmin = user?.role === 'admin';
-  const isWithinScheduledHours = isAdmin || shiftEligibility?.is_eligible;
+  const isWithinScheduledHours = isAdmin || !!currentShift || shiftEligibility?.is_eligible;
   
   // Lire les paramètres de l'URL
   const [searchParams] = useSearchParams();

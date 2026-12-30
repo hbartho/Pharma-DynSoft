@@ -75,6 +75,11 @@ export const CloudSyncCard = () => {
                 {isShop ? 'Boutique' : 'Pharmacie'} désactivée par le cloud DynSoft : les connexions des employés sont refusées. {status.remote_message || 'Contactez DynSoft.'}
               </p>
             )}
+            {status.last_stats?.skipped_tables?.length > 0 && (
+              <p className="text-xs text-amber-700 mt-1" data-testid="cloud-sync-skipped">
+                Le cloud doit être mis à jour : ces données n'y sont pas encore envoyées ({status.last_stats.skipped_tables.join(', ')}). Elles restent sur ce serveur et partiront après la mise à jour.
+              </p>
+            )}
             {status.last_error && <p className="text-xs text-red-600 mt-1" data-testid="cloud-sync-error">Erreur : {status.last_error}</p>}
             {status.last_error?.includes('BAISSE_ANORMALE') && (
               <Button variant="outline" size="sm" className="mt-2 text-red-600" onClick={sendAnyway} disabled={busy || status.running} data-testid="cloud-sync-force-button">Envoyer quand même…</Button>

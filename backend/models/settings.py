@@ -44,6 +44,7 @@ class SettingsUpdate(BaseModel):
     # Reçu de caisse (ticket 80 mm)
     pharmacy_address: Optional[str] = None
     pharmacy_phone: Optional[str] = None
+    pharmacy_email: Optional[str] = None  # imprimé sur les bulletins de paie et les documents d'assurance
     receipt_footer: Optional[str] = None
     receipt_print_prompt: Optional[bool] = None
     receipt_logo: Optional[str] = None  # data URL réduite, vide = logo par défaut

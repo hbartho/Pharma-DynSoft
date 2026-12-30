@@ -53,9 +53,10 @@ if DATABASE_TYPE == "postgresql":
     def compute_shift_totals(session, shift: dict, debt_history: Optional[list] = None) -> dict:
         """Mouvements de caisse d'un shift : ventes encaissées (hors part crédit), remboursements de dettes, retours.
 
-        Seules les espèces sont dans la caisse : expected_closing_amount = fond + espèces reçues - retours (rendus en espèces).
+        Seules les espèces sont dans la caisse : expected_closing_amount = fond + espèces reçues - retours (rendus en espèces) - dépenses prises dans la caisse.
         Les autres moyens ont chacun leur total attendu dans expected_by_method."""
         from database.models_tenant import Sale as SaleModel, SaleStatus, SaleReturn, Debt as DebtModel
+        from services.expenses import shift_expenses
         started_at = shift.get('started_at')
         ended_at = shift.get('ended_at')
         if isinstance(started_at, str):
@@ -114,13 +115,15 @@ if DATABASE_TYPE == "postgresql":
         returns = returns_q.all()
         returns_refunds = sum(float(r.total_refund or 0) for r in returns)
 
+        expenses_count, expenses_amount = shift_expenses(session, shift_uuid, ended_at)
+
         opening = float(shift.get('opening_amount') or 0)
         # Part encaissée sans moyen précis (acompte d'une vente à crédit) : reçue en espèces
         unassigned = round(cash_in_sales - sum(by_method.values()), 2)
         if abs(unassigned) > 0.01:
             by_method[CASH] = by_method.get(CASH, 0.0) + unassigned
         expected = {m: round(by_method.get(m, 0.0) + debt_by_method.get(m, 0.0), 2) for m in {**by_method, **debt_by_method}}
-        expected[CASH] = round(opening + expected.get(CASH, 0.0) - returns_refunds, 2)
+        expected[CASH] = round(opening + expected.get(CASH, 0.0) - returns_refunds - expenses_amount, 2)
         return {
             "total_sales_count": len(sales),
             "total_sales_amount": total_sales,
@@ -133,6 +136,8 @@ if DATABASE_TYPE == "postgresql":
             "debt_payments_count": debt_payments_count,
             "returns_refunds_amount": returns_refunds,
             "returns_count": len(returns),
+            "expenses_amount": expenses_amount,
+            "expenses_count": expenses_count,
             "expected_closing_amount": expected[CASH],
             "expected_by_method": [{"method": m, "expected": expected[m], "counted": None}
                                    for m in sorted(expected, key=lambda m: (m != CASH, -expected[m]))],
@@ -345,7 +350,7 @@ if DATABASE_TYPE == "postgresql":
         if not shift:
             raise HTTPException(status_code=404, detail="Aucun shift ouvert trouvé")
         
-        # Espèces attendues = fond de caisse + ventes et dettes réglées en espèces - retours ; un total à part pour chaque autre moyen
+        # Espèces attendues = fond de caisse + ventes et dettes réglées en espèces - retours - dépenses prises dans la caisse ; un total à part pour chaque autre moyen
         shift_for_totals = {**shift, "employee_code": current_user.get('employee_code')}
         with get_session() as session:
             totals = compute_shift_totals(session, shift_for_totals)

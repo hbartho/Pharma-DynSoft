@@ -2,7 +2,7 @@
 
 Au premier démarrage d'un serveur local (LOCAL_SERVER=1) rien n'est configuré : l'interface affiche
 l'assistant, qui vérifie le jeton sur le cloud, enregistre les paramètres chiffrés en base, importe la
-pharmacie puis redémarre le backend. Ensuite ces routes ne servent plus qu'au réglage du serveur (admin).
+pharmacie puis redémarre le backend. Ensuite ces routes ne servent plus qu'au réglage du serveur (super-admin DynSoft).
 """
 import logging
 import os
@@ -19,8 +19,8 @@ import requests
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from auth import require_admin
-from database.tenant_context import FORCED_SCHEMA
+from auth import require_role, require_super_admin
+from database.tenant_context import DEFAULT_TENANT, FORCED_SCHEMA
 from services import local_settings, secret_box
 
 logger = logging.getLogger(__name__)
@@ -193,7 +193,7 @@ def setup_progress():
             "installed": local_settings.is_installed()}
 
 
-# ---------- Réglages du serveur local (après installation, admin) ----------
+# ---------- Réglages du serveur local (après installation, super-admin) ----------
 class LocalConfigIn(BaseModel):
     uvicorn_workers: Optional[int] = Field(default=None, ge=1, le=8)
     backup_hour: Optional[int] = Field(default=None, ge=0, le=23)
@@ -231,14 +231,14 @@ def _config_view() -> dict:
 
 
 @router.get("/local-config")
-def get_local_config(current_user: dict = Depends(require_admin)):
+def get_local_config(current_user: dict = Depends(require_role(["admin", "super_admin"]))):
     if not is_local_server():
         return {"local_server": False}
     return _config_view()
 
 
 @router.put("/local-config")
-def update_local_config(body: LocalConfigIn, current_user: dict = Depends(require_admin)):
+def update_local_config(body: LocalConfigIn, current_user: dict = Depends(require_super_admin)):
     if not is_local_server():
         raise HTTPException(status_code=400, detail="Réglages disponibles uniquement sur un serveur local")
     mapping = {
@@ -255,9 +255,17 @@ def update_local_config(body: LocalConfigIn, current_user: dict = Depends(requir
     }
     if body.two_factor_enabled and local_settings.get("TWO_FACTOR_ENABLED") not in ("1", "true", "True"):
         from database.repositories import UserRepository
-        without = [u["email"] for u in UserRepository(current_user["tenant_id"]).get_all() if u.get("role") == "admin" and not (u.get("phone") or "").strip()]
+        without = [u["email"] for u in UserRepository(DEFAULT_TENANT).get_all() if u.get("role") == "admin" and not (u.get("phone") or "").strip()]
         if without:
             raise HTTPException(status_code=400, detail="Ajoutez d'abord un numéro de téléphone à ces administrateurs, sinon ils ne pourront plus se connecter : " + ", ".join(without))
+    was_enabled = local_settings.get("TWO_FACTOR_ENABLED") in ("1", "true", "True")
+    if was_enabled if body.two_factor_enabled is None else body.two_factor_enabled:
+        # Seul le super-admin peut revenir sur ces réglages : il ne doit pas s'enfermer dehors
+        from services.sms_orange import normalize_phone
+        try:
+            normalize_phone(local_settings.get("SUPER_ADMIN_PHONE") if body.super_admin_phone is None else body.super_admin_phone)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Double authentification SMS : saisissez un téléphone super-admin valide, sinon vous ne pourrez plus vous connecter")
     changed = []
     for field, (key, conv) in mapping.items():
         value = getattr(body, field)
@@ -280,7 +288,7 @@ class LocalCommerceIn(BaseModel):
 
 
 @router.put("/local-commerce")
-def update_local_commerce(body: LocalCommerceIn, current_user: dict = Depends(require_admin)):
+def update_local_commerce(body: LocalCommerceIn, current_user: dict = Depends(require_super_admin)):
     if not is_local_server():
         raise HTTPException(status_code=400, detail="Réglages disponibles uniquement sur un serveur local")
     local_settings.refresh()
@@ -302,7 +310,7 @@ def update_local_commerce(body: LocalCommerceIn, current_user: dict = Depends(re
 
 # ---------- Sauvegarde nocturne de la base locale ----------
 @router.get("/backup/status")
-def backup_status(current_user: dict = Depends(require_admin)):
+def backup_status(current_user: dict = Depends(require_role(["admin", "super_admin"]))):   # admin : consultation et bandeau d'alerte
     from services import local_backup
     if not is_local_server():
         return {"enabled": False}
@@ -318,16 +326,16 @@ class KeyConfirmation(BaseModel):
 
 
 @router.post("/backup/recovery-key")
-def backup_recovery_key(body: PasswordIn, current_user: dict = Depends(require_admin)):
+def backup_recovery_key(body: PasswordIn, current_user: dict = Depends(require_super_admin)):
     """Affiche la clé de récupération des sauvegardes (créée au premier appel). Mot de passe redemandé."""
     from auth import check_login_lockout, clear_login_attempts, record_failed_login, verify_password
-    from database.repositories import UserRepository
+    from database.directory import get_directory_entry
     from services import local_backup
     if not local_backup.enabled():
         raise HTTPException(status_code=400, detail="Sauvegarde disponible uniquement sur un serveur local installé")
     check_login_lockout("cle-sauvegarde", current_user["user_id"])
-    user = UserRepository(current_user["tenant_id"]).get_by_id_str(current_user["user_id"])
-    if not user or not verify_password(body.password, user["password"]):
+    entry = get_directory_entry(current_user.get("email") or "") or {}
+    if not entry.get("is_super_admin") or not entry.get("password_hash") or not verify_password(body.password, entry["password_hash"]):
         record_failed_login("cle-sauvegarde", current_user["user_id"])
         raise HTTPException(status_code=400, detail="Mot de passe incorrect")
     clear_login_attempts("cle-sauvegarde", current_user["user_id"])
@@ -338,7 +346,7 @@ def backup_recovery_key(body: PasswordIn, current_user: dict = Depends(require_a
 
 
 @router.post("/backup/recovery-key/confirm")
-def backup_confirm_key(body: KeyConfirmation, current_user: dict = Depends(require_admin)):
+def backup_confirm_key(body: KeyConfirmation, current_user: dict = Depends(require_super_admin)):
     from services import local_backup
     if not local_backup.enabled():
         raise HTTPException(status_code=400, detail="Sauvegarde disponible uniquement sur un serveur local installé")
@@ -349,7 +357,7 @@ def backup_confirm_key(body: KeyConfirmation, current_user: dict = Depends(requi
 
 
 @router.post("/backup/run")
-def backup_run(current_user: dict = Depends(require_admin)):
+def backup_run(current_user: dict = Depends(require_super_admin)):
     from services import local_backup
     if not local_backup.enabled():
         raise HTTPException(status_code=400, detail="Sauvegarde disponible uniquement sur un serveur local installé")

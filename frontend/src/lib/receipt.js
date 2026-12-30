@@ -219,6 +219,7 @@ ${duplicate ? '<div class="c b">*** DUPLICATA ***</div>' : ''}
   ${shift.total_credit_sales > 0 ? `<tr><td class="q muted">Vendu à crédit (non encaissé)</td><td></td><td class="r muted">${fmt(shift.total_credit_sales)}</td></tr>` : ''}
   ${shift.debt_payments_amount > 0 ? `<tr class="tot"><td>REMBOURSEMENTS DETTES (${shift.debt_payments_count ?? 0})</td><td></td><td class="r">${fmt(shift.debt_payments_amount)}</td></tr>${rows(shift.debt_payments_by_method)}` : ''}
   ${shift.returns_refunds_amount > 0 ? `<tr class="tot"><td>RETOURS REMBOURSÉS (${shift.returns_count ?? 0})</td><td></td><td class="r">-${fmt(shift.returns_refunds_amount)}</td></tr>` : ''}
+  ${shift.expenses_amount > 0 ? `<tr class="tot"><td>DÉPENSES PAYÉES (${shift.expenses_count ?? 0})</td><td></td><td class="r">-${fmt(shift.expenses_amount)}</td></tr>` : ''}
 </table>
 <hr/>
 <table>

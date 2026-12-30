@@ -102,9 +102,14 @@ const useValidateInventory = () => {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['inventory'] });
       queryClient.invalidateQueries({ queryKey: ['products'] });
+      if (data.status === 'pending') {
+        toast.success("Inventaire envoyé : il attend la validation de l'administrateur");
+        return;
+      }
       toast.success(`Inventaire validé - ${data.adjustments_count} ajustement(s) appliqué(s)`);
     },
     onError: (error) => {
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
       toast.error(error.response?.data?.detail || 'Erreur lors de la validation');
     },
   });
@@ -221,6 +226,10 @@ const Inventory = () => {
   
   // Rafraîchissement intelligent: seulement si inventaire en cours et stock modifié
   const hasActiveSession = currentSession?.status === 'in_progress';
+  // Validé par un pharmacien : plus rien ne bouge avant la décision de l'administrateur
+  const isPending = currentSession?.status === 'pending';
+  const isAdmin = user?.role === 'admin';
+  const readOnly = isPending && !isAdmin;
   const isRefreshing = isLoading || isFetching;
   
   useEffect(() => {
@@ -484,25 +493,15 @@ const Inventory = () => {
   const totalItems = currentSession?.stats?.total_items || 0;
   const progress = totalItems > 0 ? Math.round((countedItems / totalItems) * 100) : 0;
   
-  // Compter les écarts justifiés et non justifiés
+  // Écarts et justificatifs saisis (facultatifs)
   const discrepancyStats = useMemo(() => {
-    if (!currentSession?.items) return { total: 0, justified: 0, unjustified: 0 };
-    const itemsWithDiscrepancy = currentSession.items.filter(
-      item => item.actual_quantity !== null && item.discrepancy !== 0
-    );
-    const justified = itemsWithDiscrepancy.filter(item => item.notes && item.notes.trim() !== '').length;
-    return {
-      total: itemsWithDiscrepancy.length,
-      justified,
-      unjustified: itemsWithDiscrepancy.length - justified
-    };
+    const items = (currentSession?.items || []).filter(item => item.actual_quantity !== null && item.discrepancy !== 0);
+    return { total: items.length, justified: items.filter(item => item.notes?.trim()).length };
   }, [currentSession?.items]);
   
-  // Vérifier si tous les écarts sont justifiés
-  const allDiscrepanciesJustified = discrepancyStats.total === 0 || discrepancyStats.unjustified === 0;
-  
-  // Conditions pour activer le bouton "Ajuster les stocks"
-  const canAdjustStocks = progress === 100 && allDiscrepanciesJustified;
+  // Le bouton "Ajuster les stocks" attend seulement la fin du comptage
+  const canAdjustStocks = progress === 100;
+  const validateLabel = !isAdmin ? "Envoyer à l'administrateur" : isPending ? 'Valider et ajuster les stocks' : 'Ajuster les stocks';
   
   if (isLoading) {
     return (
@@ -531,7 +530,7 @@ const Inventory = () => {
           
           <div className="flex gap-2">
             {/* Bouton de rafraîchissement manuel - visible uniquement si inventaire en cours */}
-            {hasActiveSession && (
+            {(hasActiveSession || isPending) && (
               <Button
                 variant="outline"
                 onClick={handleManualRefresh}
@@ -569,6 +568,20 @@ const Inventory = () => {
         {/* Session en cours */}
         {currentSession ? (
           <div className="space-y-6">
+            {isPending && (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3" data-testid="inventory-pending-banner">
+                <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-medium text-amber-800">En attente de validation par l&apos;administrateur</p>
+                  <p className="text-sm text-amber-700 mt-1">
+                    {isAdmin
+                      ? "Le stock n'a pas encore changé. Vérifiez, corrigez au besoin la quantité comptée, puis validez ou annulez. Les ventes et entrées faites depuis le comptage seront conservées."
+                      : "Le stock n'a pas encore changé. L'administrateur peut valider, corriger ou annuler cet inventaire."}
+                  </p>
+                  {currentSession.validation_notes && <p className="text-sm text-amber-800 mt-2">Note : {currentSession.validation_notes}</p>}
+                </div>
+              </div>
+            )}
             {/* Alerte MAJ automatique */}
             {autoUpdatedCount > 0 && (
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
@@ -612,7 +625,7 @@ const Inventory = () => {
                 
                 {/* Actions */}
                 <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap gap-2">
-                  {canValidate && (
+                  {canValidate && hasActiveSession && (
                     <Button
                       variant="outline"
                       onClick={() => refreshTheoretical.mutate(currentSession.id)}
@@ -628,25 +641,19 @@ const Inventory = () => {
                       Recalculer stocks
                     </Button>
                   )}
-                  {canValidate && (
+                  {canValidate && !readOnly && (
                     <Button
                       onClick={() => setShowValidateDialog(true)}
                       className={canAdjustStocks ? "bg-green-600 hover:bg-green-700" : "bg-slate-400 cursor-not-allowed"}
                       disabled={!canAdjustStocks}
                       data-testid="adjust-stocks-btn"
-                      title={
-                        progress < 100 
-                          ? `Inventaire incomplet (${progress}%)` 
-                          : !allDiscrepanciesJustified 
-                            ? "Tous les écarts doivent être justifiés" 
-                            : "Ajuster les stocks"
-                      }
+                      title={canAdjustStocks ? validateLabel : `Inventaire incomplet (${progress}%)`}
                     >
                       <CheckCheck className="w-4 h-4 mr-2" />
-                      Ajuster les stocks
+                      {validateLabel}
                     </Button>
                   )}
-                  {canValidate && (
+                  {isAdmin && (
                     <Button
                       variant="outline"
                       onClick={handleCancel}
@@ -679,13 +686,11 @@ const Inventory = () => {
                   </p>
                   <p className="text-xs text-amber-600">Valeur des écarts</p>
                 </div>
-                <div className={`text-center p-3 rounded-lg ${discrepancyStats.unjustified > 0 ? 'bg-orange-50' : 'bg-green-50'}`}>
-                  <p className={`text-xl sm:text-2xl font-bold ${discrepancyStats.unjustified > 0 ? 'text-orange-600' : 'text-green-600'}`}>
+                <div className="text-center p-3 bg-slate-50 rounded-lg">
+                  <p className="text-xl sm:text-2xl font-bold text-slate-800">
                     {discrepancyStats.justified}/{discrepancyStats.total}
                   </p>
-                  <p className={`text-xs ${discrepancyStats.unjustified > 0 ? 'text-orange-600' : 'text-green-600'}`}>
-                    Écarts justifiés
-                  </p>
+                  <p className="text-xs text-slate-500">Écarts justifiés (optionnel)</p>
                 </div>
               </div>
             </div>
@@ -770,6 +775,7 @@ const Inventory = () => {
                         onCount={(value, note) => handleCountItem(item.id, value, note)}
                         formatAmount={formatAmount}
                         isUpdating={updateItem.isPending}
+                        readOnly={readOnly}
                       />
                     ))}
                   </tbody>
@@ -882,7 +888,7 @@ const Inventory = () => {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <FileCheck className="w-5 h-5 text-green-600" />
-                Ajuster les stocks
+                {validateLabel}
               </DialogTitle>
             </DialogHeader>
             
@@ -918,7 +924,9 @@ const Inventory = () => {
                   <strong>Action qui sera effectuée :</strong>
                   <br />
                   <span className="text-green-700">
-                    Les stocks de tous les {lbl}s seront ajustés selon les quantités réelles comptées lors de l&apos;inventaire.
+                    {isAdmin
+                      ? `Les stocks de tous les ${lbl}s seront ajustés selon les quantités réelles comptées lors de l'inventaire.`
+                      : "L'inventaire sera mis en attente. Le stock ne changera qu'après la validation de l'administrateur, et vous ne pourrez plus modifier les quantités."}
                   </span>
                 </p>
               </div>
@@ -945,7 +953,7 @@ const Inventory = () => {
                 className="bg-green-600 hover:bg-green-700"
               >
                 {validateInventory.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                Confirmer l&apos;ajustement
+                {isAdmin ? "Confirmer l'ajustement" : "Confirmer l'envoi"}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -1190,10 +1198,16 @@ const Inventory = () => {
 };
 
 // Composant pour une ligne d'item d'inventaire
-const InventoryItemRow = ({ item, onCount, formatAmount, isUpdating }) => {
+const InventoryItemRow = ({ item, onCount, formatAmount, isUpdating, readOnly }) => {
   const [localValue, setLocalValue] = useState(item.actual_quantity ?? '');
   const [localNote, setLocalNote] = useState(item.notes || '');
   const [isEditing, setIsEditing] = useState(false);
+  
+  // Le serveur peut mettre le stock réel à 0 par défaut (stock théorique nul) ou le remettre à compter
+  useEffect(() => {
+    if (!isEditing) setLocalValue(item.actual_quantity ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.actual_quantity]);
   
   const handleBlur = () => {
     setIsEditing(false);
@@ -1242,6 +1256,11 @@ const InventoryItemRow = ({ item, onCount, formatAmount, isUpdating }) => {
               MAJ auto
             </span>
           )}
+          {!!item.moved_since_count && (
+            <span className="text-xs text-amber-600" title="Ventes, retours ou entrées faits après le comptage ; ils seront conservés">
+              {item.moved_since_count > 0 ? '+' : ''}{item.moved_since_count} depuis le comptage
+            </span>
+          )}
         </div>
       </td>
       
@@ -1250,6 +1269,7 @@ const InventoryItemRow = ({ item, onCount, formatAmount, isUpdating }) => {
           type="number"
           min="0"
           step="any"
+          disabled={readOnly}
           value={localValue}
           onChange={(e) => setLocalValue(e.target.value)}
           onFocus={() => setIsEditing(true)}
@@ -1285,14 +1305,15 @@ const InventoryItemRow = ({ item, onCount, formatAmount, isUpdating }) => {
         {hasDiscrepancy ? (
           <input
             type="text"
+            disabled={readOnly}
             value={localNote}
             onChange={(e) => setLocalNote(e.target.value)}
             onBlur={handleNoteBlur}
             onKeyDown={handleKeyDown}
             className={`w-full max-w-[200px] px-2 py-1 text-sm border rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-teal-500 ${
-              localNote ? 'border-green-300 bg-green-50' : 'border-red-300 bg-red-50'
+              localNote ? 'border-green-300 bg-green-50' : 'border-slate-200 bg-white'
             }`}
-            placeholder="Justifier l'écart..."
+            placeholder="Justifier (optionnel)"
           />
         ) : (
           <span className="text-slate-400 text-sm">—</span>

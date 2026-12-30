@@ -7,6 +7,7 @@ import { Loader2, Timer, CalendarRange } from 'lucide-react';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { useAuth } from '../contexts/AuthContext';
+import { useCurrentShift } from '../hooks/useShifts';
 import { useShiftEligibility } from '../hooks/useShiftSchedules';
 import { AccountingSummary } from '../components/AccountingSummary';
 import { todayInTz } from '../utils/timezoneUtils';
@@ -17,8 +18,9 @@ const Reports = () => {
   const isAdmin = user?.role === 'admin';
   
   // Vérifier l'éligibilité de planification
+  const { data: currentShift } = useCurrentShift();
   const { data: shiftEligibility } = useShiftEligibility();
-  const isWithinScheduledHours = isAdmin || shiftEligibility?.is_eligible;
+  const isWithinScheduledHours = isAdmin || !!currentShift || shiftEligibility?.is_eligible;
 
   const tz = getAppTimezone();
   const today = todayInTz(tz);

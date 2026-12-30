@@ -12,14 +12,17 @@ import { toast } from 'sonner';
 // Queries
 // ============================================
 
+// Super-admin sur le cloud : paramètres du commerce choisi (vide = commerce du compte ou du serveur local)
+const settingsKey = (commerce) => (commerce ? [...queryKeys.settings, commerce] : queryKeys.settings);
+
 /**
  * Récupérer les paramètres
  */
-export const useSettingsQuery = (options = {}) => {
+export const useSettingsQuery = (options = {}, commerce = '') => {
   return useQuery({
-    queryKey: queryKeys.settings,
+    queryKey: settingsKey(commerce),
     queryFn: async () => {
-      const response = await api.get('/settings');
+      const response = await api.get('/settings', { params: commerce ? { commerce } : {} });
       return response.data;
     },
     staleTime: 10 * 60 * 1000, // 10 minutes (les paramètres changent rarement)
@@ -34,16 +37,16 @@ export const useSettingsQuery = (options = {}) => {
 /**
  * Mettre à jour les paramètres
  */
-export const useUpdateSettings = () => {
+export const useUpdateSettings = (commerce = '') => {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (settingsData) => {
-      const response = await api.put('/settings', settingsData);
+      const response = await api.put('/settings', settingsData, { params: commerce ? { commerce } : {} });
       return response.data;
     },
     onSuccess: (updatedSettings) => {
-      queryClient.setQueryData(queryKeys.settings, updatedSettings);
+      queryClient.setQueryData(settingsKey(commerce), updatedSettings);
       toast.success('Paramètres enregistrés avec succès');
     },
     onError: (error) => {

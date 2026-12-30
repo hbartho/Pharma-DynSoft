@@ -57,7 +57,7 @@ export const PharmacyResetDialog = ({ pharmacy, onClose, onDone }) => {
             <div className="space-y-2 text-sm">
               <p className="flex gap-2 text-amber-900 bg-amber-50 border border-amber-200 rounded-md p-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>Supprime ventes, approvisionnements, lots, mouvements, dettes clients et fournisseurs, retours, inventaires, shifts, plannings et historiques. Le stock de tous les produits repasse à 0.</span>
+                <span>Supprime ventes, approvisionnements, lots, mouvements, dettes clients et fournisseurs, retours, inventaires, dépenses, paies et avances, shifts, plannings et historiques. Le stock de tous les produits repasse à 0.</span>
               </p>
               <p><strong>Conservés :</strong> utilisateurs, produits (et prix), catégories, unités, fournisseurs, clients, paramètres et règles, codes promo.</p>
               <p>Une sauvegarde automatique des données effacées est conservée en base et peut être supprimée ci-dessous.</p>

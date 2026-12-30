@@ -70,6 +70,7 @@ export const RemoteOperationsCard = () => {
           <p className="text-sm text-slate-600">
             Depuis le cloud, l'administrateur peut créer et valider les approvisionnements, gérer les shifts, les horaires et les prix.
             Ces opérations sont appliquées sur le serveur local du commerce ; le reste est en consultation seule.
+            Les opérations appliquées ou refusées sont effacées de cette liste après 24 h.
           </p>
           <p className="mt-2 text-sm flex items-center gap-2" data-testid="remote-operations-local-status">
             <span className={`inline-block w-2.5 h-2.5 rounded-full ${data.local_online ? 'bg-emerald-500' : 'bg-amber-500'}`} />

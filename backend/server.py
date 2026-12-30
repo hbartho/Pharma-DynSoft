@@ -36,6 +36,8 @@ from routes.prices import router as prices_router
 from routes.payment_methods import router as payment_methods_router
 from routes.debts import router as debts_router
 from routes.supplier_debts import router as supplier_debts_router
+from routes.expenses import router as expenses_router
+from routes.payroll import router as payroll_router
 from routes.shifts import router as shifts_router
 from routes.shift_schedules import router as shift_schedules_router
 from routes.inventory import router as inventory_router
@@ -163,6 +165,8 @@ app.include_router(prices_router, prefix="/api")
 app.include_router(payment_methods_router, prefix="/api")
 app.include_router(debts_router, prefix="/api")
 app.include_router(supplier_debts_router)
+app.include_router(expenses_router, prefix="/api")
+app.include_router(payroll_router, prefix="/api")
 app.include_router(shifts_router, prefix="/api")
 app.include_router(shift_schedules_router, prefix="/api")
 app.include_router(inventory_router, prefix="/api")

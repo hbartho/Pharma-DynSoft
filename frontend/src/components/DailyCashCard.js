@@ -55,6 +55,7 @@ export const DailyCashCard = ({ date, formatAmount }) => {
             <Line label={`Retours clients (${data.returns.count})`} value={formatAmount(data.returns.total_refunded)} sign="-" />
             <Line label="CA net encaissé" value={formatAmount(data.net_collected)} bold />
             <Line label={`Créances clients abandonnées (${data.write_offs.count})`} value={formatAmount(data.write_offs.total)} sign="-" />
+            <Line label={`Dépenses courantes (${data.expenses?.count ?? 0})`} value={formatAmount(data.expenses?.total)} sign="-" />
             <Line label="Résultat net" value={formatAmount(data.net_result)} bold />
           </div>
           <div>
@@ -67,6 +68,7 @@ export const DailyCashCard = ({ date, formatAmount }) => {
             {data.insurance?.payments_period > 0 && <Line label={`Règlements assureurs (${data.insurance.payments_count})`} value={formatAmount(data.insurance.payments_period)} sign="+" />}
             <Line label="Total réellement encaissé" value={formatAmount(data.cash_collected)} bold />
             <Line label={`Paiements fournisseurs (${data.suppliers.payments_count})`} value={formatAmount(data.suppliers.payments_period)} sign="-" />
+            <Line label={`Dépenses courantes (${data.expenses?.count ?? 0})`} value={formatAmount(data.expenses?.total)} sign="-" />
             <Line label="Flux net de trésorerie" value={formatAmount(data.net_cash_flow)} bold />
           </div>
         </div>

@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Depends, Header
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from auth import require_admin
+from auth import require_admin, require_role, require_super_admin
 from database.config import db_manager
 from database.models_master import Tenant
 from database.tenant_context import tenant_schema_name
@@ -59,7 +59,7 @@ class FinishPayload(BaseModel):
 
 # ---------- côté local (pharmacie) ----------
 @router.get("/local/status")
-def local_status(current_user: dict = Depends(require_admin)):
+def local_status(current_user: dict = Depends(require_role(["admin", "super_admin"]))):
     if not cloud_sync.LOCAL_ENABLED:
         return {"enabled": False}
     state = cloud_sync.get_state(cloud_sync.CLOUD_SYNC_SLUG)
@@ -79,7 +79,7 @@ def local_status(current_user: dict = Depends(require_admin)):
 
 
 @router.post("/local/run")
-def local_run(full: bool = False, allow_shrink: bool = False, current_user: dict = Depends(require_admin)):
+def local_run(full: bool = False, allow_shrink: bool = False, current_user: dict = Depends(require_super_admin)):
     if not cloud_sync.LOCAL_ENABLED:
         raise HTTPException(status_code=400, detail="Synchronisation cloud non configurée sur ce serveur")
     if cloud_sync._lock.locked():

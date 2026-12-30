@@ -63,7 +63,7 @@ const Supplies = () => {
   // Vérifier l'éligibilité de planification (pour restreindre l'accès hors horaires)
   const { data: shiftEligibility } = useShiftEligibility();
   const isAdmin = user?.role === 'admin';
-  const isWithinScheduledHours = isAdmin || shiftEligibility?.is_eligible;
+  const isWithinScheduledHours = isAdmin || !!currentShift || shiftEligibility?.is_eligible;
   
   // Rôle de l'utilisateur
   const userRole = user?.role;

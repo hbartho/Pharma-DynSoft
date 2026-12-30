@@ -114,6 +114,48 @@ def test_pharmacien_et_admin(shop, user):
         assert shop[1]("GET", path).status_code == 200, path
 
 
+def test_sans_caisse_ouverte_les_actions_sont_refusees(shop, user):
+    from datetime import timedelta
+    from services.tz_service import now_local
+    slug, admin = shop
+    today = now_local().date()
+
+    def plan(who, day, start, end):
+        r = admin("POST", "/shift-schedules", json={"user_id": who.id, "scheduled_date": day.isoformat(), "start_time": start, "end_time": end})
+        assert r.status_code == 200, r.text
+
+    assert admin("POST", "/products", json={"name": "Doliprane", "price": 1000, "purchase_price": 500}).status_code == 200
+    person = user("pharmacien", ["/dashboard", "/inventory", "/products", "/customers", "/sales"])
+    refused = person("POST", "/inventory/sessions", json={})
+    assert refused.status_code == 403 and refused.json()["detail"].startswith("Accès restreint : Vous n'êtes pas planifié"), refused.text
+    plan(person, today - timedelta(days=1), "00:00", "23:59")  # planifié hier seulement
+    assert person("POST", "/inventory/sessions", json={}).status_code == 403
+    # Restent ouverts : tableau de bord, lecture, file hors ligne, caisse
+    assert person("GET", "/reports/dashboard").status_code == 200
+    assert "Accès restreint" not in person("POST", "/products", json={}).text
+    assert "Accès restreint" not in person("PUT", f"/customers/{uuid.uuid4()}", json={}).text
+    assert person("GET", "/shift-schedules/check-eligibility").json()["is_eligible"] is False
+
+    # Caisse ouverte : accès rendu ; caisse clôturée : refusé de nouveau
+    assert person("POST", "/shifts/open", json={"opening_amount": 0}).status_code == 200
+    r = person("POST", "/inventory/sessions", json={})
+    assert r.status_code == 200, r.text
+    assert person("POST", "/shifts/close", json={"actual_closing_amount": 0}).status_code == 200
+    assert person("POST", f"/inventory/sessions/{r.json()['id']}/refresh-theoretical").status_code == 403
+
+    # Planifié maintenant : il peut ouvrir sa caisse, et doit le faire ; l'administrateur n'est jamais concerné
+    plan(person, today, "00:00", "23:59")
+    seen = person("GET", "/shift-schedules/check-eligibility").json()
+    assert seen["is_eligible"] is True and seen["suggested_end_time"] == "23:59", seen
+    refused = person("POST", f"/inventory/sessions/{r.json()['id']}/refresh-theoretical")
+    assert refused.status_code == 403 and "Ouvrez votre caisse" in refused.json()["detail"], refused.text
+    assert person("POST", "/shifts/open", json={"opening_amount": 0}).status_code == 200
+    assert person("POST", f"/inventory/sessions/{r.json()['id']}/refresh-theoretical").status_code == 200
+    # En shift, mais page non accordée par l'administrateur : refusé
+    assert person("GET", "/supplies").json()["detail"].startswith("Accès refusé")
+    assert admin("DELETE", f"/inventory/sessions/{r.json()['id']}").status_code == 200
+
+
 # ---------- 14 à 17 : sessions, mots de passe, ordres, route retirée ----------
 def test_jeton_appareil_de_confiance_n_ouvre_pas_de_session(client, user):
     from services import two_factor
@@ -355,19 +397,77 @@ def local_server(tmp_path, monkeypatch):
     secret_box._loaded = False
 
 
-def test_sauvegarde_chiffree_puis_restauree(shop, user, local_server, monkeypatch):
+TECHNICAL_VIEWS = [("GET", "/setup/local-config"), ("GET", "/setup/backup/status"), ("GET", "/cloud-sync/local/status")]
+TECHNICAL = [("PUT", "/setup/local-config"), ("PUT", "/setup/local-commerce"), ("POST", "/setup/backup/run"),
+             ("POST", "/setup/backup/recovery-key"), ("POST", "/setup/backup/recovery-key/confirm"), ("POST", "/cloud-sync/local/run")]
+
+
+def test_reglages_techniques_modifiables_par_le_super_admin_seul(client, platform, user):
+    bodies = {"/setup/local-commerce": {"cloud_url": "https://exemple.gn", "slug": "test", "tenant_schema": "t_test"},
+              "/setup/backup/recovery-key": {"password": "x"}, "/setup/backup/recovery-key/confirm": {"last_group": "0000"}}
+    for role in ("admin", "pharmacien", "caissier"):
+        account = user(role)
+        for method, path in TECHNICAL:
+            assert account(method, path, json=bodies.get(path, {})).status_code == 403, (role, method, path)
+        for method, path in TECHNICAL_VIEWS:
+            assert account(method, path).status_code == (200 if role == "admin" else 403), (role, path)
+    for method, path in TECHNICAL:      # hors serveur local : réponse normale de la route, jamais un refus d'accès
+        assert platform(method, path, json=bodies.get(path, {})).status_code == 400, (method, path)
+        assert client.request(method, f"/api{path}", json=bodies.get(path, {})).status_code in (401, 403)
+    for method, path in TECHNICAL_VIEWS:
+        assert platform(method, path).status_code == 200, path
+    for path in ("/sales", "/products", "/users", "/stock/valuation", "/settings/agencies"):
+        assert platform("GET", path).status_code == 403, path
+
+
+def test_methode_de_valorisation_reservee_au_super_admin(shop, platform, monkeypatch):
+    slug, admin = shop
+    before = admin("GET", "/settings").json()["stock_valuation_method"]
+    other = "lifo" if before != "lifo" else "fifo"
+    r = admin("PUT", "/settings", json={"stock_valuation_method": other, "low_stock_threshold": 7})
+    assert r.status_code == 403 and "super-admin" in r.json()["detail"]
+    assert admin("GET", "/settings").json()["low_stock_threshold"] != 7
+    # Le reste s'enregistre, avec ou sans la méthode inchangée
+    assert admin("PUT", "/settings", json={"stock_valuation_method": before, "low_stock_threshold": 7}).status_code == 200
+    assert admin("PUT", "/settings", json={"low_stock_threshold": 8}).json()["low_stock_threshold"] == 8
+    assert platform("PUT", "/settings", json={"stock_valuation_method": other}).status_code == 403     # commerce non précisé
+    assert platform("GET", "/settings?commerce=inconnu").status_code == 404
+    assert platform("PUT", f"/settings?commerce={slug}", json={"stock_valuation_method": other}).status_code == 200
+    assert admin("GET", "/settings").json()["stock_valuation_method"] == other
+    assert platform("GET", f"/settings?commerce={slug}").json()["low_stock_threshold"] == 8
+    import database.directory as directory
+    monkeypatch.setattr(directory, "is_mirror_tenant", lambda s: True)
+    assert platform("PUT", f"/settings?commerce={slug}", json={"stock_valuation_method": before}).status_code == 423
+
+
+def test_double_authentification_exige_le_telephone_du_super_admin(platform, monkeypatch):
+    from routes import setup
+    from services import local_settings
+    monkeypatch.setattr(setup, "is_local_server", lambda: True)
+    keys = "('TWO_FACTOR_ENABLED', 'SUPER_ADMIN_PHONE')"
+    try:
+        r = platform("PUT", "/setup/local-config", json={"two_factor_enabled": True, "super_admin_phone": ""})
+        assert r.status_code == 400 and "téléphone" in r.json()["detail"]
+        r = platform("PUT", "/setup/local-config", json={"two_factor_enabled": False, "super_admin_phone": "+224620000000"})
+        assert r.status_code == 200 and r.json()["super_admin_phone"] == "+224620000000"
+    finally:
+        sql(f"DELETE FROM public.local_settings WHERE key IN {keys}")
+        local_settings.refresh()
+
+
+def test_sauvegarde_chiffree_puis_restauree(platform, user, local_server, monkeypatch):
     import subprocess
     from services import local_backup
     admin = user("admin")
     # Tant que la clé n'est pas notée : sauvegarde lisible, comme avant
-    r = admin("POST", "/setup/backup/run")
+    r = platform("POST", "/setup/backup/run")
     assert r.status_code == 200 and r.json()["file"].endswith(".dump") and r.json()["encrypted"] is False
-    assert admin("POST", "/setup/backup/recovery-key", json={"password": "faux"}).status_code == 400
-    key = admin("POST", "/setup/backup/recovery-key", json={"password": admin.password}).json()["key"]
+    assert platform("POST", "/setup/backup/recovery-key", json={"password": "faux"}).status_code == 400
+    key = platform("POST", "/setup/backup/recovery-key", json={"password": SUPER[1]}).json()["key"]
     assert sql("SELECT value FROM public.local_settings WHERE key='BACKUP_RECOVERY_KEY'")[0][0].startswith("enc:v1:")
-    assert admin("POST", "/setup/backup/recovery-key/confirm", json={"last_group": "0000"}).status_code == 400
-    assert admin("POST", "/setup/backup/recovery-key/confirm", json={"last_group": key[-4:].lower()}).json()["encrypted"] is True
-    r = admin("POST", "/setup/backup/run").json()
+    assert platform("POST", "/setup/backup/recovery-key/confirm", json={"last_group": "0000"}).status_code == 400
+    assert platform("POST", "/setup/backup/recovery-key/confirm", json={"last_group": key[-4:].lower()}).json()["encrypted"] is True
+    r = platform("POST", "/setup/backup/run").json()
     path = local_server / r["file"]
     assert r["encrypted"] and path.name.endswith(".dump.enc") and b"PGDMP" not in path.read_bytes()
     assert not list(local_server.glob("*.part"))

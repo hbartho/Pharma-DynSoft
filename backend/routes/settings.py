@@ -2,12 +2,13 @@
 Routes - PostgreSQL Implementation
 """
 from fastapi import APIRouter, Depends, HTTPException
-from auth import require_role, get_current_user
+from fastapi.concurrency import run_in_threadpool
+from auth import get_current_user
 from models.settings import SettingsUpdate
 import os
 
 DATABASE_TYPE = os.environ.get("DATABASE_TYPE", "postgresql")
-from database.tenant_context import get_current_tenant
+from database.tenant_context import FORCED_SCHEMA, get_current_tenant, set_current_tenant
 
 
 router = APIRouter(prefix="/settings", tags=["Settings"])
@@ -15,7 +16,25 @@ router = APIRouter(prefix="/settings", tags=["Settings"])
 if DATABASE_TYPE == "postgresql":
     # ============ PostgreSQL Implementation ============
     from database.repositories import SettingsRepository
-    
+
+    DEFAULT_VALUATION = "weighted_average"
+
+    async def settings_user(commerce: str = "", current_user: dict = Depends(get_current_user)):
+        """Le super-admin n'a pas de commerce : celui du serveur local, ou sur le cloud celui passé en paramètre."""
+        if current_user["role"] == "super_admin" and not FORCED_SCHEMA:
+            await run_in_threadpool(_check_commerce, commerce)
+            set_current_tenant(commerce)
+        return current_user
+
+    def _check_commerce(commerce: str):
+        from database.config import db_manager
+        from database.models_master import Tenant
+        if not commerce:
+            raise HTTPException(status_code=403, detail="Compte plateforme : choisissez d'abord un commerce")
+        with db_manager.get_master_session() as session:
+            if not session.query(Tenant.id).filter(Tenant.slug == commerce).first():
+                raise HTTPException(status_code=404, detail="Commerce introuvable")
+
     @router.get("/public")
     def get_public_settings():
         """Get public settings - No authentication required"""
@@ -45,7 +64,7 @@ if DATABASE_TYPE == "postgresql":
         }]
     
     @router.get("")
-    def get_settings(current_user: dict = Depends(get_current_user)):
+    def get_settings(current_user: dict = Depends(settings_user)):
         """Get application settings"""
         repo = SettingsRepository()
         settings = repo.get_all()
@@ -53,7 +72,7 @@ if DATABASE_TYPE == "postgresql":
         # Ajouter les valeurs par défaut
         defaults = {
             "currency": "GNF",
-            "stock_valuation_method": "weighted_average",
+            "stock_valuation_method": DEFAULT_VALUATION,
             "low_stock_threshold": 10,
             "expiration_alert_days": 30,
             "shift_max_duration": 12,
@@ -73,10 +92,20 @@ if DATABASE_TYPE == "postgresql":
         return settings
     
     @router.put("")
-    def update_settings(settings_data: SettingsUpdate, current_user: dict = Depends(require_role(["admin"]))):
-        """Update application settings (Admin only)"""
+    def update_settings(settings_data: SettingsUpdate, current_user: dict = Depends(settings_user)):
+        """Paramètres du commerce (admin) ; la méthode de valorisation du stock ne change que par le super-admin."""
+        if current_user["role"] not in ("admin", "super_admin"):
+            raise HTTPException(status_code=403, detail="Permission denied. Required role: admin")
         repo = SettingsRepository()
         update_data = {k: v for k, v in settings_data.model_dump().items() if v is not None}
+        if current_user["role"] == "super_admin":
+            from database.directory import is_mirror_tenant
+            if not FORCED_SCHEMA and is_mirror_tenant(get_current_tenant()):
+                raise HTTPException(status_code=423, detail="MIRROR_READONLY: modifiez ces paramètres sur le serveur local de ce commerce.")
+        else:
+            method = update_data.pop("stock_valuation_method", None)
+            if method is not None and method != repo.get("stock_valuation_method", DEFAULT_VALUATION):
+                raise HTTPException(status_code=403, detail="La méthode de valorisation du stock est réservée au super-admin DynSoft")
         if "opening_hours" in update_data:
             from services.opening_hours import clean_hours
             try:

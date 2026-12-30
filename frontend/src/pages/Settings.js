@@ -4,7 +4,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
-import { Settings as SettingsIcon, Save, Package, Calculator, Building2, Coins, RotateCcw, Clock, Calendar, AlertTriangle, Wifi, WifiOff, Cloud, CloudOff, RefreshCw, Download, Database, CheckCircle, Loader2, Users, Timer, Bell, BookOpen, Server } from 'lucide-react';
+import { Settings as SettingsIcon, Save, Package, Calculator, Building2, Coins, RotateCcw, Clock, Calendar, AlertTriangle, Wifi, WifiOff, Cloud, CloudOff, RefreshCw, Download, Database, CheckCircle, Loader2, Users, Timer, Bell, BookOpen, Server, ArrowLeft, Lock } from 'lucide-react';
 import { useSettingsQuery, useUpdateSettings, useStockValuation } from '../hooks';
 import { OpeningHoursEditor, defaultOpeningHours } from '../components/OpeningHoursEditor';
 import { Switch } from '../components/ui/switch';
@@ -23,10 +23,35 @@ import { LocalServerCard } from '../components/LocalServerCard';
 import { RemoteOperationsCard } from '../components/RemoteOperationsCard';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs';
 import { useQuery } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+
+// Le super-admin n'a accès qu'à cette page du commerce : pas de menu, retour à la plateforme
+const PlatformFrame = ({ children }) => (
+  <div className="min-h-screen bg-slate-50" data-testid="settings-platform-frame">
+    <header className="bg-slate-900 text-white">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4">
+        <Link to="/platform" className="inline-flex items-center gap-2 text-sm font-medium text-slate-200 hover:text-white" data-testid="settings-back-platform">
+          <ArrowLeft className="w-4 h-4" strokeWidth={1.5} /> Retour à la plateforme
+        </Link>
+      </div>
+    </header>
+    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6">{children}</main>
+  </div>
+);
+
+const SuperAdminOnly = ({ children }) => (
+  <p className="flex items-center gap-1.5 text-xs text-slate-500" data-testid="super-admin-only"><Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} /> {children}</p>
+);
 
 const Settings = () => {
+  const { user } = useAuth();
+  const isSuperAdmin = user?.role === 'super_admin';
+  const [searchParams] = useSearchParams();
+  const commerce = isSuperAdmin ? searchParams.get('commerce') || '' : '';
+  const Frame = isSuperAdmin ? PlatformFrame : Layout;
   const confirm = useConfirm();
-  const { refreshSettings, isShop } = useSettings();
+  const { refreshSettings, isShop: ownIsShop } = useSettings();
   const { isOnline, isSyncing, performSync, forceFullSync, pendingChangesCount, lastSyncTime, getTimeSinceLastSync } = useOffline();
   const [manualLoading, setManualLoading] = useState(false);
   const [tab, setTab] = useState(null);
@@ -53,9 +78,10 @@ const Settings = () => {
 
   
   // React Query hooks
-  const { data: settingsData, isLoading, isError } = useSettingsQuery();
-  const { data: stockValuation } = useStockValuation();
-  const updateSettings = useUpdateSettings();
+  const { data: settingsData, isLoading, isError } = useSettingsQuery({}, commerce);
+  const isShop = isSuperAdmin ? settingsData?.business_type === 'shop' : ownIsShop;
+  const { data: stockValuation } = useStockValuation({ enabled: !isSuperAdmin });
+  const updateSettings = useUpdateSettings(commerce);
   
   // Local state for form
   const [localSettings, setLocalSettings] = useState({
@@ -74,6 +100,7 @@ const Settings = () => {
     timezone: 'Africa/Conakry',
     pharmacy_address: '',
     pharmacy_phone: '',
+    pharmacy_email: '',
     receipt_footer: 'Merci de votre visite',
     receipt_print_prompt: true,
     receipt_logo: '',
@@ -105,6 +132,7 @@ const Settings = () => {
         timezone: settingsData.timezone || 'Africa/Conakry',
         pharmacy_address: settingsData.pharmacy_address || '',
         pharmacy_phone: settingsData.pharmacy_phone || '',
+        pharmacy_email: settingsData.pharmacy_email || '',
         receipt_footer: settingsData.receipt_footer ?? 'Merci de votre visite',
         receipt_print_prompt: settingsData.receipt_print_prompt !== false,
         receipt_logo: settingsData.receipt_logo || '',
@@ -206,7 +234,8 @@ const Settings = () => {
 
 
   const handleSave = () => {
-    updateSettings.mutate(localSettings, {
+    const { stock_valuation_method, ...others } = localSettings;
+    updateSettings.mutate(isSuperAdmin ? localSettings : others, {
       onSuccess: () => {
         refreshSettings();
       },
@@ -240,26 +269,26 @@ const Settings = () => {
 
   if (isLoading) {
     return (
-      <Layout>
+      <Frame>
         <div className="flex items-center justify-center h-64">
           <Loader2 className="w-8 h-8 animate-spin text-teal-600" />
         </div>
-      </Layout>
+      </Frame>
     );
   }
 
   if (isError) {
     return (
-      <Layout>
+      <Frame>
         <div className="flex items-center justify-center h-64">
           <p className="text-red-500">Erreur lors du chargement des paramètres</p>
         </div>
-      </Layout>
+      </Frame>
     );
   }
 
   return (
-    <Layout>
+    <Frame>
       <div className="space-y-6" data-testid="settings-page">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -286,6 +315,7 @@ const Settings = () => {
         </div>
 
         {/* Manuel d'utilisation */}
+        {!isSuperAdmin && (
         <div className="p-6 rounded-xl bg-gradient-to-r from-teal-50 to-emerald-50 border border-teal-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4" data-testid="user-manual-card">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-white rounded-lg shadow-sm">
@@ -310,24 +340,29 @@ const Settings = () => {
             Télécharger le manuel {isShop ? 'DynShop' : 'DynPharma'} (PDF)
           </Button>
         </div>
+        )}
 
         <Tabs value={activeTab} onValueChange={setTab} data-testid="settings-tabs">
           <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-none bg-transparent p-0 border-b-2 border-teal-600">
             {isLocalServer && <TabsTrigger value="local" data-testid="settings-tab-local" className="rounded-none rounded-t-lg px-5 py-2.5 text-sm font-semibold border border-b-0 border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 data-[state=active]:bg-teal-600 data-[state=active]:border-teal-600 data-[state=active]:text-white data-[state=active]:shadow-none"><Server className="w-4 h-4 mr-2" strokeWidth={1.5} />Serveur local</TabsTrigger>}
             <TabsTrigger value="general" data-testid="settings-tab-general" className="rounded-none rounded-t-lg px-5 py-2.5 text-sm font-semibold border border-b-0 border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 data-[state=active]:bg-teal-600 data-[state=active]:border-teal-600 data-[state=active]:text-white data-[state=active]:shadow-none"><Building2 className="w-4 h-4 mr-2" strokeWidth={1.5} />Informations générales et horaires</TabsTrigger>
-            <TabsTrigger value="offline" data-testid="settings-tab-offline" className="rounded-none rounded-t-lg px-5 py-2.5 text-sm font-semibold border border-b-0 border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 data-[state=active]:bg-teal-600 data-[state=active]:border-teal-600 data-[state=active]:text-white data-[state=active]:shadow-none"><Wifi className="w-4 h-4 mr-2" strokeWidth={1.5} />Mode Hors Ligne (PWA)</TabsTrigger>
+            {!isSuperAdmin && <TabsTrigger value="offline" data-testid="settings-tab-offline" className="rounded-none rounded-t-lg px-5 py-2.5 text-sm font-semibold border border-b-0 border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 data-[state=active]:bg-teal-600 data-[state=active]:border-teal-600 data-[state=active]:text-white data-[state=active]:shadow-none"><Wifi className="w-4 h-4 mr-2" strokeWidth={1.5} />Mode Hors Ligne (PWA)</TabsTrigger>}
             <TabsTrigger value="other" data-testid="settings-tab-other" className="rounded-none rounded-t-lg px-5 py-2.5 text-sm font-semibold border border-b-0 border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 data-[state=active]:bg-teal-600 data-[state=active]:border-teal-600 data-[state=active]:text-white data-[state=active]:shadow-none"><SettingsIcon className="w-4 h-4 mr-2" strokeWidth={1.5} />Autres</TabsTrigger>
           </TabsList>
 
           {isLocalServer && (
-            <TabsContent value="local" className="space-y-6 mt-6" data-testid="settings-panel-local">
-              <LocalServerCard />
-              <CloudSyncCard />
+            <TabsContent value="local" className="space-y-4 mt-6" data-testid="settings-panel-local">
+              {!isSuperAdmin && <SuperAdminOnly>Consultation seule : ces réglages sont modifiables par le super-admin DynSoft.</SuperAdminOnly>}
+              {/* fieldset : désactive d'un coup tous les champs et boutons ; le serveur refuse aussi ces actions */}
+              <fieldset disabled={!isSuperAdmin} className="min-w-0 space-y-6">
+                <LocalServerCard />
+                <CloudSyncCard />
+              </fieldset>
             </TabsContent>
           )}
 
           <TabsContent value="general" className="mt-6" data-testid="settings-panel-general">
-            <RemoteOperationsCard />
+            {!isSuperAdmin && <RemoteOperationsCard />}
           <div className="lg:columns-2 gap-6 [&>div]:break-inside-avoid [&>div]:mb-6" data-testid="settings-cards-general">
             {/* Paramètres généraux */}
             <div className="p-4 sm:p-6 rounded-xl bg-white border border-slate-100">
@@ -367,12 +402,16 @@ const Settings = () => {
                   </div>
                 </div>
                 <div>
-                  <Label htmlFor="pharmacy_address">Adresse (imprimée sur le reçu)</Label>
+                  <Label htmlFor="pharmacy_address">Adresse (imprimée sur le reçu et le bulletin de paie)</Label>
                   <Input id="pharmacy_address" value={localSettings.pharmacy_address} onChange={(e) => setLocalSettings({ ...localSettings, pharmacy_address: e.target.value })} placeholder="Quartier, commune, ville" className="mt-1" data-testid="settings-pharmacy-address" />
                 </div>
                 <div>
-                  <Label htmlFor="pharmacy_phone">Téléphone (imprimé sur le reçu)</Label>
+                  <Label htmlFor="pharmacy_phone">Téléphone (imprimé sur le reçu et le bulletin de paie)</Label>
                   <Input id="pharmacy_phone" value={localSettings.pharmacy_phone} onChange={(e) => setLocalSettings({ ...localSettings, pharmacy_phone: e.target.value })} placeholder="+224 6xx xx xx xx" className="mt-1" data-testid="settings-pharmacy-phone" />
+                </div>
+                <div>
+                  <Label htmlFor="pharmacy_email">E-mail (imprimé sur le bulletin de paie)</Label>
+                  <Input id="pharmacy_email" type="email" value={localSettings.pharmacy_email} onChange={(e) => setLocalSettings({ ...localSettings, pharmacy_email: e.target.value })} placeholder="contact@exemple.com" className="mt-1" data-testid="settings-pharmacy-email" />
                 </div>
                 <div>
                   <Label htmlFor="receipt_footer">Message de pied de ticket</Label>
@@ -903,8 +942,9 @@ const Settings = () => {
                   <Select 
                     value={localSettings.stock_valuation_method} 
                     onValueChange={(value) => setLocalSettings({ ...localSettings, stock_valuation_method: value })}
+                    disabled={!isSuperAdmin}
                   >
-                    <SelectTrigger className="mt-1">
+                    <SelectTrigger className="mt-1" data-testid="settings-valuation-method">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -935,6 +975,7 @@ const Settings = () => {
                     </SelectContent>
                   </Select>
                 </div>
+                {!isSuperAdmin && <SuperAdminOnly>Modifiable par le super-admin DynSoft.</SuperAdminOnly>}
 
                 <div className="p-4 bg-slate-50 rounded-lg">
                   <p className="text-sm font-medium text-slate-700 mb-1">
@@ -950,7 +991,7 @@ const Settings = () => {
           </TabsContent>
         </Tabs>
       </div>
-    </Layout>
+    </Frame>
   );
 };
 

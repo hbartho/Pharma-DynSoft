@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from typing import Optional
 
-from auth import check_new_password, create_access_token, generate_session_id, get_current_user, hash_password, revoke
+from auth import check_new_password, create_access_token, generate_session_id, hash_password, require_super_admin, revoke
 from services import two_factor
 from database.config import db_manager
 from database.models_master import Tenant, UserDirectory, SyncState
@@ -29,12 +29,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/platform", tags=["Platform"])
 
 RESERVED_SLUGS = {DEFAULT_TENANT, "default", "public", "platform", "master", "postgres"}
-
-
-async def require_super_admin(current_user: dict = Depends(get_current_user)):
-    if current_user.get("role") != "super_admin":
-        raise HTTPException(status_code=403, detail="Accès réservé au Super Admin DynSoft")
-    return current_user
 
 
 def slugify(name: str) -> str:

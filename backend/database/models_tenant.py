@@ -595,6 +595,85 @@ class SupplierDebt(Base, UUIDMixin, TimestampMixin):
         return f"<SupplierDebt(supplier_id='{self.supplier_id}', remaining={self.remaining_amount})>"
 
 
+class Expense(Base, UUIDMixin, TimestampMixin):
+    """Dépense courante du commerce (électricité, loyer, salaires…). Annulée, jamais supprimée."""
+
+    __tablename__ = "expenses"
+    __table_args__ = (
+        Index("idx_expense_date", "expense_date"),
+        Index("idx_expense_shift", "shift_id"),
+    )
+
+    expense_date = Column(Date, nullable=False)
+    category = Column(String(40), nullable=False)  # code de services/expenses.CATEGORIES
+    description = Column(String(255), nullable=True)
+    beneficiary = Column(String(255), nullable=True)
+    amount = Column(Float, nullable=False)
+    payment_method = Column(String(50), nullable=False)
+    reference = Column(String(100), nullable=True)
+    # Caisse dont les espèces ont payé la dépense ; vide si l'argent ne vient pas d'une caisse
+    shift_id = Column(UUID(as_uuid=True), ForeignKey("shifts.id", ondelete="SET NULL"), nullable=True)
+    created_by = Column(String(50), nullable=True)
+    cancelled_at = Column(DateTime(timezone=True), nullable=True)
+    cancelled_by = Column(String(50), nullable=True)
+
+
+class PayrollProfile(Base, UUIDMixin, TimestampMixin):
+    """Informations de paie d'un employé, à part du compte : le taux horaire ne sort que dans la Gestion de paie."""
+
+    __tablename__ = "payroll_profiles"
+
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False)
+    hourly_rate = Column(Float, nullable=True)
+    job_title = Column(String(100), nullable=True)
+    hired_on = Column(Date, nullable=True)
+    # Imprimés sur le bulletin
+    registration_number = Column(String(50), nullable=True)  # matricule ; vide : code employé
+    cnss_number = Column(String(50), nullable=True)
+    pension_number = Column(String(50), nullable=True)
+    birth_date = Column(Date, nullable=True)
+    family_status = Column(String(30), nullable=True)
+    dependents = Column(Integer, nullable=True)
+    exempt = Column(JSON, nullable=True)  # identifiants des cotisations qui ne s'appliquent pas à cet employé
+
+
+class Payslip(Base, UUIDMixin, TimestampMixin):
+    """Paie d'un employé pour un mois : préparée, puis validée (chiffres figés dans snapshot). Rouverte, elle redevient à préparer."""
+
+    __tablename__ = "payslips"
+    __table_args__ = (UniqueConstraint("user_id", "month", name="uq_payslip_user_month"),)
+
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    month = Column(Date, nullable=False)  # premier jour du mois
+    # Saisie de l'administrateur
+    adjust_minutes = Column(Integer, default=0, nullable=False)  # ajouté aux heures de caisse (négatif : retiré)
+    adjust_note = Column(String(255), nullable=True)
+    bonuses = Column(JSON, default=list, nullable=False)      # [{label, amount}]
+    deductions = Column(JSON, default=list, nullable=False)   # [{label, amount}]
+    notes = Column(String(500), nullable=True)
+    # Remplis à la validation
+    snapshot = Column(JSON(none_as_null=True), nullable=True)
+    net_amount = Column(Float, nullable=True)
+    carry_in = Column(Float, default=0, nullable=False)   # avances non déduites reçues des paies précédentes
+    carry_out = Column(Float, default=0, nullable=False)  # avances que cette paie n'a pas suffi à couvrir
+    expense_id = Column(UUID(as_uuid=True), ForeignKey("expenses.id"), nullable=True)
+    validated_at = Column(DateTime(timezone=True), nullable=True)
+    validated_by = Column(String(50), nullable=True)
+
+
+class SalaryAdvance(Base, UUIDMixin, TimestampMixin):
+    """Avance sur salaire. Montant, date et paiement sont ceux de sa dépense ; annulée avec elle."""
+
+    __tablename__ = "salary_advances"
+    __table_args__ = (Index("idx_salary_advance_user", "user_id", "month"),)
+
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    month = Column(Date, nullable=False)  # paie qui doit la déduire
+    note = Column(String(200), nullable=True)
+    expense_id = Column(UUID(as_uuid=True), ForeignKey("expenses.id"), nullable=False)
+    payslip_id = Column(UUID(as_uuid=True), ForeignKey("payslips.id"), nullable=True)  # paie validée qui l'a déduite
+
+
 class Prescription(Base, UUIDMixin, TimestampMixin):
     """Ordonnances."""
     
@@ -718,7 +797,7 @@ class InventorySession(Base, UUIDMixin, TimestampMixin):
     __tablename__ = "inventory_sessions"
     
     name = Column(String(255), nullable=False)
-    status = Column(String(50), default="in_progress")  # in_progress, completed, cancelled
+    status = Column(String(50), default="in_progress")  # in_progress, pending (attend l'administrateur), completed, cancelled
     
     # Statistiques
     total_items = Column(Integer, default=0)

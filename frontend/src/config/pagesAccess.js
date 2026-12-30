@@ -14,6 +14,7 @@ export const PAGES = [
   { key: '/reports', label: 'Rapports', group: 'Finances' },
   { key: '/debts', label: 'Dettes Clients', group: 'Finances' },
   { key: '/supplier-debts', label: 'Solde Fournisseurs', group: 'Finances' },
+  { key: '/expenses', label: 'Dépenses', group: 'Finances' },
   { key: '/insurance-claims', label: 'Soldes Assureurs', group: 'Finances' },
   { key: '/promo-codes', label: 'Codes Promo', group: 'Rabais' },
   { key: '/discount-rules', label: 'Règles de rabais', group: 'Rabais' },
@@ -22,6 +23,7 @@ export const PAGES = [
   { key: '/shifts', label: 'Historique Shifts', group: 'Administration' },
   { key: '/price-management', label: 'Gestion des Prix', group: 'Administration' },
   { key: '/payment-methods', label: 'Modes de paiement', group: 'Administration' },
+  { key: '/payroll', label: 'Gestion de paie', group: 'Administration' },
   { key: '/users', label: 'Utilisateurs', group: 'Administration' },
   { key: '/settings', label: 'Paramètres', group: 'Administration' },
 ];

@@ -13,9 +13,9 @@ PURGE_TABLES = [
     "sale_returns", "debts", "supplier_debts",
     "sale_items", "pending_sales", "sales",
     "stock_movements", "supply_items", "supplies",
-    "prescriptions", "shifts", "shift_schedules",
+    "prescriptions", "salary_advances", "payslips", "expenses", "shifts", "shift_schedules",
 ]
-KEPT_TABLES = ["users", "categories", "units", "products", "customers", "suppliers", "settings", "promo_codes", "discount_rules"]
+KEPT_TABLES = ["users", "payroll_profiles", "categories", "units", "products", "customers", "suppliers", "settings", "promo_codes", "discount_rules"]
 BACKUP_PREFIX = "bkp_"
 
 
