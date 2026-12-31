@@ -88,12 +88,13 @@ const ExpenseDialog = ({ expense, categories, methods, today, formatAmount, onCl
           <div>
             <Label htmlFor="expense-category">Catégorie *</Label>
             <Select value={form.category} onValueChange={set('category')}>
-              <SelectTrigger id="expense-category" className="mt-1" data-testid="expense-category"><SelectValue placeholder="Électricité, loyer, salaires…" /></SelectTrigger>
+              <SelectTrigger id="expense-category" className="mt-1" data-testid="expense-category"><SelectValue placeholder="Électricité, loyer, internet…" /></SelectTrigger>
               <SelectContent>
+                {expense?.category === 'salaries' && <SelectItem value="salaries">{expense.category_label}</SelectItem>}
                 {categories.map((c) => <SelectItem key={c.code} value={c.code}>{c.label}</SelectItem>)}
               </SelectContent>
             </Select>
-            {form.category === 'salaries' && <p className="text-xs text-amber-800 mt-1">Les paies et avances saisies dans « Gestion de paie » s'ajoutent toutes seules : ne les ressaisissez pas ici.</p>}
+            <p className="text-xs text-slate-500 mt-1" data-testid="expense-payroll-hint">{"Salaires, primes et avances : à saisir dans « Gestion de paie », ils s'ajoutent ici tout seuls."}</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -238,7 +239,7 @@ export default function Expenses() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl sm:text-4xl font-bold text-slate-900 mb-2" style={{ fontFamily: 'Manrope, sans-serif' }}>Dépenses</h1>
-            <p className="text-slate-600">Électricité, internet, loyer, salaires… hors achats de marchandises</p>
+            <p className="text-slate-600">Électricité, internet, loyer… hors achats de marchandises. Les salaires viennent de « Gestion de paie ».</p>
           </div>
           <Button onClick={() => setEditing({})} disabled={!first} className="bg-teal-700 hover:bg-teal-800 rounded-full w-full sm:w-auto" data-testid="new-expense-button">
             <Plus className="w-4 h-4 mr-2" />Nouvelle dépense

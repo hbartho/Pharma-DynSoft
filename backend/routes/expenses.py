@@ -12,7 +12,7 @@ from database.config import db_manager
 from database.models_tenant import Expense, Shift, User
 from database.tenant_context import get_current_tenant
 from services import payroll
-from services.expenses import CASH, CATEGORIES, category_label, totals_by_category
+from services.expenses import CASH, CATEGORIES, MANUAL_CATEGORIES, PAYROLL, category_label, totals_by_category
 from services.tz_service import get_pharmacy_tz, now_local
 
 router = APIRouter(prefix="/expenses", tags=["Expenses"])
@@ -194,7 +194,7 @@ def list_expenses(
                 "from_registers": round(sum(c["amount"] for c in from_registers), 2),
                 "by_category": by_category,
             },
-            "categories": [{"code": code, "label": label} for code, label in CATEGORIES.items()],
+            "categories": [{"code": code, "label": label} for code, label in MANUAL_CATEGORIES.items()],
         }
 
 
@@ -212,8 +212,15 @@ def open_registers(current_user: dict = Depends(admin_only)):
         } for shift, user in rows]
 
 
+def _no_manual_salary(data: ExpenseIn, current: Optional[Expense] = None):
+    """Les salaires, primes et avances se saisissent dans Gestion de paie (ancienne dépense déjà classée ainsi : gardée telle quelle)."""
+    if data.category == PAYROLL and not (current and current.category == PAYROLL):
+        raise HTTPException(status_code=400, detail="Les salaires, primes et avances se saisissent dans « Gestion de paie »")
+
+
 @router.post("")
 def create_expense(data: ExpenseIn, current_user: dict = Depends(admin_only)):
+    _no_manual_salary(data)
     with get_session() as session:
         return _reload(session, record_expense(session, data, current_user))
 
@@ -222,6 +229,7 @@ def create_expense(data: ExpenseIn, current_user: dict = Depends(admin_only)):
 def update_expense(expense_id: UUID, data: ExpenseIn, current_user: dict = Depends(admin_only)):
     with get_session() as session:
         expense = _get_open(session, expense_id)
+        _no_manual_salary(data, expense)
         _check(session, data, expense)
         _fill(expense, data)
         session.flush()

@@ -19,6 +19,8 @@ CATEGORIES = {
     "other": "Autre dépense",
 }
 CASH = "cash"
+PAYROLL = "salaries"     # réservée aux paies et avances de Gestion de paie : jamais choisie à la main dans Dépenses
+MANUAL_CATEGORIES = {code: label for code, label in CATEGORIES.items() if code != PAYROLL}
 
 
 def category_label(code: str) -> str:
